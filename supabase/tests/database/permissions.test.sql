@@ -1,0 +1,156 @@
+-- Permission matrix tests (docs/permissions.md). Run: npm run test:db
+-- Each test acts as a real client role (anon / authenticated) with JWT claims.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(42);
+
+-- ---------------------------------------------------------------------------
+-- Fixtures
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email, aud, role) values
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'owner@test.local', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'manager@test.local', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'stranger@test.local', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-0000-4000-8000-000000000004', 'newbie@test.local', 'authenticated', 'authenticated');
+
+create function pg_temp.as_user(who text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', case who
+    when 'owner' then 'aaaaaaaa-0000-4000-8000-000000000001'
+    when 'manager' then 'aaaaaaaa-0000-4000-8000-000000000002'
+    when 'stranger' then 'aaaaaaaa-0000-4000-8000-000000000003'
+    when 'newbie' then 'aaaaaaaa-0000-4000-8000-000000000004' end, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+grant execute on function pg_temp.as_user(text) to authenticated, anon;
+
+-- t.* settings carry ids between statements (readable by any role).
+create function pg_temp.id(k text) returns uuid language sql as $$ select current_setting('t.' || k)::uuid $$;
+grant execute on function pg_temp.id(text) to authenticated, anon;
+create function pg_temp.tok(display text, k text) returns text language sql as $$
+  select format('@[%s](p:%s)', display, current_setting('t.' || k))
+$$;
+grant execute on function pg_temp.tok(text, text) to authenticated, anon;
+
+select pg_temp.as_user('manager');
+select api.complete_onboarding('Manager', 'Manager Self');
+reset role;
+select pg_temp.as_user('stranger');
+select set_config('t.stranger_self', (api.complete_onboarding('Stranger', 'Stranger Self') ->> 'selfProfileId'), true);
+reset role;
+select pg_temp.as_user('owner');
+select set_config('t.me', (api.complete_onboarding('Owner', 'Owner Self') ->> 'selfProfileId'), true);
+select set_config('t.dad', api.create_profile('Walter', 'Dad')::text, true);
+select set_config('t.grandma', api.create_profile('June', 'Grandma')::text, true);
+select api.grant_manager(pg_temp.id('dad'), 'manager@test.local');
+select set_config('t.story', api.create_story(pg_temp.id('me'), 'Fishing',
+  pg_temp.tok('Dad', 'dad') || ' took me fishing.', '{"from":{"year":2003}}')::text, true);
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Surface: only the API is reachable, and only when signed in
+-- ---------------------------------------------------------------------------
+set local role anon;
+select throws_ok($$ select api.list_profiles() $$, '42501', null, 'anon cannot call the API');
+reset role;
+select pg_temp.as_user('owner');
+select throws_ok($$ select * from app.stories $$, '42501', null, 'clients cannot read tables directly');
+select throws_ok($$ insert into app.story_versions (story_id, number, kind) values (pg_temp.id('story'), 9, 'deleted') $$,
+  '42501', null, 'clients cannot write versions directly');
+select throws_ok($$ select app.role_for(auth.uid(), pg_temp.id('dad')) $$, '42501', null, 'internal helpers are not callable');
+reset role;
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.list_profiles() $$, '42501', 'Finish setting up your account first.', 'must onboard first');
+select ok(api.me() is null, 'me() is null before onboarding');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Profiles and access
+-- ---------------------------------------------------------------------------
+select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('dad') and role = 'owner'), 1, 'exactly one owner');
+select pg_temp.as_user('owner');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'creator owns ghost profile');
+select is((api.get_profile(pg_temp.id('dad')) ->> 'isGhost')::boolean, true, 'profile without an account is a ghost');
+reset role;
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'manager', 'manager sees role');
+select throws_ok($$ select api.grant_manager(pg_temp.id('dad'), 'stranger@test.local') $$, '42501', null, 'manager cannot add managers');
+select throws_ok($$ select api.transfer_ownership(pg_temp.id('dad'), null, 'manager@test.local') $$, '42501', null, 'manager cannot transfer');
+select throws_ok($$ select api.revoke_manager(pg_temp.id('dad'), 'aaaaaaaa-0000-4000-8000-000000000001') $$, '42501', null, 'owner cannot be removed');
+select is(api.get_profile(pg_temp.id('dad')) -> 'label', 'null'::jsonb, 'labels are private to their account');
+reset role;
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.get_profile(pg_temp.id('dad')) $$, 'P0002', null, 'stranger cannot see profile');
+select throws_ok($$ select api.update_profile(pg_temp.id('dad'), 'X', '') $$, '42501', null, 'stranger cannot edit profile');
+select throws_ok($$ select api.set_label(pg_temp.id('dad'), 'Pop') $$, '42501', null, 'stranger cannot label profile');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Story rules
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.create_story(pg_temp.id('me'), '', 'About ' || pg_temp.tok('me', 'me'), '{"from":{"year":2000}}') $$,
+  '22023', null, 'must mention someone other than the teller');
+select throws_ok($$ select api.create_story(pg_temp.id('me'), '', 'No mentions', '{"from":{"year":2000}}') $$,
+  '22023', null, 'must mention someone at all');
+select throws_ok($$ select api.create_story(pg_temp.id('me'), '', pg_temp.tok('X', 'stranger_self'), '{"from":{"year":2000}}') $$,
+  '42501', null, 'cannot mention a profile you cannot see');
+select throws_ok($$ select api.create_story(pg_temp.id('stranger_self'), '', pg_temp.tok('Dad', 'dad'), '{"from":{"year":2000}}') $$,
+  '42501', null, 'cannot tell as someone you do not manage');
+select throws_ok($$ select api.create_story(pg_temp.id('me'), '', pg_temp.tok('Dad', 'dad'), '{"from":{"year":2999}}') $$,
+  '22023', null, 'occurred date cannot be in the future');
+select throws_ok($$ select api.create_story(pg_temp.id('me'), '', pg_temp.tok('Dad', 'dad'), '{"from":{"year":2001,"month":2,"day":29}}') $$,
+  '22023', null, 'occurred date must be a real day');
+reset role;
+
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.create_story(pg_temp.id('dad'), 'Grandma', pg_temp.tok('Mom', 'grandma') || ' baked.', '{"from":{"year":1962}}') $$,
+  '42501', null, 'manager can tell as Dad but cannot mention a profile they do not manage');
+reset role;
+select pg_temp.as_user('manager');
+select lives_ok($$ select api.edit_story(pg_temp.id('story'), pg_temp.id('me'), 'Fishing trip', pg_temp.tok('Dad', 'dad') || ' took me fishing.', '{"from":{"year":2003}}') $$,
+  'co-owner can edit, keeping a teller they could not choose');
+select throws_ok($$ select api.edit_story(pg_temp.id('story'), pg_temp.id('grandma'), 'x', pg_temp.tok('Dad', 'dad'), '{"from":{"year":2003}}') $$,
+  '42501', null, 'co-owner cannot switch teller to someone they do not manage');
+select is(jsonb_array_length(api.story_history(pg_temp.id('story'))), 2, 'edit appended a version');
+reset role;
+select is((select title from app.story_versions where story_id = pg_temp.id('story') and number = 1), 'Fishing', 'version 1 unchanged');
+
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.get_story(pg_temp.id('story')) $$, 'P0002', null, 'stranger cannot see story');
+select throws_ok($$ select api.delete_story(pg_temp.id('story')) $$, 'P0002', null, 'stranger cannot delete story');
+select is(jsonb_array_length(api.list_stories() -> 'items'), 0, 'stranger feed is empty');
+reset role;
+
+-- Delete / restore / purge
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.purge_story(pg_temp.id('story')) $$, '22023', null, 'purge requires delete first');
+select api.delete_story(pg_temp.id('story'));
+select is((api.get_story(pg_temp.id('story')) ->> 'isDeleted')::boolean, true, 'deleted story still visible to owners/managers');
+select throws_ok($$ select api.edit_story(pg_temp.id('story'), pg_temp.id('me'), 'x', pg_temp.tok('Dad', 'dad'), '{"from":{"year":2003}}') $$,
+  '22023', null, 'cannot edit a deleted story');
+select api.restore_version(pg_temp.id('story'), (api.story_history(pg_temp.id('story')) -> -1 ->> 'id')::uuid);
+select is((api.get_story(pg_temp.id('story')) ->> 'title'), 'Fishing', 'restore brings back version 1 as a new version');
+select api.delete_story(pg_temp.id('story'));
+reset role;
+select pg_temp.as_user('manager');
+select lives_ok($$ select api.purge_story(pg_temp.id('story')) $$, 'co-owner can permanently delete after delete');
+reset role;
+select is((select count(*)::int from app.story_versions where story_id = pg_temp.id('story')), 0, 'purge erases every version');
+select is((select count(*)::int from app.audit_events where story_id = pg_temp.id('story') and action = 'story.purged'), 1, 'purge is audited');
+
+-- ---------------------------------------------------------------------------
+-- Transfer and revocation
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select api.transfer_ownership(pg_temp.id('dad'), null, 'manager@test.local');
+select throws_ok($$ select api.get_profile(pg_temp.id('dad')) $$, 'P0002', null, 'former owner loses access');
+select is(api.get_profile(pg_temp.id('grandma')) ->> 'role', 'owner', 'other ghosts are untouched by a transfer');
+reset role;
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'new owner owns');
+select lives_ok($$ select api.transfer_ownership(pg_temp.id('dad'), 'aaaaaaaa-0000-4000-8000-000000000001') $$, 'new owner can hand it back');
+reset role;
+
+select * from finish();
+rollback;

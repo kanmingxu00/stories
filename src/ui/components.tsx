@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text as RNText,
@@ -40,18 +41,33 @@ export function Screen({
   tab,
   children,
   footer,
+  onRefresh,
 }: {
   title?: string;
   subtitle?: string;
   tab?: boolean;
   children: ReactNode;
   footer?: ReactNode;
+  /** Enables pull-to-refresh. */
+  onRefresh?: () => Promise<unknown>;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = onRefresh
+    ? async () => {
+        setRefreshing(true);
+        try {
+          await onRefresh();
+        } finally {
+          setRefreshing(false);
+        }
+      }
+    : undefined;
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <ScrollView
+        refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} /> : undefined}
         contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{

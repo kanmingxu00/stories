@@ -1,22 +1,20 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { createProfile } from '@/domain/commands';
-import { useStore } from '@/store/StoreProvider';
+import { useCreateProfile } from '@/api/hooks';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 
 export default function NewPersonScreen() {
-  const { run } = useStore();
+  const create = useCreateProfile();
   const [name, setName] = useState('');
   const [label, setLabel] = useState('');
   const [bio, setBio] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
-  const save = () => {
-    const r = run((s, ctx, actor) => createProfile(s, ctx, actor, { name, label, bio }));
-    if (!r.ok) return setError(r.reason);
+  const save = async () => {
+    const id = await create.mutateAsync({ name, label, bio }).catch(() => null);
+    if (!id) return;
     router.dismiss();
-    router.push(`/person/${r.value}`);
+    router.push(`/person/${id}`);
   };
 
   return (
@@ -27,8 +25,9 @@ export default function NewPersonScreen() {
           You&apos;ll own this profile and can tell their stories. If they join later, you can hand it to them.
         </Text>
       </Card>
-      <Field label="Name" value={name} onChangeText={setName} placeholder="Walter Rivera" autoFocus />
+      <Field testID="person-name" label="Name" value={name} onChangeText={setName} placeholder="Walter Rivera" autoFocus />
       <Field
+        testID="person-label"
         label="What you call them (optional)"
         value={label}
         onChangeText={setLabel}
@@ -36,8 +35,8 @@ export default function NewPersonScreen() {
         hint="Only you see this."
       />
       <Field label="A note (optional)" value={bio} onChangeText={setBio} placeholder="Where they grew up, what they loved" />
-      {error ? <Text color="danger">{error}</Text> : null}
-      <Button label="Add person" onPress={save} disabled={!name.trim()} />
+      {create.error ? <Text color="danger">{create.error.message}</Text> : null}
+      <Button testID="save-person" label={create.isPending ? 'Adding…' : 'Add person'} onPress={save} disabled={!name.trim() || create.isPending} />
     </Screen>
   );
 }

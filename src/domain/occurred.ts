@@ -1,4 +1,6 @@
-import type { DatePoint, OccurredDate, Timestamp } from './types';
+import type { DatePoint, OccurredDate } from './types';
+
+type Timestamp = string;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTH_NAMES = MONTHS;

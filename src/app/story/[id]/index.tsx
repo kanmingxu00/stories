@@ -1,131 +1,122 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 
-import { deleteStory, purgeStory, restoreVersion } from '@/domain/commands';
+import type { Story } from '@/api/contract';
+import { useDeleteStory, usePurgeStory, useRestoreVersion, useStory } from '@/api/hooks';
 import { formatTimestamp } from '@/domain/occurred';
-import {
-  canDeleteStory,
-  canEditStory,
-  canPurgeStory,
-  canViewProfile,
-  canViewStory,
-  isDeleted,
-  latestContent,
-  latestVersion,
-} from '@/domain/policy';
-import { accountName, displayName } from '@/domain/selectors';
-import { useStore } from '@/store/StoreProvider';
 import { Button, Card, Chip, EmptyState, Row, Screen, Text } from '@/ui/components';
 import { MentionText, StoryMeta } from '@/ui/story';
 import { space } from '@/ui/theme';
 
+const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
+
 export default function StoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, accountId, account, run } = useStore();
-  const story = state.stories.find((s) => s.id === id);
+  const story = useStory(id);
 
-  if (!story || !canViewStory(state, accountId, story).ok) {
+  if (story.isPending) {
     return (
       <Screen>
-        <EmptyState title="Not available" body="This story doesn't exist or you don't have access." />
+        <ActivityIndicator />
       </Screen>
     );
   }
-
-  const content = latestContent(story)!;
-  const last = latestVersion(story);
-  const who = (acc: string) => (acc === accountId ? 'you' : accountName(state, acc));
-  const alertFail = (r: { ok: boolean; reason?: string }) => {
-    if (!r.ok) Alert.alert("Couldn't do that", r.reason);
-  };
-
-  if (isDeleted(story)) {
-    const purge = canPurgeStory(state, accountId, story);
+  if (!story.data) {
     return (
       <Screen>
-        <Card>
-          <Text variant="title">This story has been deleted.</Text>
-          <Text muted>
-            Deleted by {who(last.editorAccountId)} on {formatTimestamp(last.createdAt)}. As an owner or manager of someone
-            in it, you can still see its history and restore it.
-          </Text>
-        </Card>
-        <Button label="Restore" onPress={() => alertFail(run((s, ctx, a) => restoreVersion(s, ctx, a, id, content.id)))} />
-        <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${id}/history`)} />
-        <Button
-          kind="danger"
-          label="Delete permanently"
-          disabled={!purge.ok}
-          onPress={() =>
-            Alert.alert(
-              'Delete permanently?',
-              'This erases the story and every version of it for everyone. It cannot be undone.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                  text: 'Delete forever',
-                  style: 'destructive',
-                  onPress: () => {
-                    const r = run((s, ctx, a) => purgeStory(s, ctx, a, id));
-                    if (r.ok) router.back();
-                    else alertFail(r);
-                  },
-                },
-              ],
-            )
-          }
-        />
-        {!purge.ok ? (
-          <Text variant="caption" muted>
-            {purge.reason}
-          </Text>
-        ) : null}
+        <EmptyState title="Not available" body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
       </Screen>
     );
   }
+  return story.data.isDeleted ? <DeletedStory story={story.data} /> : <LiveStory story={story.data} />;
+}
 
-  const people = [content.tellerProfileId, ...content.mentionedProfileIds];
+function DeletedStory({ story }: { story: Story }) {
+  const restore = useRestoreVersion();
+  const purge = usePurgeStory();
+  const by = story.lastEditedByMe ? 'you' : (story.lastEditorName ?? 'someone');
+  return (
+    <Screen>
+      <Card>
+        <Text variant="title">This story has been deleted.</Text>
+        <Text muted>
+          Deleted by {by} on {formatTimestamp(story.lastEditedAt)}. As an owner or manager of someone in it, you can still see
+          its history and restore it.
+        </Text>
+      </Card>
+      <Button
+        label="Restore"
+        onPress={() => restore.mutateAsync({ storyId: story.id, versionId: story.currentVersionId }).catch(fail)}
+      />
+      <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />
+      <Button
+        kind="danger"
+        label="Delete permanently"
+        disabled={!story.canPurge}
+        onPress={() =>
+          Alert.alert('Delete permanently?', 'This erases the story and every version of it for everyone. It cannot be undone.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Delete forever',
+              style: 'destructive',
+              onPress: () => purge.mutateAsync(story.id).then(() => router.back(), fail),
+            },
+          ])
+        }
+      />
+      {!story.canPurge ? (
+        <Text variant="caption" muted>
+          Stories with three or more people need a removal request. Coming soon.
+        </Text>
+      ) : null}
+    </Screen>
+  );
+}
+
+function LiveStory({ story }: { story: Story }) {
+  const remove = useDeleteStory();
+  const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
+  const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
+
   return (
     <Screen>
       <View style={{ gap: space.sm }}>
         <StoryMeta story={story} />
-        {content.title ? <Text variant="display">{content.title}</Text> : null}
+        {story.title ? <Text variant="display">{story.title}</Text> : null}
       </View>
-      <MentionText body={content.body} linked />
+      <MentionText body={story.body} openable={openable} />
       <Row style={{ flexWrap: 'wrap' }}>
-        {people.map((p) => (
+        {story.people.map((p) => (
           <Chip
-            key={p}
-            label={p === account.selfProfileId ? 'You' : displayName(state, accountId, p)}
-            onPress={canViewProfile(state, accountId, p).ok ? () => router.push(`/person/${p}`) : undefined}
+            key={p.id}
+            label={p.isSelf ? 'You' : p.displayName}
+            onPress={p.canOpen ? () => router.push(`/person/${p.id}`) : undefined}
           />
         ))}
       </Row>
       <Text variant="caption" muted>
-        Added {formatTimestamp(story.createdAt)} by {who(story.createdByAccountId)}
-        {story.versions.length > 1 ? ` · Last edited ${formatTimestamp(last.createdAt)} by ${who(last.editorAccountId)}` : ''}
+        Added {formatTimestamp(story.createdAt)} by {who(story.createdByMe, story.createdByName)}
+        {story.versionCount > 1
+          ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
+          : ''}
       </Text>
       <View style={{ gap: space.sm }}>
-        {canEditStory(state, accountId, story).ok ? (
-          <Button kind="secondary" label="Edit" onPress={() => router.push(`/story/${id}/edit`)} />
-        ) : null}
-        <Button kind="secondary" label={`History (${story.versions.length})`} onPress={() => router.push(`/story/${id}/history`)} />
-        {canDeleteStory(state, accountId, story).ok ? (
-          <Button
-            kind="danger"
-            label="Delete"
-            onPress={() =>
-              Alert.alert(
-                'Delete this story?',
-                "Everyone will see that it was deleted. Owners and managers of the people in it can restore it from history.",
-                [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Delete', style: 'destructive', onPress: () => alertFail(run((s, ctx, a) => deleteStory(s, ctx, a, id))) },
-                ],
-              )
-            }
-          />
-        ) : null}
+        <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
+        <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
+        <Button
+          kind="danger"
+          label="Delete"
+          onPress={() =>
+            Alert.alert(
+              'Delete this story?',
+              'Everyone will see that it was deleted. Owners and managers of the people in it can restore it from history.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+              ],
+            )
+          }
+        />
       </View>
     </Screen>
   );

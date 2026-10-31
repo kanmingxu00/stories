@@ -43,3 +43,13 @@
 - Co-owner edits: a co-owner may keep a teller/mentions they couldn't choose themselves, but any changed teller or added mention must be one they own/manage.
 - Known gap: you can only mention profiles you own or manage, so you can't yet mention another real user's claimed profile (e.g. a sibling). Needs a connection/visibility concept before multi-user.
 - Demo account switcher in the You tab stands in for sign-in so permission behaviour can be tested by hand.
+
+2026-10-31: Local full stack (owner asked for local-only, scale-minded, easy to port).
+- Supabase locally via Docker (OrbStack). No hosted project, no paid services.
+- Public API = Postgres functions in schema `api`; tables in unexposed schema `app`. Chosen over RLS-on-tables-with-direct-CRUD because every write needs multi-row invariants (versions, story_people, audit, single owner) and a narrow, versionable contract is easier to port. Alternative considered: separate API service (Edge Functions/Node) — rejected for now as extra moving parts with no current benefit; the client contract allows adding one later.
+- "Scaled and decoupled" interpreted as: stateless API, client/server decoupled by an explicit contract, indexed keyset pagination, no microservices (per CLAUDE.md).
+- Auth: email 6-digit code (passwordless) for sign-up and sign-in; onboarding creates the account and its self profile atomically. Sign in with Apple / passkeys later (need Apple Developer account).
+- Session tokens stored in AsyncStorage (Supabase's documented default for Expo). Consider expo-secure-store before production.
+- Managers are added and profiles handed over by Stories email. This reveals whether an email has an account to profile owners; acceptable for now, revisit with invitations (Slice 3).
+- The local in-memory domain model was removed; the database is the single source of truth, tested by pgTAP (permission matrix) and full-stack integration tests. Client keeps only instant-feedback validation.
+- Errors: 42501 -> forbidden, 22023 -> invalid, P0002 -> not found (never reveals whether a hidden story/profile exists).

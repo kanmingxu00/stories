@@ -1,87 +1,63 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 
-import { grantManager, revokeManager, setLabel, transferOwnership, updateProfile } from '@/domain/commands';
-import { canGrantManager, canViewProfile, isGhost, ownerOf, roleFor } from '@/domain/policy';
+import type { AccountRef, ProfileDetail, StorySort } from '@/api/contract';
 import {
-  accountName,
-  labelFor,
-  profileById,
-  sortStories,
-  storiesBetween,
-  storiesForProfile,
-  type StorySort,
-} from '@/domain/selectors';
-import type { AccountId } from '@/domain/types';
-import { useStore } from '@/store/StoreProvider';
-import { Button, Card, Chip, EmptyState, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
-import { StoryCard } from '@/ui/story';
+  useGrantManager,
+  useProfile,
+  useRevokeManager,
+  useSetLabel,
+  useStories,
+  useTransferOwnership,
+  useUpdateProfile,
+} from '@/api/hooks';
+import { useMeOrThrow } from '@/auth/SessionProvider';
+import { Button, Card, EmptyState, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { StoryList } from '@/ui/story';
 import { space } from '@/ui/theme';
 
 type Filter = 'all' | 'withMe';
 
 export default function PersonScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, accountId, account, run } = useStore();
-  const profile = profileById(state, id);
-  const [sort, setSort] = useState<StorySort>('occurred');
-  const [filter, setFilter] = useState<Filter>('all');
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(profile?.name ?? '');
-  const [bio, setBio] = useState(profile?.bio ?? '');
-  const [label, setLabelText] = useState(labelFor(state, accountId, id) ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const profile = useProfile(id);
 
-  if (!profile || !canViewProfile(state, accountId, id).ok) {
+  if (profile.isPending) {
     return (
       <Screen>
-        <EmptyState title="Not available" body="This person doesn't exist or you don't have access." />
+        <ActivityIndicator />
       </Screen>
     );
   }
-
-  const role = roleFor(state, accountId, id);
-  const isMe = id === account.selfProfileId;
-  const ghost = isGhost(state, id);
-  const heading = isMe ? 'You' : (labelFor(state, accountId, id) ?? profile.name);
-  const owner = ownerOf(state, id);
-  const managers = state.grants.filter((g) => g.profileId === id && g.role === 'manager').map((g) => g.accountId);
-  const candidates = state.accounts.filter((a) => canGrantManager(state, accountId, id, a.id).ok);
-
-  const base =
-    filter === 'withMe' && account.selfProfileId && !isMe
-      ? storiesBetween(state, accountId, account.selfProfileId, id)
-      : storiesForProfile(state, accountId, id);
-  const stories = sortStories(base, sort, sort === 'occurred' ? 'asc' : 'desc');
-
-  const report = (r: { ok: boolean; reason?: string }) => setError(r.ok ? null : (r.reason ?? null));
-
-  const confirmTransfer = (target: AccountId) =>
-    Alert.alert(
-      `Hand ${profile.name} to ${accountName(state, target)}?`,
-      `${accountName(state, target)} becomes the owner and decides who else can manage this profile. You will lose access unless they add you back.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Hand over',
-          style: 'destructive',
-          onPress: () => {
-            const r = run((s, ctx, actor) => transferOwnership(s, ctx, actor, id, target));
-            if (r.ok) router.back();
-            else report(r);
-          },
-        },
-      ],
+  if (!profile.data) {
+    return (
+      <Screen>
+        <EmptyState title="Not available" body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
+      </Screen>
     );
+  }
+  return <Person profile={profile.data} />;
+}
+
+function Person({ profile }: { profile: ProfileDetail }) {
+  const me = useMeOrThrow();
+  const id = profile.id;
+  const [sort, setSort] = useState<StorySort>('occurred');
+  const [filter, setFilter] = useState<Filter>('all');
+  const withMe = filter === 'withMe' && !profile.isSelf && me.selfProfileId ? me.selfProfileId : undefined;
+  const stories = useStories({ profileId: id, withProfileId: withMe, sort, direction: sort === 'occurred' ? 'asc' : 'desc' });
+
+  const heading = profile.isSelf ? 'You' : (profile.label ?? profile.name);
+  const isOwner = profile.role === 'owner';
 
   return (
-    <Screen>
+    <Screen onRefresh={() => stories.refetch()}>
       <Stack.Screen options={{ title: heading }} />
       <View style={{ gap: space.xs }}>
         <Text variant="display">{heading}</Text>
         <Text muted>
-          {[heading !== profile.name ? profile.name : null, ghost ? 'No account yet' : 'Has an account']
+          {[heading !== profile.name ? profile.name : null, profile.isGhost ? 'No account yet' : 'Has an account']
             .filter(Boolean)
             .join(' · ')}
         </Text>
@@ -89,10 +65,10 @@ export default function PersonScreen() {
       </View>
 
       <View style={{ gap: space.sm }}>
-        {!isMe ? (
+        {!profile.isSelf ? (
           <Button label={`Tell a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
         ) : null}
-        {ghost && role && !isMe ? (
+        {profile.isGhost && !profile.isSelf ? (
           <Button
             kind="secondary"
             label={`Write down a story ${heading} told`}
@@ -103,7 +79,7 @@ export default function PersonScreen() {
 
       <View style={{ gap: space.sm }}>
         <SectionHeader title="Stories" />
-        {!isMe && account.selfProfileId ? (
+        {!profile.isSelf && me.selfProfileId ? (
           <Segmented
             label="Which stories"
             value={filter}
@@ -123,102 +99,170 @@ export default function PersonScreen() {
             { value: 'created', label: 'When added' },
           ]}
         />
-        {stories.length === 0 ? (
-          <Text muted>No stories yet.</Text>
-        ) : (
-          stories.map((s) => <StoryCard key={s.id} story={s} />)
-        )}
+        <StoryList
+          pages={stories.data?.pages}
+          hasNextPage={stories.hasNextPage}
+          isFetchingNextPage={stories.isFetchingNextPage}
+          fetchNextPage={() => stories.fetchNextPage()}
+          empty={<Text muted>No stories yet.</Text>}
+        />
       </View>
 
-      {!isMe ? (
-        <Field
-          label="What you call them"
-          value={label}
-          onChangeText={setLabelText}
-          onEndEditing={() => report(run((s, _ctx, actor) => setLabel(s, actor, id, label)))}
-          placeholder="Dad"
-          hint="Only you see this."
-        />
-      ) : null}
+      {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
+      <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
+      <DetailsEditor profile={profile} />
+    </Screen>
+  );
+}
 
-      <Card>
-        <Text variant="heading">Who looks after this profile</Text>
-        <Text muted>
-          Owner: {owner === accountId ? 'You' : owner ? accountName(state, owner) : 'Nobody'}
-        </Text>
-        {managers.length === 0 ? <Text muted>No managers.</Text> : null}
-        {managers.map((m) => (
-          <Row key={m} style={{ justifyContent: 'space-between' }}>
-            <Text>Manager: {m === accountId ? 'You' : accountName(state, m)}</Text>
-            {role === 'owner' || m === accountId ? (
+function LabelEditor({ profile }: { profile: ProfileDetail }) {
+  const setLabel = useSetLabel();
+  const [label, setText] = useState(profile.label ?? '');
+  return (
+    <Field
+      label="What you call them"
+      value={label}
+      onChangeText={setText}
+      onEndEditing={() => {
+        if (label.trim() !== (profile.label ?? '')) setLabel.mutate({ id: profile.id, label });
+      }}
+      placeholder="Dad"
+      hint="Only you see this."
+      error={setLabel.error?.message}
+    />
+  );
+}
+
+function AccessCard({
+  profile,
+  isOwner,
+  meId,
+  heading,
+}: {
+  profile: ProfileDetail;
+  isOwner: boolean;
+  meId: string;
+  heading: string;
+}) {
+  const grant = useGrantManager();
+  const revoke = useRevokeManager();
+  const transfer = useTransferOwnership();
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const who = (a: AccountRef) => (a.id === meId ? 'You' : a.displayName);
+
+  const attempt = async (fn: () => Promise<unknown>) => {
+    try {
+      setError(null);
+      await fn();
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  };
+
+  const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
+    Alert.alert(
+      `Hand ${profile.name} to ${name}?`,
+      `${name} becomes the owner and decides who else can manage this profile. You will lose access unless they add you back.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Hand over',
+          style: 'destructive',
+          onPress: async () => {
+            if (await attempt(() => transfer.mutateAsync({ profileId: profile.id, target }))) router.back();
+          },
+        },
+      ],
+    );
+
+  return (
+    <Card>
+      <Text variant="heading">Who looks after this profile</Text>
+      <Text muted>Owner: {profile.owner ? who(profile.owner) : 'Nobody'}</Text>
+      {profile.managers.length === 0 ? <Text muted>No managers.</Text> : null}
+      {profile.managers.map((m) => (
+        <Row key={m.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Text>Manager: {who(m)}</Text>
+          <Row>
+            {isOwner ? (
+              <Button kind="ghost" small label="Make owner" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
+            ) : null}
+            {isOwner || m.id === meId ? (
               <Button
                 kind="ghost"
                 small
-                label={m === accountId ? 'Step down' : 'Remove'}
-                onPress={() => {
-                  const r = run((s, ctx, actor) => revokeManager(s, ctx, actor, id, m));
-                  if (r.ok && m === accountId) router.back();
-                  else report(r);
+                label={m.id === meId ? 'Step down' : 'Remove'}
+                onPress={async () => {
+                  const ok = await attempt(() => revoke.mutateAsync({ profileId: profile.id, accountId: m.id }));
+                  if (ok && m.id === meId) router.back();
                 }}
               />
             ) : null}
           </Row>
-        ))}
-        {role === 'owner' && candidates.length > 0 ? (
-          <View style={{ gap: space.sm }}>
-            <Text variant="caption" muted>
-              Add a manager. Managers can tell and edit this person&apos;s stories but can&apos;t change who manages them.
-            </Text>
-            <Row style={{ flexWrap: 'wrap' }}>
-              {candidates.map((a) => (
-                <Chip
-                  key={a.id}
-                  label={`+ ${a.displayName}`}
-                  onPress={() => report(run((s, ctx, actor) => grantManager(s, ctx, actor, id, a.id)))}
-                />
-              ))}
-            </Row>
-          </View>
-        ) : null}
-        {role === 'owner' && !isMe ? (
-          <View style={{ gap: space.sm }}>
-            <Text variant="caption" muted>
-              Hand this profile over, for example when {heading} gets their own account.
-            </Text>
-            <Row style={{ flexWrap: 'wrap' }}>
-              {state.accounts
-                .filter((a) => a.id !== accountId)
-                .map((a) => (
-                  <Chip key={a.id} label={`Hand to ${a.displayName}`} onPress={() => confirmTransfer(a.id)} />
-                ))}
-            </Row>
-          </View>
-        ) : null}
-      </Card>
-
-      {role ? (
-        editing ? (
-          <Card>
-            <Field label="Name" value={name} onChangeText={setName} />
-            <Field label="Note" value={bio} onChangeText={setBio} />
-            <Row>
+        </Row>
+      ))}
+      {isOwner ? (
+        <View style={{ gap: space.sm }}>
+          <Field
+            label="Their Stories email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            placeholder="sam@example.com"
+            hint={`Managers can tell and edit ${heading}'s stories but can't change who manages them.`}
+          />
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Button
+              small
+              label="Add as manager"
+              disabled={!email.trim()}
+              onPress={async () => {
+                if (await attempt(() => grant.mutateAsync({ profileId: profile.id, email }))) setEmail('');
+              }}
+            />
+            {!profile.isSelf ? (
               <Button
                 small
-                label="Save"
-                onPress={() => {
-                  const r = run((s, ctx, actor) => updateProfile(s, ctx, actor, id, { name, bio }));
-                  report(r);
-                  if (r.ok) setEditing(false);
-                }}
+                kind="secondary"
+                label="Hand over"
+                disabled={!email.trim()}
+                onPress={() => confirmTransfer({ email: email.trim() }, email.trim())}
               />
-              <Button small kind="ghost" label="Cancel" onPress={() => setEditing(false)} />
-            </Row>
-          </Card>
-        ) : (
-          <Button kind="secondary" label="Edit details" onPress={() => setEditing(true)} />
-        )
+            ) : null}
+          </Row>
+        </View>
       ) : null}
       {error ? <Text color="danger">{error}</Text> : null}
-    </Screen>
+    </Card>
+  );
+}
+
+function DetailsEditor({ profile }: { profile: ProfileDetail }) {
+  const update = useUpdateProfile();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(profile.name);
+  const [bio, setBio] = useState(profile.bio);
+
+  if (!editing) return <Button kind="secondary" label="Edit details" onPress={() => setEditing(true)} />;
+  return (
+    <Card>
+      <Field label="Name" value={name} onChangeText={setName} />
+      <Field label="Note" value={bio} onChangeText={setBio} />
+      {update.error ? <Text color="danger">{update.error.message}</Text> : null}
+      <Row>
+        <Button
+          small
+          label="Save"
+          onPress={async () => {
+            await update.mutateAsync({ id: profile.id, name, bio }).then(() => setEditing(false), () => {});
+          }}
+        />
+        <Button small kind="ghost" label="Cancel" onPress={() => setEditing(false)} />
+      </Row>
+    </Card>
   );
 }

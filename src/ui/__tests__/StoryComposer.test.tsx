@@ -1,28 +1,36 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { buildDemoState, DEMO_ACCOUNTS } from '@/domain/seed';
-import { StoreProvider } from '@/store/StoreProvider';
+import type { ProfileSummary, StoryDraft } from '@/api/contract';
 import { StoryComposer } from '@/ui/StoryComposer';
 
-jest.mock('@react-native-async-storage/async-storage', () =>
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
-);
+const profile = (over: Partial<ProfileSummary>): ProfileSummary => ({
+  id: 'x',
+  name: 'X',
+  bio: '',
+  label: null,
+  role: 'owner',
+  isGhost: true,
+  isSelf: false,
+  storyCount: 0,
+  ...over,
+});
+
+const ME = profile({ id: '00000000-0000-4000-8000-000000000001', name: 'Alex Rivera', isSelf: true, isGhost: false });
+const DAD = profile({ id: '00000000-0000-4000-8000-000000000002', name: 'Walter Rivera', label: 'Dad' });
 
 async function setup() {
-  const state = buildDemoState();
-  const self = state.accounts.find((a) => a.id === DEMO_ACCOUNTS.alex)!.selfProfileId;
-  const onSubmit = jest.fn(() => ({ ok: true as const, state, value: undefined }));
+  const onSubmit = jest.fn(async (_draft: StoryDraft) => {});
+  const onCreatePerson = jest.fn(async (_name: string) => '00000000-0000-4000-8000-000000000099');
   await render(
-    <StoreProvider initial={{ state, accountId: DEMO_ACCOUNTS.alex }}>
-      <StoryComposer
-        initial={{ tellerProfileId: self, title: '', plain: '', mentions: [], occurred: { from: { year: 2001 } } }}
-        submitLabel="Save story"
-        onSubmit={onSubmit}
-      />
-    </StoreProvider>,
+    <StoryComposer
+      initial={{ tellerProfileId: ME.id, title: '', plain: '', mentions: [], occurred: { from: { year: 2001 } } }}
+      profiles={[ME, DAD]}
+      submitLabel="Save story"
+      onCreatePerson={onCreatePerson}
+      onSubmit={onSubmit}
+    />,
   );
-  return { onSubmit, state };
+  return { onSubmit, onCreatePerson };
 }
 
 async function type(text: string) {
@@ -43,9 +51,11 @@ describe('StoryComposer', () => {
     expect(screen.getByTestId('submit-story')).toBeEnabled();
 
     await fireEvent.press(screen.getByTestId('submit-story'));
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    const draft = (onSubmit.mock.calls[0] as unknown[])[0] as { body: string };
-    expect(draft.body).toMatch(/^We went fishing with @\[Dad\]\(p:prf_demo\d+\) ?$/);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      tellerProfileId: ME.id,
+      body: `We went fishing with @[Dad](p:${DAD.id}) `,
+    });
   });
 
   it('closes the picker once a mention is picked, and knows labels', async () => {
@@ -57,11 +67,19 @@ describe('StoryComposer', () => {
   });
 
   it('offers to create a ghost profile for a new name', async () => {
-    await setup();
+    const { onCreatePerson } = await setup();
     await type('A day with @Aunt Lou');
     await fireEvent.press(screen.getByText('+ Add “Aunt Lou” as a new person'));
-    expect(screen.getByTestId('submit-story')).toBeEnabled();
-    expect(screen.getByText('About:')).toBeOnTheScreen();
-    expect(screen.getAllByText('Aunt Lou').length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId('submit-story')).toBeEnabled());
+    expect(onCreatePerson).toHaveBeenCalledWith('Aunt Lou');
+  });
+
+  it('shows server errors', async () => {
+    const { onSubmit } = await setup();
+    onSubmit.mockRejectedValueOnce(new Error("You've mentioned someone you don't have access to."));
+    await type('With @Da');
+    await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    expect(await screen.findByText("You've mentioned someone you don't have access to.")).toBeOnTheScreen();
   });
 });
