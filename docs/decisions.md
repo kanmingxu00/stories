@@ -33,3 +33,13 @@
 - Succession: optional, one successor per account, inheriting every profile the account owns. Owner can hand everything to the successor at any time. Automatic takeover only after very long inactivity (working value: 5 years, with escalating warnings; any login cancels). Candidate early path: successor attests death, owner notified, waiting period. NEEDS market research (cf. Google Inactive Account Manager, Apple/Facebook Legacy Contact) before implementation.
 - Known gap: dormant owner with no successor freezes management of their profiles (managers still function). Candidate fallback: longest-serving manager may request ownership after the dormancy period.
 - UX requirement: owners of many profiles must clearly see "profiles you own" vs "you help manage", and an inheritance preview.
+
+2026-10-31: Local MVP implementation choices.
+- Expo SDK 58, Expo Router with native tabs, React Compiler on. Local persistence via AsyncStorage; no backend.
+- Domain logic is pure TypeScript (`src/domain`) and mirrors the planned server: commands check policy before mutating and write audit events. UI checks are display-only.
+- Occurred date is required and defaults to the creation date; fuzzy precision (day/month/year/decade, circa, optional range in the model). Fuzzy dates sort by earliest point. Age-based entry is P2.
+- Mentions are stored inline as `@[display](p:id)`. Display text is what the writer chose ("Mom" in Dad's voice); relationship labels are per-viewer.
+- Story visibility uses the latest content version's involved profiles (proposal (c) above, simplified).
+- Co-owner edits: a co-owner may keep a teller/mentions they couldn't choose themselves, but any changed teller or added mention must be one they own/manage.
+- Known gap: you can only mention profiles you own or manage, so you can't yet mention another real user's claimed profile (e.g. a sibling). Needs a connection/visibility concept before multi-user.
+- Demo account switcher in the You tab stands in for sign-in so permission behaviour can be tested by hand.

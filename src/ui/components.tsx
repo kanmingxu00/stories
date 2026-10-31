@@ -1,0 +1,314 @@
+import type { ReactNode } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { radius, space, type, useTheme, type Palette } from './theme';
+
+type Variant = keyof typeof type;
+
+export function Text({
+  variant = 'ui',
+  muted,
+  color,
+  style,
+  ...rest
+}: TextProps & { variant?: Variant; muted?: boolean; color?: keyof Palette }) {
+  const t = useTheme();
+  const c = color ? t[color] : muted ? t.textMuted : t.text;
+  return <RNText {...rest} style={[type[variant], { color: c }, style]} />;
+}
+
+/**
+ * Scrollable page. `tab` screens draw their own large title under the status
+ * bar; stack screens rely on the native header.
+ */
+export function Screen({
+  title,
+  subtitle,
+  tab,
+  children,
+  footer,
+}: {
+  title?: string;
+  subtitle?: string;
+  tab?: boolean;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1, backgroundColor: t.background }}>
+      <ScrollView
+        contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingTop: tab ? insets.top + space.lg : space.lg,
+          paddingHorizontal: space.lg,
+          paddingBottom: (tab ? 96 : insets.bottom) + space.xl,
+          gap: space.lg,
+        }}>
+        {title ? (
+          <View style={{ gap: space.xs }}>
+            <Text variant="display" accessibilityRole="header">
+              {title}
+            </Text>
+            {subtitle ? <Text muted>{subtitle}</Text> : null}
+          </View>
+        ) : null}
+        {children}
+      </ScrollView>
+      {footer}
+    </View>
+  );
+}
+
+export function Card({ children, style, onPress, accessibilityLabel }: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const t = useTheme();
+  const base = [styles.card, { backgroundColor: t.surface, borderColor: t.border }, style];
+  if (!onPress) return <View style={base}>{children}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+type ButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost';
+
+export function Button({
+  label,
+  onPress,
+  kind = 'primary',
+  disabled,
+  small,
+  testID,
+}: {
+  label: string;
+  onPress: () => void;
+  kind?: ButtonKind;
+  disabled?: boolean;
+  small?: boolean;
+  testID?: string;
+}) {
+  const t = useTheme();
+  const bg = { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
+  const fg = { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: t.accent }[kind];
+  const border = kind === 'secondary' ? t.border : 'transparent';
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.button,
+        small && styles.buttonSmall,
+        { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+      ]}>
+      <Text style={{ color: fg, fontWeight: '600', fontSize: small ? 14 : 16 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+}) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityState={{ selected }}
+      style={[
+        styles.chip,
+        { backgroundColor: selected ? t.accent : t.accentSoft },
+      ]}>
+      <Text variant="caption" style={{ color: selected ? t.accentText : t.mention, fontWeight: '600' }}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  const t = useTheme();
+  return (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel={label}
+      style={[styles.segmented, { backgroundColor: t.surfaceSunken }]}>
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(o.value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={[styles.segment, selected && { backgroundColor: t.surface }]}>
+            <Text variant="caption" style={{ fontWeight: selected ? '600' : '400' }}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  error,
+  style,
+  multiline,
+  ...rest
+}: TextInputProps & { label: string; hint?: string; error?: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ gap: space.xs }}>
+      <Text variant="overline" muted>
+        {label.toUpperCase()}
+      </Text>
+      <TextInput
+        {...rest}
+        multiline={multiline}
+        accessibilityLabel={label}
+        placeholderTextColor={t.textMuted}
+        style={[
+          multiline ? type.body : type.ui,
+          styles.input,
+          multiline && { minHeight: 180, textAlignVertical: 'top' },
+          { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.border },
+          style as StyleProp<TextStyle>,
+        ]}
+      />
+      {error ? (
+        <Text variant="caption" color="danger">
+          {error}
+        </Text>
+      ) : hint ? (
+        <Text variant="caption" muted>
+          {hint}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text variant="overline" muted>
+        {title.toUpperCase()}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={[styles.empty, { borderColor: t.border }]}>
+      <Text variant="title">{title}</Text>
+      <Text muted style={{ textAlign: 'center' }}>
+        {body}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, style]}>{children}</View>;
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: space.lg,
+    gap: space.sm,
+  },
+  button: {
+    minHeight: 48,
+    paddingHorizontal: space.xl,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonSmall: { minHeight: 36, paddingHorizontal: space.lg },
+  chip: {
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    minHeight: 30,
+    justifyContent: 'center',
+  },
+  segmented: { flexDirection: 'row', borderRadius: radius.md, padding: 3 },
+  segment: {
+    flex: 1,
+    minHeight: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+  },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  empty: {
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.xl,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+});
