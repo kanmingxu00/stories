@@ -11,7 +11,8 @@ import { createSupabaseApi, createSupabaseAuth } from '@/api/supabase';
  * three different users.
  */
 
-const status = JSON.parse(execSync('npx supabase status -o json', { encoding: 'utf8' }));
+// Runs against the isolated e2e stack (`npm run e2e:db`), never dev data.
+const status = JSON.parse(execSync('npx supabase status --workdir e2e -o json', { encoding: 'utf8' }));
 const URL_ = status.API_URL as string;
 const KEY = status.PUBLISHABLE_KEY as string;
 const MAILPIT = status.MAILPIT_URL as string;

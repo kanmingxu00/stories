@@ -169,7 +169,7 @@ function AccessCard({
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Hand over',
+          text: 'Yes, hand over',
           style: 'destructive',
           onPress: async () => {
             if (await attempt(() => transfer.mutateAsync({ profileId: profile.id, target }))) router.back();
@@ -207,6 +207,7 @@ function AccessCard({
       {isOwner ? (
         <View style={{ gap: space.sm }}>
           <Field
+            testID="access-email"
             label="Their Stories email"
             value={email}
             onChangeText={setEmail}

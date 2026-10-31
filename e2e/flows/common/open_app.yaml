@@ -1,0 +1,15 @@
+# Fresh Expo Go (no saved session), then load the app from the e2e Metro server.
+appId: host.exp.Exponent
+---
+- launchApp:
+    clearState: true
+- openLink: exp://127.0.0.1:8082
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Allow"
+    optional: true
+- extendedWaitUntil:
+    visible: "Keep the stories of the people you love."
+    timeout: 120000

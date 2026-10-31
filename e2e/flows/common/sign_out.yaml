@@ -1,0 +1,18 @@
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: go.yaml
+    env:
+      ROUTE: /you
+- scrollUntilVisible:
+    element:
+      id: "sign-out"
+- tapOn:
+    id: "sign-out"
+- extendedWaitUntil:
+    visible: "Sign out?"
+    timeout: 5000
+- tapOn: "Yes, sign out"
+- extendedWaitUntil:
+    visible: "Keep the stories of the people you love."
+    timeout: 15000

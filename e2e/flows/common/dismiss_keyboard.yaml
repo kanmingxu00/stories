@@ -1,0 +1,6 @@
+# Dismiss the keyboard from a focused single-line field by pressing Return.
+# (Maestro's hideKeyboard can't dismiss the iOS 27 keyboard.)
+appId: host.exp.Exponent
+---
+- pressKey: Enter
+- waitForAnimationToEnd

@@ -1,0 +1,27 @@
+# Sign in (or sign up) with an email code read from Mailpit. Needs EMAIL.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible: "Keep the stories of the people you love."
+    timeout: 15000
+- runFlow:
+    file: focus.yaml
+    env:
+      ID: email
+- inputText: ${EMAIL}
+- tapOn:
+    id: "send-code"
+- extendedWaitUntil:
+    visible: "We sent a 6-digit code.*"
+    timeout: 15000
+- runScript:
+    file: ../scripts/code.js
+    env:
+      EMAIL: ${EMAIL}
+- runFlow:
+    file: focus.yaml
+    env:
+      ID: code
+- inputText: ${output.code}
+- tapOn:
+    id: "verify-code"

@@ -1,0 +1,14 @@
+# Focus a text field by testID. Needs ID. A first tap after a screen loads is
+# sometimes swallowed by Expo Go, so tap again if the field isn't focused yet.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: ${ID}
+- runFlow:
+    when:
+      notVisible:
+        id: ${ID}
+        focused: true
+    commands:
+      - tapOn:
+          id: ${ID}

@@ -28,10 +28,19 @@ Database admin UI (Studio): http://127.0.0.1:54323. Reset everything: `npm run d
 
 ## Checks
 ```bash
-npm run check             # typecheck + lint + unit/component tests
-npm run test:db           # database permission tests (pgTAP), needs db:start
-npm run test:integration  # full stack: email-code sign-up via Mailpit, API as 3 users
+npm run check     # typecheck + lint + unit/component tests
+npm run test:db   # database permission tests (pgTAP), needs db:start
+npm run e2e:db    # start/reset the isolated e2e stack (ports 553xx, empty database)
+npm run e2e:api   # full-stack API tests against it: email-code sign-up via Mailpit, 3 users
+npm run e2e       # UI end to end on the iOS Simulator with Maestro (~6 min)
 ```
+
+### End-to-end tests
+`npm run e2e` resets a separate Supabase stack (its own database, ports 553xx and Mailpit at http://127.0.0.1:55324, so dev data is never touched), starts Metro on :8082 pointed at it, and drives the real app in Expo Go with [Maestro](https://maestro.mobile.dev) (`curl -Ls https://get.maestro.mobile.dev | bash`; needs Java: `brew install openjdk`).
+
+The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed codes, then covers ghost profiles, mention-required stories, a story told by Dad about a person created inline, isolation between accounts, adding a manager, co-editing, delete/restore and handing a profile over. Results land in `e2e/artifacts/`: numbered checkpoint screenshots, `run.mp4`, `report.xml`, `metro.log`.
+
+Simulator quirks the flows handle (see `e2e/flows/common/`): the first tap after a screen loads can be swallowed, so `focus.yaml` re-taps until the field is focused; `hideKeyboard` doesn't work on iOS 27, so `dismiss_keyboard.yaml` presses Return. If text never appears, turn off the simulator's hardware keyboard.
 
 ## Layout
 ```
@@ -43,5 +52,6 @@ src/auth/              Session state and routing gates
 src/app/               Expo Router screens
 src/domain/            Pure helpers: mentions, fuzzy dates, draft validation
 src/ui/                Design system and shared components
-tests/integration/     End-to-end API tests against local Supabase
+tests/integration/     Full-stack API tests (e2e stack)
+e2e/                   Isolated e2e Supabase config, Maestro flows, runner scripts
 ```

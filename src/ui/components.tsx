@@ -69,6 +69,8 @@ export function Screen({
       <ScrollView
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} /> : undefined}
         contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: tab ? insets.top + space.lg : space.lg,

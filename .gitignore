@@ -41,3 +41,10 @@ example
 # generated native folders
 /ios
 /android
+
+# e2e: copied from supabase/ by e2e/scripts/db.sh; run artifacts
+e2e/supabase/migrations/
+e2e/supabase/templates/
+e2e/supabase/.temp/
+e2e/artifacts/
+e2e/supabase/.branches/
