@@ -1,3 +1,35 @@
 # Architecture and product decision log
 
 2026-10-30: Initial proposal: Expo/React Native/TypeScript, Supabase/Postgres/RLS, managed profiles separate from logins, private-first. These are working decisions pending implementation validation. Record future changes with date, rationale, alternatives and migration impact.
+
+2026-10-30: Account/profile ownership model (owner input).
+- A *profile* (person) is separate from an *account* (login). Accounts never "are" profiles; accounts hold access grants to profiles.
+- Roles per profile: `owner` (exactly one account) and `manager` (zero or more accounts). Multiple managers are expected so a ghost profile survives any one account going inactive, and so stewardship passes easily between generations.
+- The owner decides who may manage the profile (grant/revoke managers). Managers can act on the profile's stories but cannot change who manages it.
+- Ghost profile: created by an account, which becomes its owner. It has no login of its own.
+- Claim/handoff: when the represented person claims their profile, ownership transfers to their account in full ("it's his account now"). The previous owner loses ownership; any access they keep is whatever the new owner grants. The new owner can transfer ownership back. Transfers are server-side, audited, and done via a single-use, expiring invite.
+- Claiming one profile does not change ownership of other ghost profiles. Example: I own ghost profiles Dad and Grandma. Dad claims his profile; I still own Grandma until her profile is separately handed off.
+- Stories: a story is jointly owned by every profile involved in it (teller/author profile plus everyone mentioned). Any account with owner/manager access to any involved profile may edit or delete it ("owners manage bidirectionally").
+- Every story must mention at least one profile other than the teller.
+- Alternatives considered: account == profile (common social model; rejected because ghost profiles and handoff become migrations); single-steward ghost profiles (rejected: fragile if steward disappears).
+- Joint ownership means any involved party can delete a shared memory; mitigated by versioning below.
+
+2026-10-30: Story versioning and deletion (owner input).
+- Every edit appends an immutable version. Deletion is itself a version (a tombstone).
+- Viewers without owner/manager access see only the latest version; if it is a tombstone they see "This story has been deleted."
+- Owners/managers of involved profiles see the full version history and can restore any prior version.
+- Permanent delete is a separate, explicitly confirmed second step after deletion; it purges content. The deleter's consent to erase is respected.
+- Open questions: (a) whole-story purge vs "remove me from this story" (scrub self from all versions) and whether whole-story purge needs co-owner agreement; (b) purging individual versions; (c) access after a mention is removed (proposal: a profile sees only versions it appears in); (d) owner succession when an owner is inactive/deceased; (e) merging duplicate ghost profiles; (f) mention approval/hiding for claimed profiles; (g) purge vs backup retention window must be documented honestly.
+- MVP visibility: only owners/managers of involved profiles can see a story; no friends/public audience yet.
+
+2026-10-30: Deletion with 3+ profiles, succession, and account vs profile (owner input).
+- Vocabulary: *account* = a human's private login; never shared, never inherited. *Profile* = a represented person; may be a ghost (no account has linked it as "me") or claimed. UI says "profile"; "ghost account" in conversation means ghost profile.
+- Account holds: credentials/security, settings, its access grants (profiles owned/managed), optional successor, optional "this is me" link to one profile.
+- Profile holds: name, photo, dates, bio, stories told by / mentioning it, exactly one owner, zero or more managers, claim status. Relationship labels ("Dad") belong to the viewer's account, not the profile.
+- Managers may tell stories *as* a profile they manage, and edit/delete stories involving it; only the owner changes who manages it.
+- Deletion, 2 profiles involved: delete (tombstone, hidden) then a separately confirmed permanent delete. One party can wipe.
+- Deletion, 3+ profiles involved: a delete is a *removal request* on behalf of a profile. The story is hidden immediately; remaining parties are notified and have 3 days to rewrite it without the requester. If rewritten, it is reinstated and the requester is scrubbed from prior versions; otherwise it is permanently deleted. The requester cannot simply untag themselves. Parties are counted as profiles, not accounts. Open: one-time deadline extension.
+- Moderation (reports, "this is about me" from untagged people, AI bullying detection) deferred; spam-report resistance is a known difficulty.
+- Succession: optional, one successor per account, inheriting every profile the account owns. Owner can hand everything to the successor at any time. Automatic takeover only after very long inactivity (working value: 5 years, with escalating warnings; any login cancels). Candidate early path: successor attests death, owner notified, waiting period. NEEDS market research (cf. Google Inactive Account Manager, Apple/Facebook Legacy Contact) before implementation.
+- Known gap: dormant owner with no successor freezes management of their profiles (managers still function). Candidate fallback: longest-serving manager may request ownership after the dormancy period.
+- UX requirement: owners of many profiles must clearly see "profiles you own" vs "you help manage", and an inheritance preview.
