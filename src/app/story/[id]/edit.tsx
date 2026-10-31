@@ -1,19 +1,26 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator } from 'react-native';
 
-import { editStory } from '@/domain/commands';
+import { useCreateProfile, useEditStory, useProfiles, useStory } from '@/api/hooks';
 import { deserialize } from '@/domain/mentions';
-import { canEditStory, latestContent } from '@/domain/policy';
-import { useStore } from '@/store/StoreProvider';
 import { EmptyState, Screen } from '@/ui/components';
 import { StoryComposer } from '@/ui/StoryComposer';
 
 export default function EditStoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, accountId, run } = useStore();
-  const story = state.stories.find((s) => s.id === id);
-  const current = story && latestContent(story);
+  const story = useStory(id);
+  const profiles = useProfiles();
+  const edit = useEditStory();
+  const createProfile = useCreateProfile();
 
-  if (!story || !current || !canEditStory(state, accountId, story).ok) {
+  if (story.isPending || profiles.isPending) {
+    return (
+      <Screen>
+        <ActivityIndicator />
+      </Screen>
+    );
+  }
+  if (!story.data || !profiles.data || story.data.isDeleted) {
     return (
       <Screen>
         <EmptyState title="Can't edit" body="This story can't be edited right now." />
@@ -21,17 +28,20 @@ export default function EditStoryScreen() {
     );
   }
 
-  const { plain, mentions } = deserialize(current.body);
+  const s = story.data;
+  const { plain, mentions } = deserialize(s.body);
+  const knownNames = Object.fromEntries(s.people.map((p) => [p.id, p.isSelf ? 'you' : p.displayName]));
   return (
     <Screen>
       <StoryComposer
-        previous={current}
-        initial={{ tellerProfileId: current.tellerProfileId, title: current.title, plain, mentions, occurred: current.occurred }}
+        initial={{ tellerProfileId: s.tellerProfileId, title: s.title, plain, mentions, occurred: s.occurred }}
+        profiles={profiles.data}
+        knownNames={knownNames}
         submitLabel="Save changes"
-        onSubmit={(draft) => {
-          const r = run((s, ctx, actor) => editStory(s, ctx, actor, id, draft));
-          if (r.ok) router.back();
-          return r;
+        onCreatePerson={(name) => createProfile.mutateAsync({ name })}
+        onSubmit={async (draft) => {
+          await edit.mutateAsync({ id, draft });
+          router.back();
         }}
       />
     </Screen>

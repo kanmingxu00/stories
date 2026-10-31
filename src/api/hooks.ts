@@ -1,0 +1,146 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from '@tanstack/react-query';
+
+import { useApis } from './ApiProvider';
+import type { ListStoriesParams, StoryDraft } from './contract';
+
+/**
+ * Data hooks. Query keys are hierarchical so mutations can invalidate just
+ * what they touch: ['profiles'], ['profile', id], ['stories', ...], ['story', id].
+ */
+
+export const keys = {
+  me: ['me'] as const,
+  profiles: ['profiles'] as const,
+  profile: (id: string) => ['profile', id] as const,
+  stories: (p?: Omit<ListStoriesParams, 'cursor'>) => (p ? (['stories', p] as const) : (['stories'] as const)),
+  story: (id: string) => ['story', id] as const,
+  history: (id: string) => ['history', id] as const,
+};
+
+export function useMe(enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.me, queryFn: () => api.me(), enabled });
+}
+
+export function useProfiles() {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.profiles, queryFn: () => api.listProfiles() });
+}
+
+export function useProfile(id: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.profile(id), queryFn: () => api.getProfile(id), retry: false });
+}
+
+export function useStories(params: Omit<ListStoriesParams, 'cursor'>) {
+  const { api } = useApis();
+  return useInfiniteQuery({
+    queryKey: keys.stories(params),
+    queryFn: ({ pageParam }) => api.listStories({ ...params, cursor: pageParam }),
+    initialPageParam: null as ListStoriesParams['cursor'],
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+export function useStory(id: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.story(id), queryFn: () => api.getStory(id), retry: false });
+}
+
+export function useStoryHistory(id: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.history(id), queryFn: () => api.storyHistory(id), retry: false });
+}
+
+function useInvalidating<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, touched: (args: TArgs) => QueryKey[]) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (_result, args) => Promise.all(touched(args).map((queryKey) => client.invalidateQueries({ queryKey }))),
+  });
+}
+
+// Story changes affect lists, the story, its history and per-person counts.
+const storyKeys = (id?: string): QueryKey[] =>
+  id ? [keys.stories(), keys.story(id), keys.history(id), keys.profiles] : [keys.stories(), keys.profiles];
+
+// Profile changes can rename people inside stories too.
+const profileKeys = (id?: string): QueryKey[] =>
+  id ? [keys.profiles, keys.profile(id), keys.stories(), ['story']] : [keys.profiles];
+
+export function useCreateStory() {
+  const { api } = useApis();
+  return useInvalidating((draft: StoryDraft) => api.createStory(draft), () => storyKeys());
+}
+
+export function useEditStory() {
+  const { api } = useApis();
+  return useInvalidating(({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft), ({ id }) => storyKeys(id));
+}
+
+export function useDeleteStory() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.deleteStory(id), (id) => storyKeys(id));
+}
+
+export function useRestoreVersion() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ storyId, versionId }: { storyId: string; versionId: string }) => api.restoreVersion(storyId, versionId),
+    ({ storyId }) => storyKeys(storyId),
+  );
+}
+
+export function usePurgeStory() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.purgeStory(id), () => storyKeys());
+}
+
+export function useCreateProfile() {
+  const { api } = useApis();
+  return useInvalidating((input: { name: string; label?: string; bio?: string }) => api.createProfile(input), () => profileKeys());
+}
+
+export function useUpdateProfile() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ id, name, bio }: { id: string; name: string; bio: string }) => api.updateProfile(id, { name, bio }),
+    ({ id }) => profileKeys(id),
+  );
+}
+
+export function useSetLabel() {
+  const { api } = useApis();
+  return useInvalidating(({ id, label }: { id: string; label: string }) => api.setLabel(id, label), ({ id }) => profileKeys(id));
+}
+
+export function useGrantManager() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, email }: { profileId: string; email: string }) => api.grantManager(profileId, email),
+    ({ profileId }) => [keys.profile(profileId)],
+  );
+}
+
+export function useRevokeManager() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, accountId }: { profileId: string; accountId: string }) => api.revokeManager(profileId, accountId),
+    ({ profileId }) => profileKeys(profileId),
+  );
+}
+
+export function useTransferOwnership() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, target }: { profileId: string; target: { accountId: string } | { email: string } }) =>
+      api.transferOwnership(profileId, target),
+    ({ profileId }) => profileKeys(profileId),
+  );
+}

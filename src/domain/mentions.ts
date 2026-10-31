@@ -1,4 +1,4 @@
-import type { ProfileId } from './types';
+type ProfileId = string;
 
 /**
  * Stored bodies embed mentions as `@[Display text](p:profileId)`. The display

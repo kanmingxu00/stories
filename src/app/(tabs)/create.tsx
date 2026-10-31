@@ -1,46 +1,54 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { ActivityIndicator } from 'react-native';
 
-import { createStory } from '@/domain/commands';
+import { useCreateProfile, useCreateStory, useProfiles } from '@/api/hooks';
 import { occurredFromTimestamp } from '@/domain/occurred';
-import { canTellAs, canViewProfile } from '@/domain/policy';
-import { displayName } from '@/domain/selectors';
-import { useStore } from '@/store/StoreProvider';
 import { Screen } from '@/ui/components';
 import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
 export default function CreateScreen() {
-  const { state, accountId, account, run } = useStore();
+  const profiles = useProfiles();
+  const createStory = useCreateStory();
+  const createProfile = useCreateProfile();
   const params = useLocalSearchParams<{ about?: string; teller?: string }>();
   const [round, setRound] = useState(0);
 
-  const teller =
-    params.teller && canTellAs(state, accountId, params.teller).ok ? params.teller : account.selfProfileId;
-  const about = params.about && canViewProfile(state, accountId, params.about).ok ? params.about : null;
-  const aboutName = about ? displayName(state, accountId, about) : null;
+  if (!profiles.data) {
+    return (
+      <Screen tab title="New story">
+        <ActivityIndicator />
+      </Screen>
+    );
+  }
+
+  const list = profiles.data;
+  const self = list.find((p) => p.isSelf);
+  const teller = list.find((p) => p.id === params.teller)?.id ?? self?.id ?? null;
+  const about = list.find((p) => p.id === params.about && !p.isSelf);
+  const aboutName = about ? (about.label ?? about.name) : null;
 
   const initial: ComposerInitial = {
     tellerProfileId: teller,
     title: '',
     plain: about && aboutName ? `@${aboutName} ` : '',
-    mentions: about && aboutName ? [{ profileId: about, display: aboutName }] : [],
+    mentions: about && aboutName ? [{ profileId: about.id, display: aboutName }] : [],
     occurred: occurredFromTimestamp(new Date().toISOString()),
   };
 
   return (
     <Screen tab title="New story" subtitle="Write down a memory about someone.">
       <StoryComposer
-        key={`${round}-${teller}-${about}`}
+        key={`${round}-${teller}-${about?.id}`}
         initial={initial}
+        profiles={list}
         submitLabel="Save story"
-        onSubmit={(draft) => {
-          const r = run((s, ctx, actor) => createStory(s, ctx, actor, draft));
-          if (r.ok) {
-            setRound((n) => n + 1);
-            router.setParams({ about: undefined, teller: undefined });
-            router.push(`/story/${r.value}`);
-          }
-          return r;
+        onCreatePerson={(name) => createProfile.mutateAsync({ name })}
+        onSubmit={async (draft) => {
+          const id = await createStory.mutateAsync(draft);
+          setRound((n) => n + 1);
+          router.setParams({ about: undefined, teller: undefined });
+          router.push(`/story/${id}`);
         }}
       />
     </Screen>

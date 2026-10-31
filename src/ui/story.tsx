@@ -1,33 +1,29 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
+import type { Story } from '@/api/contract';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
-import { canViewProfile, isDeleted, latestContent } from '@/domain/policy';
-import { displayName } from '@/domain/selectors';
-import type { Story } from '@/domain/types';
-import { useStore } from '@/store/StoreProvider';
 
-import { Card, Text } from './components';
+import { Button, Card, Text } from './components';
 import { space, useTheme } from './theme';
 
-/** Story body with mentions highlighted; tappable when `linked`. */
+/** Story body with mentions highlighted; ids in `openable` are tappable. */
 export function MentionText({
   body,
   numberOfLines,
-  linked,
+  openable,
 }: {
   body: string;
   numberOfLines?: number;
-  linked?: boolean;
+  openable?: Set<string>;
 }) {
   const t = useTheme();
-  const { state, accountId } = useStore();
   return (
     <Text variant="body" numberOfLines={numberOfLines}>
       {parseBody(body).map((seg, i) => {
         if (seg.type === 'text') return seg.text;
-        const canOpen = linked && canViewProfile(state, accountId, seg.profileId).ok;
+        const canOpen = openable?.has(seg.profileId);
         return (
           <Text
             key={i}
@@ -43,26 +39,24 @@ export function MentionText({
   );
 }
 
+export function tellerName(story: Story): string {
+  const teller = story.people.find((p) => p.isTeller);
+  if (!teller) return 'someone';
+  return teller.isSelf ? 'you' : teller.displayName;
+}
+
 export function StoryMeta({ story }: { story: Story }) {
-  const { state, accountId } = useStore();
-  const v = latestContent(story);
-  if (!v) return null;
-  const teller =
-    state.accounts.find((a) => a.id === accountId)?.selfProfileId === v.tellerProfileId
-      ? 'you'
-      : displayName(state, accountId, v.tellerProfileId);
   return (
     <Text variant="caption" muted>
-      {formatOccurred(v.occurred)} · Told by {teller}
+      {formatOccurred(story.occurred)} · Told by {tellerName(story)}
     </Text>
   );
 }
 
 export function StoryCard({ story }: { story: Story }) {
   const t = useTheme();
-  const v = latestContent(story);
   const open = () => router.push(`/story/${story.id}`);
-  if (isDeleted(story) || !v) {
+  if (story.isDeleted) {
     return (
       <Card onPress={open} accessibilityLabel="Deleted story" style={{ backgroundColor: t.surfaceSunken }}>
         <Text muted style={{ fontStyle: 'italic' }}>
@@ -75,17 +69,51 @@ export function StoryCard({ story }: { story: Story }) {
     );
   }
   return (
-    <Card onPress={open} accessibilityLabel={`Story: ${v.title || 'Untitled'}`}>
+    <Card onPress={open} accessibilityLabel={`Story: ${story.title || 'Untitled'}`}>
       <StoryMeta story={story} />
-      {v.title ? <Text variant="title">{v.title}</Text> : null}
+      {story.title ? <Text variant="title">{story.title}</Text> : null}
       <View style={{ gap: space.xs }}>
-        <MentionText body={v.body} numberOfLines={4} />
+        <MentionText body={story.body} numberOfLines={4} />
       </View>
-      {story.versions.length > 1 ? (
+      {story.versionCount > 1 ? (
         <Text variant="caption" muted>
           Edited
         </Text>
       ) : null}
     </Card>
+  );
+}
+
+/** Paged story list with a "Load more" footer. */
+export function StoryList({
+  pages,
+  hasNextPage,
+  isFetchingNextPage,
+  fetchNextPage,
+  empty,
+}: {
+  pages: { items: Story[] }[] | undefined;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => void;
+  empty: React.ReactNode;
+}) {
+  const stories = pages?.flatMap((p) => p.items) ?? [];
+  if (!pages) return <ActivityIndicator />;
+  if (stories.length === 0) return <>{empty}</>;
+  return (
+    <>
+      {stories.map((s) => (
+        <StoryCard key={s.id} story={s} />
+      ))}
+      {hasNextPage ? (
+        <Button
+          kind="secondary"
+          label={isFetchingNextPage ? 'Loading…' : 'Load more'}
+          disabled={isFetchingNextPage}
+          onPress={fetchNextPage}
+        />
+      ) : null}
+    </>
   );
 }

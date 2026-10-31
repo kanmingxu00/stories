@@ -1,6 +1,6 @@
 # Permission matrix
 
-Source of truth: `src/domain/policy.ts`, tested in `src/domain/__tests__/policy.test.ts`. The Supabase slice must reproduce this table as RLS policies + privileged functions, with database tests for every row.
+Enforced in the database by the `api.*` functions in `supabase/migrations/`. Tested by `supabase/tests/database/permissions.test.sql` (pgTAP, as real client roles) and `tests/integration/api.itest.ts` (through the app's client).
 
 Roles are per profile. "Involved" = the teller or anyone mentioned in the story's latest content version.
 

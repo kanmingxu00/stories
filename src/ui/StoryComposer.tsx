@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
 
-import { createProfile, validateDraft, type Result, type StoryDraft } from '@/domain/commands';
+import type { ProfileSummary, StoryDraft } from '@/api/contract';
+import { validateDraft } from '@/domain/draft';
 import {
   activeMentionQuery,
   insertMention,
@@ -10,37 +11,46 @@ import {
   serialize,
   type DraftMention,
 } from '@/domain/mentions';
-import { accessibleProfiles, displayName, searchProfiles } from '@/domain/selectors';
-import type { ContentVersion, OccurredDate, ProfileId } from '@/domain/types';
-import { useStore } from '@/store/StoreProvider';
+import type { OccurredDate } from '@/domain/types';
 
 import { Button, Card, Chip, Field, Row, Text } from './components';
 import { OccurredPicker } from './OccurredPicker';
 import { radius, space, type, useTheme } from './theme';
 
 export type ComposerInitial = {
-  tellerProfileId: ProfileId | null;
+  tellerProfileId: string | null;
   title: string;
   plain: string;
   mentions: DraftMention[];
   occurred: OccurredDate;
 };
 
+const nameOf = (p: ProfileSummary) => p.label ?? p.name;
+
+/**
+ * Story editor. Pure UI: the screen supplies people and persistence, which
+ * keeps this testable and backend-agnostic.
+ */
 export function StoryComposer({
   initial,
-  previous,
+  profiles,
+  knownNames = {},
   submitLabel,
+  onCreatePerson,
   onSubmit,
 }: {
   initial: ComposerInitial;
-  /** Current version when editing; relaxes checks on kept teller/mentions. */
-  previous?: ContentVersion;
+  /** People the signed-in account owns or manages. */
+  profiles: ProfileSummary[];
+  /** Names for people already in the story that the account can't manage. */
+  knownNames?: Record<string, string>;
   submitLabel: string;
-  onSubmit: (draft: StoryDraft) => Result<unknown>;
+  onCreatePerson: (name: string) => Promise<string>;
+  /** Resolves on success; rejects with an Error whose message is shown. */
+  onSubmit: (draft: StoryDraft) => Promise<void>;
 }) {
   const t = useTheme();
-  const { state, accountId, account, run } = useStore();
-  const [teller, setTeller] = useState<ProfileId | null>(initial.tellerProfileId);
+  const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
   const [title, setTitle] = useState(initial.title);
   const [plain, setPlain] = useState(initial.plain);
   const [mentions, setMentions] = useState<DraftMention[]>(initial.mentions);
@@ -48,50 +58,62 @@ export function StoryComposer({
   const [cursor, setCursor] = useState(initial.plain.length);
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const draft: StoryDraft = { tellerProfileId: teller, title, body: serialize(plain, mentions), occurred };
-  const errors = validateDraft(state, accountId, draft, new Date(), previous);
+  const self = profiles.find((p) => p.isSelf);
+  const body = serialize(plain, mentions);
+  const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   const valid = Object.keys(errors).length === 0;
 
+  const names = useMemo(() => {
+    const map: Record<string, string> = { ...knownNames };
+    for (const p of profiles) map[p.id] = p.isSelf ? 'you' : nameOf(p);
+    return map;
+  }, [profiles, knownNames]);
+
   const tellers = useMemo(() => {
-    const { owned, managed } = accessibleProfiles(state, accountId);
-    const all = [...owned, ...managed];
-    const self = all.filter((p) => p.id === account.selfProfileId);
-    const rest = all.filter((p) => p.id !== account.selfProfileId);
-    const extra = previous && !all.some((p) => p.id === previous.tellerProfileId) ? [previous.tellerProfileId] : [];
-    return [...self.map((p) => p.id), ...rest.map((p) => p.id), ...extra];
-  }, [state, accountId, account.selfProfileId, previous]);
+    const ids = profiles.map((p) => p.id);
+    return initial.tellerProfileId && !ids.includes(initial.tellerProfileId) ? [...ids, initial.tellerProfileId] : ids;
+  }, [profiles, initial.tellerProfileId]);
 
   const typed = activeMentionQuery(plain, cursor);
   // A mention that's already been picked shouldn't reopen the picker.
   const active = typed && mentions.some((m) => m.display === typed.query.trim()) ? null : typed;
+  const q = active?.query.trim().toLowerCase() ?? '';
   const suggestions = active
-    ? searchProfiles(state, accountId, active.query).filter((p) => p.id !== teller).slice(0, 5)
+    ? profiles
+        .filter((p) => p.id !== teller && (!q || p.name.toLowerCase().includes(q) || (p.label ?? '').toLowerCase().includes(q)))
+        .slice(0, 5)
     : [];
   const newName = active ? sanitizeDisplay(active.query) : '';
-  const exact = suggestions.some((p) =>
-    [p.name, displayName(state, accountId, p.id)].some((n) => n.toLowerCase() === newName.toLowerCase()),
-  );
+  const exact = suggestions.some((p) => [p.name, nameOf(p)].some((n) => n.toLowerCase() === newName.toLowerCase()));
+  const tellerIsSelf = teller != null && teller === self?.id;
 
-  const tellerIsSelf = teller != null && teller === account.selfProfileId;
-  const nameFor = (id: ProfileId) => (id === account.selfProfileId ? 'you' : displayName(state, accountId, id));
-
-  const pick = (profileId: ProfileId, fallbackName: string) => {
+  const pick = (profileId: string, display: string) => {
     if (!active) return;
-    // You'd write "Dad"; in Dad's voice, use the person's name.
-    const display = sanitizeDisplay(
-      tellerIsSelf ? displayName(state, accountId, profileId) : fallbackName,
-    );
-    const next = insertMention(plain, active.start, cursor, display);
+    const clean = sanitizeDisplay(display);
+    const next = insertMention(plain, active.start, cursor, clean);
     setPlain(next.plain);
     setCursor(next.cursor);
     setSelection({ start: next.cursor, end: next.cursor });
-    setMentions((ms) => (ms.some((m) => m.profileId === profileId && m.display === display) ? ms : [...ms, { profileId, display }]));
+    setMentions((ms) => (ms.some((m) => m.profileId === profileId && m.display === clean) ? ms : [...ms, { profileId, display: clean }]));
   };
 
-  const createAndPick = () => {
-    const r = run((s, ctx, actor) => createProfile(s, ctx, actor, { name: newName }));
-    if (r.ok) pick(r.value, newName);
+  // You'd write "Dad"; in Dad's voice, use the person's name.
+  const pickProfile = (p: ProfileSummary) => pick(p.id, tellerIsSelf ? nameOf(p) : p.name);
+
+  const createAndPick = async () => {
+    if (!active) return;
+    const name = newName;
+    try {
+      setBusy(true);
+      const id = await onCreatePerson(name);
+      pick(id, name);
+    } catch (e) {
+      setSubmitError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const onSelectionChange = (e: TextInputSelectionChangeEvent) => {
@@ -99,11 +121,19 @@ export function StoryComposer({
     setSelection(undefined);
   };
 
-  const about = mentionedIds(draft.body).filter((id) => id !== teller);
+  const about = mentionedIds(body).filter((id) => id !== teller);
 
-  const submit = () => {
-    const r = onSubmit(draft);
-    setSubmitError(r.ok ? null : r.reason);
+  const submit = async () => {
+    if (!valid || !teller) return;
+    try {
+      setBusy(true);
+      setSubmitError(null);
+      await onSubmit({ tellerProfileId: teller, title: title.trim(), body, occurred });
+    } catch (e) {
+      setSubmitError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -114,17 +144,12 @@ export function StoryComposer({
         </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {tellers.map((id) => (
-            <Chip
-              key={id}
-              label={id === account.selfProfileId ? 'Me' : displayName(state, accountId, id)}
-              selected={teller === id}
-              onPress={() => setTeller(id)}
-            />
+            <Chip key={id} label={id === self?.id ? 'Me' : (names[id] ?? 'Someone')} selected={teller === id} onPress={() => setTeller(id)} />
           ))}
         </ScrollView>
         <Text variant="caption" muted>
           {teller && !tellerIsSelf
-            ? `You're writing down ${nameFor(teller)}'s story in their words.`
+            ? `You're writing down ${names[teller] ?? 'their'}'s story in their words.`
             : 'Your memory, about someone else.'}
         </Text>
       </View>
@@ -169,12 +194,12 @@ export function StoryComposer({
                 key={p.id}
                 kind="ghost"
                 small
-                label={`${displayName(state, accountId, p.id)}${displayName(state, accountId, p.id) !== p.name ? ` · ${p.name}` : ''}`}
-                onPress={() => pick(p.id, p.name)}
+                label={`${nameOf(p)}${nameOf(p) !== p.name ? ` · ${p.name}` : ''}`}
+                onPress={() => pickProfile(p)}
               />
             ))}
             {newName && !exact ? (
-              <Button kind="ghost" small label={`+ Add “${newName}” as a new person`} onPress={createAndPick} />
+              <Button kind="ghost" small disabled={busy} label={`+ Add “${newName}” as a new person`} onPress={createAndPick} />
             ) : null}
             {!newName && suggestions.length === 0 ? (
               <Text variant="caption" muted style={{ padding: space.sm }}>
@@ -190,7 +215,7 @@ export function StoryComposer({
                 About:
               </Text>
               {about.map((id) => (
-                <Chip key={id} label={nameFor(id)} />
+                <Chip key={id} label={names[id] ?? mentions.find((m) => m.profileId === id)?.display ?? 'Someone'} />
               ))}
             </>
           ) : (
@@ -208,7 +233,7 @@ export function StoryComposer({
           {submitError}
         </Text>
       ) : null}
-      <Button testID="submit-story" label={submitLabel} onPress={submit} disabled={!valid} />
+      <Button testID="submit-story" label={busy ? 'Saving…' : submitLabel} onPress={submit} disabled={!valid || busy} />
       {!valid && plain.trim() ? (
         <Text variant="caption" muted style={{ textAlign: 'center' }}>
           {errors.teller ?? errors.mentions ?? errors.body ?? errors.occurred ?? errors.title}

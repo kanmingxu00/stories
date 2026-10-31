@@ -1,24 +1,53 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 
-import { StoreProvider, useStore } from '@/store/StoreProvider';
+import { ApiProvider } from '@/api/ApiProvider';
+import { ApiError } from '@/api/contract';
+import { defaultApis } from '@/api/default';
+import { SessionProvider, useSession } from '@/auth/SessionProvider';
+import { Button, EmptyState, Screen } from '@/ui/components';
 import { useTheme } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync();
 
+function makeQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // Don't retry permission or not-found errors; they won't change.
+        retry: (count, error) =>
+          count < 2 && !(error instanceof ApiError && ['forbidden', 'not_found', 'invalid'].includes(error.kind)),
+      },
+    },
+  });
+}
+
 function Navigator() {
-  const { ready } = useStore();
+  const session = useSession();
   const t = useTheme();
   const scheme = useColorScheme();
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
+    if (session.status !== 'loading') SplashScreen.hideAsync();
+  }, [session.status]);
 
-  if (!ready) return null;
+  if (session.status === 'loading') return null;
+  if (session.status === 'error') {
+    return (
+      <Screen>
+        <EmptyState
+          title="Can't load your account"
+          body={session.message}
+          action={<Button label="Try again" onPress={session.retry} />}
+        />
+      </Screen>
+    );
+  }
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
@@ -37,21 +66,34 @@ function Navigator() {
           contentStyle: { backgroundColor: t.background },
           headerBackButtonDisplayMode: 'minimal',
         }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="person/new" options={{ presentation: 'modal', title: 'Add a person' }} />
-        <Stack.Screen name="person/[id]" options={{ title: '' }} />
-        <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
-        <Stack.Screen name="story/[id]/edit" options={{ presentation: 'modal', title: 'Edit story' }} />
-        <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />
+        <Stack.Protected guard={session.status === 'signedOut'}>
+          <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={session.status === 'needsOnboarding'}>
+          <Stack.Screen name="(auth)/welcome" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={session.status === 'ready'}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="person/new" options={{ presentation: 'modal', title: 'Add a person' }} />
+          <Stack.Screen name="person/[id]" options={{ title: '' }} />
+          <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
+          <Stack.Screen name="story/[id]/edit" options={{ presentation: 'modal', title: 'Edit story' }} />
+          <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />
+        </Stack.Protected>
       </Stack>
     </ThemeProvider>
   );
 }
 
 export default function RootLayout() {
+  const [queryClient] = useState(makeQueryClient);
   return (
-    <StoreProvider>
-      <Navigator />
-    </StoreProvider>
+    <ApiProvider value={defaultApis}>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <Navigator />
+        </SessionProvider>
+      </QueryClientProvider>
+    </ApiProvider>
   );
 }
