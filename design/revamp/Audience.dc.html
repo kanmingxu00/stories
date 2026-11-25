@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who can see this story</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A4492A}a:hover{color:#7E3820}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box">
+
+  <div aria-hidden="true" style="padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; opacity: 0.5">
+    <span style="font-family: Newsreader, Georgia, serif; font-size: 28px; font-weight: 600">New story</span>
+    <div style="height: 44px; border-radius: 12px; background: #FFFCF7; border: 1px solid #E3D7C6; padding: 0 12px; display: flex; align-items: center; font-size: 16px">Fishing at the lake</div>
+    <div style="height: 120px; border-radius: 12px; background: #FFFCF7; border: 1px solid #E3D7C6; padding: 12px; box-sizing: border-box; font-family: Newsreader, Georgia, serif; font-size: 17px">We went fishing at five in the morning with <span style="color: #8A3B1F; font-weight: 600">Dad</span></div>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(43,35,29,0.35)"></div>
+
+  <section aria-label="Who can see this" style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFCF7; border-radius: 24px 24px 0 0; padding: 10px 16px 28px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box">
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #E3D7C6"></div>
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 24px; font-weight: 600">Who can see this?</h2>
+      <p style="margin: 0; font-size: 14px; line-height: 20px; color: #6E6157">Everyone in the story can always see it. Choose who else can.</p>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
+        <button onClick="{{m.pick}}" aria-pressed="{{m.selected}}" style="{{m.style}}">
+          <span style="{{m.dot}}"></span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px; text-align: left">
+            <span style="font-size: 16px; font-weight: 600; color: #2B231D">{{m.label}}</span>
+            <span style="font-size: 13px; line-height: 18px; color: #6E6157">{{m.detail}}</span>
+          </span>
+        </button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{showCircles}}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <sc-for list="{{circles}}" as="c" hint-placeholder-count="2">
+          <button onClick="{{c.toggle}}" aria-pressed="{{c.on}}" style="{{c.style}}">{{c.label}}</button>
+        </sc-for>
+        <button style="min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px dashed #C9B8A3; background: transparent; color: #6E6157; font-size: 14px">+ New circle</button>
+      </div>
+    </sc-if>
+
+    <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #F7F1E8">
+      <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 15px; font-weight: 600">Show in feeds</span>
+        <span style="font-size: 13px; line-height: 18px; color: #6E6157">{{feedDetail}}</span>
+      </span>
+      <button onClick="{{toggleFeed}}" role="switch" aria-checked="{{inFeed}}" aria-label="Show in feeds" style="{{switchStyle}}">
+        <span style="{{knobStyle}}"></span>
+      </button>
+    </div>
+
+    <div style="display: flex; gap: 10px; align-items: flex-start; padding: 0 2px">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+      <p style="margin: 0; font-size: 13px; line-height: 19px; color: #2B231D">{{reach}}</p>
+    </div>
+
+    <button style="min-height: 52px; border-radius: 26px; border: none; background: #A4492A; color: #FFFFFF; font-size: 16px; font-weight: 600">Save story</button>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { mode: 'circles', circles: { family: true, college: false }, inFeed: true };
+  }
+  renderVals() {
+    const s = this.state;
+    const defs = [
+      { id: 'story', label: 'Only people in the story', detail: 'You and Dad (and anyone who looks after Dad’s profile)' },
+      { id: 'circles', label: 'Circles', detail: 'Groups of people you choose' },
+      { id: 'custom', label: 'Specific people', detail: 'Pick people one by one' }
+    ];
+    const modes = defs.map((d) => {
+      const selected = s.mode === d.id;
+      return {
+        ...d,
+        selected,
+        pick: () => this.setState({ mode: d.id }),
+        style: 'display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 12px; border-radius: 14px; background: #FFFCF7; text-align: left; border: ' + (selected ? '2px solid #A4492A' : '1px solid #E3D7C6'),
+        dot: 'flex: none; width: 20px; height: 20px; border-radius: 10px; box-sizing: border-box; ' + (selected ? 'border: 6px solid #A4492A' : 'border: 2px solid #C9B8A3')
+      };
+    });
+    const circleDefs = [
+      { id: 'family', name: 'Rivera family', n: 6 },
+      { id: 'college', name: 'College friends', n: 4 }
+    ];
+    const circles = circleDefs.map((c) => {
+      const on = !!s.circles[c.id];
+      return {
+        on,
+        label: (on ? '✓ ' : '') + c.name + ' · ' + c.n,
+        toggle: () => this.setState({ circles: { ...s.circles, [c.id]: !on } }),
+        style: 'min-height: 40px; padding: 0 14px; border-radius: 20px; font-size: 14px; font-weight: 600; ' + (on ? 'border: none; background: #2B231D; color: #FFFCF7' : 'border: 1px solid #E3D7C6; background: #FFFCF7; color: #2B231D')
+      };
+    });
+    let reach;
+    if (s.mode === 'story') reach = 'Visible to you and Sam. Sam can see it because Sam helps look after Dad’s profile.';
+    else if (s.mode === 'custom') reach = 'Visible to the people in the story plus anyone you pick.';
+    else {
+      const n = (s.circles.family ? 6 : 0) + (s.circles.college ? 4 : 0);
+      reach = n === 0 ? 'No circles picked, so only the people in the story will see it.' : 'Visible to ' + (n + 2) + ' people: the people in the story, plus everyone in the circles you picked.';
+    }
+    return {
+      modes,
+      circles,
+      showCircles: s.mode === 'circles',
+      inFeed: s.inFeed,
+      toggleFeed: () => this.setState({ inFeed: !s.inFeed }),
+      feedDetail: s.inFeed ? 'People who can see it will find it in their feed.' : 'Only on the people’s timelines. Nothing appears in feeds.',
+      switchStyle: 'flex: none; width: 52px; height: 32px; border-radius: 16px; border: none; padding: 3px; display: flex; ' + (s.inFeed ? 'background: #3F6B45; justify-content: flex-end' : 'background: #C9B8A3; justify-content: flex-start'),
+      knobStyle: 'width: 26px; height: 26px; border-radius: 13px; background: #FFFFFF',
+      reach
+    };
+  }
+}
+</script>
+</body>
+</html>

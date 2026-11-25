@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circles</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A4492A}a:hover{color:#7E3820}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box">
+
+  <div style="padding: 20px 16px 8px; display: flex; flex-direction: column; gap: 6px">
+    <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 32px; font-weight: 600; letter-spacing: -0.4px">Circles</h1>
+    <p style="margin: 0; font-size: 15px; line-height: 21px; color: #6E6157">Groups of people you share stories with. Only you see your circles and what they’re called.</p>
+  </div>
+
+  <div style="padding: 10px 16px; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{circles}}" as="c" hint-placeholder-count="3">
+      <a href="CircleDetail.dc.html" style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #FFFCF7; border: 1px solid #E3D7C6; text-decoration: none; color: #2B231D">
+        <div style="display: flex; justify-content: space-between; align-items: center">
+          <span style="font-family: Newsreader, Georgia, serif; font-size: 21px; font-weight: 600">{{c.name}}</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px">
+          <div style="display: flex">
+            <sc-for list="{{c.faces}}" as="f" hint-placeholder-count="4">
+              <span style="width: 32px; height: 32px; border-radius: 16px; margin-right: -8px; border: 2px solid #FFFCF7; background: {{f.bg}}; color: #FFFFFF; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{f.i}}</span>
+            </sc-for>
+          </div>
+          <span style="margin-left: 8px; font-size: 13px; color: #6E6157">{{c.summary}}</span>
+        </div>
+      </a>
+    </sc-for>
+
+    <button style="min-height: 52px; border-radius: 26px; border: 1px dashed #C9B8A3; background: transparent; color: #2B231D; font-size: 16px; font-weight: 600">+ New circle</button>
+
+    <div style="display: flex; gap: 10px; padding: 12px; border-radius: 14px; background: #F3DFD3">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8A3B1F" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+      <p style="margin: 0; font-size: 13px; line-height: 19px; color: #2B231D">Circles hold people, not logins. If someone in a circle doesn’t have an account yet, stories reach whoever looks after their profile.</p>
+    </div>
+  </div>
+
+  <nav aria-label="Tabs" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: #FFFCF7; border-top: 1px solid #E3D7C6; display: flex; justify-content: space-around; align-items: flex-start; padding-top: 8px; box-sizing: border-box">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #6E6157; font-size: 11px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Feed</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #A4492A; font-size: 11px; font-weight: 600">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A4492A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-1.8-5.6-4.5-6.6"/></svg>People</a>
+    <a href="#" aria-label="New story" style="display: flex; flex-direction: column; align-items: center; min-width: 64px; text-decoration: none">
+      <span style="width: 48px; height: 48px; border-radius: 24px; background: #A4492A; display: flex; align-items: center; justify-content: center; margin-top: -4px">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </span></a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #6E6157; font-size: 11px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>You</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      circles: [
+        { name: 'Rivera family', summary: '6 people · 14 stories shared', faces: [
+          { i: 'W', bg: '#5B6B8C' }, { i: 'S', bg: '#3F6B45' }, { i: 'M', bg: '#7A5B8C' }, { i: 'R', bg: '#6B7F5B' } ] },
+        { name: 'College friends', summary: '4 people · 3 stories shared', faces: [
+          { i: 'P', bg: '#8C6A5B' }, { i: 'D', bg: '#5B7F8C' }, { i: 'K', bg: '#8C5B6E' } ] },
+        { name: 'Just Sam', summary: '1 person · 2 stories shared', faces: [ { i: 'S', bg: '#3F6B45' } ] }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

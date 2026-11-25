@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Story visibility and feed controls</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A4492A}a:hover{color:#7E3820}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box">
+
+  <div aria-hidden="true" style="padding: 60px 16px 0; display: flex; flex-direction: column; gap: 10px">
+    <span style="font-size: 13px; color: #6E6157">Jul 12, 2003 · Told by you</span>
+    <span style="font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600">Fishing at the lake</span>
+    <span style="align-self: flex-start; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 14px; background: #FFFCF7; border: 1px solid #E3D7C6; font-size: 13px">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>
+      Rivera family · in feeds</span>
+    <span style="font-family: Newsreader, Georgia, serif; font-size: 18px; line-height: 27px">Dad woke me at five to go fishing. We caught nothing, and he said it was the best morning of his summer.</span>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(43,35,29,0.35)"></div>
+
+  <section aria-label="Story options" style="position: absolute; left: 0; right: 0; bottom: 0; background: #FFFCF7; border-radius: 24px 24px 0 0; padding: 10px 16px 28px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box">
+    <div aria-hidden="true" style="align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #E3D7C6"></div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 0 2px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; color: #6E6157">FOR EVERYONE · YOU’RE IN THIS STORY</h2>
+      <div style="border-radius: 16px; border: 1px solid #E3D7C6; overflow: hidden">
+        <sc-for list="{{shared}}" as="o" hint-placeholder-count="4">
+          <button style="width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: none; border-bottom: 1px solid #EFE6D8; background: #FFFCF7; text-align: left">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 16px; color: {{o.color}}; font-weight: 500">{{o.label}}</span>
+              <span style="font-size: 13px; color: #6E6157">{{o.detail}}</span>
+            </span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 0 2px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.8px; color: #6E6157">JUST FOR YOU</h2>
+      <div style="border-radius: 16px; border: 1px solid #E3D7C6; overflow: hidden">
+        <sc-for list="{{mine}}" as="o" hint-placeholder-count="2">
+          <button style="width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: none; border-bottom: 1px solid #EFE6D8; background: #FFFCF7; text-align: left">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+              <span style="font-size: 16px; font-weight: 500">{{o.label}}</span>
+              <span style="font-size: 13px; color: #6E6157">{{o.detail}}</span>
+            </span>
+          </button>
+        </sc-for>
+      </div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      shared: [
+        { label: 'Who can see this', detail: 'Rivera family', color: '#2B231D' },
+        { label: 'Show in feeds', detail: 'On · turn off to keep it on timelines only', color: '#2B231D' },
+        { label: 'Edit or see history', detail: '2 versions', color: '#2B231D' },
+        { label: 'Delete story', detail: 'Can be restored from history', color: '#A12B2B' }
+      ],
+      mine: [
+        { label: 'Hide from my feed', detail: 'Still on Dad’s timeline' },
+        { label: 'Fewer stories from Sam in my feed', detail: 'You won’t miss stories you’re in' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

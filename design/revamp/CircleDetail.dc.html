@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circle: Rivera family</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A4492A}a:hover{color:#7E3820}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box">
+
+  <div style="height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 8px">
+    <a href="Circles.dc.html" aria-label="Back to circles" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#A4492A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <button style="min-height: 44px; padding: 0 12px; border: none; background: transparent; color: #A4492A; font-size: 16px; font-weight: 600">Rename</button>
+  </div>
+
+  <div style="padding: 0 16px 12px; display: flex; flex-direction: column; gap: 4px">
+    <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 32px; font-weight: 600; letter-spacing: -0.4px">Rivera family</h1>
+    <span style="font-size: 14px; color: #6E6157">6 people · 14 stories shared with this circle</span>
+  </div>
+
+  <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 14px">
+    <section aria-label="People in this circle" style="background: #FFFCF7; border: 1px solid #E3D7C6; border-radius: 18px; overflow: hidden">
+      <sc-for list="{{members}}" as="m" hint-placeholder-count="6">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #EFE6D8; min-height: 60px; box-sizing: border-box">
+          <span style="width: 38px; height: 38px; border-radius: 19px; background: {{m.bg}}; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">{{m.i}}</span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 16px; font-weight: 600">{{m.name}}</span>
+            <span style="font-size: 13px; line-height: 18px; color: #6E6157">{{m.note}}</span>
+          </span>
+          <button aria-label="Remove {{m.name}}" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+        </div>
+      </sc-for>
+      <button style="width: 100%; min-height: 52px; border: none; background: transparent; color: #A4492A; font-size: 16px; font-weight: 600; text-align: left; padding: 0 14px">+ Add someone</button>
+    </section>
+
+    <section aria-label="Who actually reads stories shared here" style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: #F3DFD3">
+      <h2 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.6px; color: #8A3B1F">WHO WILL READ STORIES SHARED HERE</h2>
+      <p style="margin: 0; font-size: 14px; line-height: 20px">You, Sam, Mom and Cousin Lea. Dad, Grandma and Uncle Ray don’t have accounts yet, so their stories reach whoever looks after their profiles.</p>
+    </section>
+
+    <button style="align-self: flex-start; min-height: 44px; padding: 0 4px; border: none; background: transparent; color: #A12B2B; font-size: 15px; font-weight: 600">Delete circle</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      members: [
+        { i: 'W', bg: '#5B6B8C', name: 'Dad', note: 'No account yet · you and Sam look after him' },
+        { i: 'J', bg: '#8C6A5B', name: 'Grandma', note: 'No account yet · you look after her' },
+        { i: 'R', bg: '#6B7F5B', name: 'Uncle Ray', note: 'No account yet · you look after him' },
+        { i: 'M', bg: '#7A5B8C', name: 'Mom', note: 'Has an account' },
+        { i: 'S', bg: '#3F6B45', name: 'Sam', note: 'Has an account' },
+        { i: 'L', bg: '#5B7F8C', name: 'Cousin Lea', note: 'Has an account' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
