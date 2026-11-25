@@ -53,3 +53,9 @@
 - Managers are added and profiles handed over by Stories email. This reveals whether an email has an account to profile owners; acceptable for now, revisit with invitations (Slice 3).
 - The local in-memory domain model was removed; the database is the single source of truth, tested by pgTAP (permission matrix) and full-stack integration tests. Client keeps only instant-feedback validation.
 - Errors: 42501 -> forbidden, 22023 -> invalid, P0002 -> not found (never reveals whether a hidden story/profile exists).
+
+2026-11-25: User-story end-to-end suite (`tests/e2e/`, `npm run test:e2e`).
+- A second API-level suite beside `tests/integration/`, organised by product area rather than as one scenario, so each behaviour of the built API has a named test and a refusal case per kind of user. It reuses the isolated e2e stack and the real client code; the Maestro flow in `e2e/` stays the UI-level check. Alternative considered: growing `api.itest.ts` — rejected because one long scenario hides which behaviour broke.
+- Test names carry provisional story IDs, listed in `tests/e2e/coverage.md`. The story catalogue is written separately; IDs are reconciled with it afterwards. `it.todo` is used only for gaps in built behaviour.
+- Each file signs up its own two to four users instead of sharing a cast, so files stay independent and the database needs no reset; the cost is a budget of about 20 emailed codes per run against local Auth's limit of 30 per 5 minutes. The e2e stack's rate limits were left at their defaults.
+- The audit trail has no client-facing read, so its two tests read `app.audit_events` with `psql` inside the e2e database container (`docker exec`). This is the suite's only step outside the public API; replace it when an audit read API exists.
