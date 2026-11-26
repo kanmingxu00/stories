@@ -183,6 +183,16 @@ describe('VER: editing, version history and restore', () => {
 
   it.todo('US-VER-10 (gap): there is no edit-conflict warning — the later of two simultaneous saves silently becomes current');
   it.todo('US-VER-11 (gap): any co-owner can edit another party out of a story, which removes that party’s access to it and its history (decisions.md open question c)');
-  it.todo('US-VER-12 (gap): restoring does not re-check that the restorer may use the restored teller and mentions — confirm that is intended');
+  it('US-VER-12: restoring is checked like an edit: no bringing back someone you could not add (decision 5)', async () => {
+    const id = await vera.api.createStory(draft(vera.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} argued.`, { title: 'Argument' }));
+    await vera.api.editStory(id, draft(vera.selfId, `${tok('Dad', dad)} argued.`, { title: 'Argument' }));
+    const [, first] = await vera.api.storyHistory(id);
+    // Hugo manages Dad only; version 1 would bring Gran back.
+    expect(await kind(hugo.api.restoreVersion(id, first.id))).toBe('forbidden');
+    expect((await vera.api.getStory(id)).versionCount).toBe(2);
+    // Vera owns Gran, so she can.
+    await vera.api.restoreVersion(id, first.id);
+    expect((await vera.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([dad, gran, vera.selfId].sort());
+  });
   it.todo('US-VER-13 (gap): history is returned whole, not paginated');
 });

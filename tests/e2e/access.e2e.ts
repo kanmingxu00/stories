@@ -121,7 +121,9 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       // "Radio" and "Ladder" both involve Hank's own profile.
       expect((await visibleTitles(hank.api)).sort()).toEqual(['Ladder', 'Radio']);
       const radio = (await hank.api.listStories({ sort: 'created', direction: 'asc' })).items[0];
-      expect(radio.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh', canOpen: false });
+      // Dad told "Radio", so the story has no writer's text for him, and Hank can no
+      // longer open him: never his full name (decision 9, 2026-11-25).
+      expect(radio.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Someone', canOpen: false });
       // The owner still has everything the manager wrote.
       expect((await visibleTitles(oona.api, dad)).sort()).toEqual(['Fishing', 'Ladder', 'Radio']);
     });
@@ -164,7 +166,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
 
     it('US-OWN-04: the previous owner still sees stories that involve their own profile, but can no longer add the person to new ones', async () => {
       const story = await oona.api.getStory(fishing);
-      // Her private name for him survives; the way in does not.
+      // She can't open him any more, so she sees the writer's text ("Dad"), never his full name.
       expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Dad', canOpen: false });
       expect(await kind(oona.api.createStory(draft(oona.selfId, `${tok('Dad', dad)} once more.`)))).toBe('forbidden');
       expect(await kind(oona.api.createStory(draft(dad, `${tok('Oona', oona.selfId)} once more.`)))).toBe('forbidden');
@@ -189,14 +191,27 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(detail.managers).toEqual([{ id: sol.accountId, displayName: 'Sol' }]);
       expect(await roleOf(sol, dad)).toBe('manager');
       expect(await kind(hank.api.getProfile(dad))).toBe('not_found');
-      // What Oona called him before the handover is still hers.
-      expect(detail.label).toBe('Dad');
+      // Her label went when her access ended at the handover (decision 9,
+      // 2026-11-25), so coming back starts without one.
+      expect(detail.label).toBeNull();
     });
 
     it.todo('US-OWN-07 (gap): handing a profile to the person it represents does not mark it claimed — it stays a ghost and their account still points at their old self profile');
-    it.todo('US-OWN-08 (gap): an owner can hand over their own "this is me" profile, leaving their account pointing at a profile they cannot open');
+    it('US-OWN-08: nobody can hand over the profile that is their own (decision 3)', async () => {
+      expect(await refusal(oona.api.transferOwnership(oona.selfId, { email: hank.email }))).toEqual({
+        kind: 'invalid',
+        message: "A profile someone has as their own can't be handed over.",
+      });
+      expect((await oona.api.getProfile(oona.selfId)).role).toBe('owner');
+    });
     it.todo('US-OWN-09 (gap): the recipient is not asked — ownership (and manager access) lands on an account without its consent or any notice');
-    it.todo('US-OWN-10 (gap): handing over to an account id that does not exist fails with an unknown error rather than "invalid"');
+    it('US-OWN-10: handing over to an account id that does not exist is refused as "invalid"', async () => {
+      expect(await refusal(oona.api.transferOwnership(gran, { accountId: nobody() }))).toEqual({
+        kind: 'invalid',
+        message: 'No Stories account uses that email yet.',
+      });
+      expect((await oona.api.getProfile(gran)).role).toBe('owner');
+    });
     it.todo('US-MGR-10 (gap): adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations)');
     it.todo('US-MGR-11 (gap): nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed');
   });

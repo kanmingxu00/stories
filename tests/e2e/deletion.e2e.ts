@@ -115,8 +115,27 @@ describe('DEL, REM: deleting stories', () => {
     expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: false, title: 'Dance' });
   });
 
-  it.todo('US-REM-02 (gap): the three-person rule can be sidestepped — edit a mention out so two people remain, then delete and erase');
+  it('US-REM-02: editing someone out does not unlock permanent delete; everyone ever in the story counts (decision 4)', async () => {
+      const id = await dana.api.createStory(draft(dana.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} sang.`, { title: 'Song' }));
+      await dana.api.editStory(id, draft(dana.selfId, `${tok('Dad', dad)} sang.`, { title: 'Song' }));
+      expect((await dana.api.getStory(id)).people).toHaveLength(2);
+      await dana.api.deleteStory(id);
+      expect((await dana.api.getStory(id)).canPurge).toBe(false);
+      expect(await kind(dana.api.purgeStory(id))).toBe('invalid');
+      expect(await dana.api.storyHistory(id)).toHaveLength(3);
+  });
   it.todo('US-REM-03 (gap): a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built');
   it.todo('US-DEL-06 (gap): permanent delete needs no agreement from the other side, who is not told (decisions.md open question a)');
-  it.todo('US-DEL-07 (gap): owners and managers still receive the title and body of a deleted story from getStory and listStories; the "deleted" placeholder is drawn by the app');
+  it('US-DEL-07: the server withholds a deleted story’s content; only history has it (decision 8)', async () => {
+      const id = await newStory('Locket');
+      await dana.api.deleteStory(id);
+      for (const viewer of [dana, hart]) {
+        const story = await viewer.api.getStory(id);
+        expect(story).toMatchObject({ isDeleted: true, title: null, body: null, occurred: null, tellerProfileId: null });
+        expect(story.people.map((p) => p.id).sort()).toEqual([dad, dana.selfId].sort());
+        const listed = (await viewer.api.listStories({ sort: 'created', direction: 'desc', limit: 50 })).items.find((s) => s.id === id);
+        expect(listed).toMatchObject({ isDeleted: true, title: null, body: null });
+      }
+      expect((await dana.api.storyHistory(id))[1]).toMatchObject({ kind: 'content', title: 'Locket', body: bodyOf('Locket') });
+  });
 });

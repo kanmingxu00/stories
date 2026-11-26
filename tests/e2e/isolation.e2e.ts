@@ -148,6 +148,20 @@ describe('ISO, AUDIT: isolation between accounts', () => {
 
   it.todo('US-AUDIT-03 (gap): nobody can read the audit trail through the app — there is no API for it');
   it.todo('US-AUDIT-04 (gap): story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail');
-  it.todo('US-ISO-07 (gap): a relationship label outlives the access it was set under (it is reused if access returns) — confirm that is intended');
-  it.todo('US-ISO-08 (gap): readers of a story see the full name of everyone in it, including people whose profiles they cannot open — confirm that is intended');
+  it('US-ISO-07: a relationship label ends with the access it was set under (decision 9)', async () => {
+    await hedy.api.setLabel(dad, 'Pops');
+    await iris.api.revokeManager(dad, hedy.accountId);
+    await iris.api.grantManager(dad, hedy.email);
+    expect((await hedy.api.getProfile(dad)).label).toBeNull();
+  });
+
+  it('US-ISO-08: readers see the writer’s words for people they cannot open, never their full name (decision 9)', async () => {
+    const id = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} and ${tok('Granny June', gran)} picked plums.`, { title: 'Plums' }));
+    const people = (await hedy.api.getStory(id)).people;
+    expect(people.find((p) => p.id === gran)).toMatchObject({ displayName: 'Granny June', canOpen: false });
+    // Iris has claimed her own profile: shown by the name she chose.
+    expect(people.find((p) => p.id === iris.selfId)).toMatchObject({ displayName: 'Iris', canOpen: false });
+    expect(JSON.stringify(people)).not.toContain('June Marsh');
+    expect(JSON.stringify(people)).not.toContain('Iris Tester');
+  });
 });

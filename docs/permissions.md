@@ -27,6 +27,11 @@ Story actions apply when the actor holds the role on **any** involved profile:
 | Permanent delete | ✅ after delete, 2 involved profiles only | ❌ |
 
 Invariants:
+- A profile someone has as their own ("this is me") can't be handed over.
+- Permanent delete counts everyone who has ever been in the story, across all versions.
+- Restoring a version is checked like an edit: its teller and mentions must be ones you could choose, or already in the current version.
+- Deleted stories come back without content; only history has it.
+- Labels end with the access they were set under. Viewers never see the full name of a profile they can't open.
 - Exactly one owner per profile.
 - A story mentions at least one profile other than its teller.
 - Versions are append-only; only permanent delete removes them.
