@@ -1,0 +1,18 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-25T17:30:00Z" },
+  "title": "Stories — Home, round 2",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 390, "h": 2660, "title": "Home · a normal day (full scroll)" },
+    "FirstWeek.dc.html": { "x": 470, "y": 0, "w": 390, "h": 1640, "title": "Home · first week, nobody else here yet" },
+    "DayZero.dc.html": { "x": 940, "y": 0, "w": 390, "h": 844, "title": "Home · day zero, before any story" },
+    "NothingNew.dc.html": { "x": 1410, "y": 0, "w": 390, "h": 1280, "title": "Home · nothing new this week" }
+  },
+  "order": ["Main.dc.html", "FirstWeek.dc.html", "DayZero.dc.html", "NothingNew.dc.html"],
+  "notes": {
+    "homeTitle": { "x": 0, "y": -300, "text": "Home — people first, round 3 (framework fixes)", "kind": "title1", "maxW": 1800 }
+  },
+  "designSystems": []
+}

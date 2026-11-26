@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, nothing new</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8A3B1F}a:hover{color:#6B2D17}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1280px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box; display: flex; flex-direction: column">
+
+  <div style="padding: 24px 16px 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px">
+    <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+      <div style="font-size: 15px; color: #6E6157">Wednesday, November 25</div>
+      <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.4px">Good morning, Alex</h1>
+    </div>
+    <button aria-label="Notifications" style="flex: none; width: 44px; height: 44px; border-radius: 22px; border: 1px solid #6E6157; background: #FFFCF7; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+  </div>
+
+  <div aria-label="Your people" style="padding: 20px 0 0 16px; display: flex; gap: 12px; overflow-x: auto">
+      <a href="#person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+        <span style="flex: none; width: 56px; height: 56px; border-radius: 28px; background: #5B6B8C; color: #FFFFFF; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center">W</span>
+        <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Dad</span>
+        
+      </a>
+      <a href="#person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+        <span style="flex: none; width: 56px; height: 56px; border-radius: 28px; background: #8C6A5B; color: #FFFFFF; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center">J</span>
+        <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Grandma</span>
+        <span style="font-size: 15px; line-height: 18px; color: #6E6157; white-space: nowrap">1931–2019</span>
+      </a>
+      <a href="#person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+        <span style="flex: none; width: 56px; height: 56px; border-radius: 28px; background: #55683F; color: #FFFFFF; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center">R</span>
+        <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Uncle Ray</span>
+        
+      </a>
+      <a href="#person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+        <span style="flex: none; width: 56px; height: 56px; border-radius: 28px; background: #3F6B45; color: #FFFFFF; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center">S</span>
+        <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Sam</span>
+        
+      </a>
+      <a href="#person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+        <span style="flex: none; width: 56px; height: 56px; border-radius: 28px; background: #7A5C8C; color: #FFFFFF; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center">M</span>
+        <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Mom</span>
+        
+      </a>
+    <a href="#add-person" style="flex: none; min-width: 72px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #2B231D">
+      <span style="width: 56px; height: 56px; border-radius: 28px; border: 1.5px dashed #6E6157; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #6E6157" aria-hidden="true">+</span>
+      <span style="font-size: 15px; font-weight: 500; line-height: 20px; white-space: nowrap">Add person</span>
+    </a>
+  </div>
+
+  <div style="padding: 28px 32px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center">
+    <div style="font-family: Newsreader, Georgia, serif; font-size: 20px; line-height: 26px; font-weight: 600">Nothing new since Monday</div>
+    <a href="#years" style="font-size: 16px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Browse all 31 stories by year</a>
+  </div>
+
+  <div style="margin: 8px 16px 0; padding: 20px; border-radius: 18px; background: #2B231D; color: #FFFCF7; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span style="flex: none; width: 32px; height: 32px; border-radius: 16px; background: #5B6B8C; color: #FFFFFF; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center">W</span>
+      <div style="font-size: 15px; font-weight: 600; color: #F0C3AC">A question for Dad</div>
+    </div>
+    <div style="font-family: Newsreader, Georgia, serif; font-size: 24px; line-height: 31px; font-weight: 600">What was your first job, and what did you buy with the first paycheck?</div>
+    <div style="font-size: 15px; line-height: 21px; color: #D9CBBB">Dad has 9 stories here. None are from before he met Mom.</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button style="min-height: 48px; padding: 10px 18px; border-radius: 24px; font-size: 16px; font-weight: 600; background: #FFFCF7; color: #2B231D; border: none">Text it to Dad</button>
+      <button style="min-height: 48px; padding: 10px 18px; border-radius: 24px; font-size: 16px; font-weight: 600; background: transparent; color: #FFFCF7; border: 1px solid #D9CBBB">Keep for when we talk</button>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <a href="#another" style="font-size: 16px; color: #F0C3AC; min-height: 44px; display: flex; align-items: center; align-self: flex-start">Another question</a>
+      <span style="font-size: 15px; line-height: 20px; color: #D9CBBB">One question a week. You can swap it once.</span>
+    </div>
+  </div>
+
+  <div style="margin: 12px 16px 0; padding: 16px; border-radius: 18px; background: #F3DFD3; display: flex; flex-direction: column; gap: 6px">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px">
+      <div style="font-size: 15px; font-weight: 600; line-height: 20px; color: #7A3219; padding-top: 4px">This month in 1987, 39 years ago</div>
+      <button aria-label="Options: not this one, or don’t bring this back" style="flex: none; width: 44px; height: 44px; margin: -8px -8px 0 0; border: none; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#6E6157" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+    </div>
+    <div style="font-family: Newsreader, Georgia, serif; font-size: 22px; line-height: 28px; font-weight: 600">The Thanksgiving the oven died</div>
+    <div style="font-family: Newsreader, Georgia, serif; font-size: 17px; line-height: 26px; color: #4A3D33">“Your grandmother carried the turkey three doors down in a roasting pan and came back with two neighbours.”</div>
+    <div style="font-size: 15px; line-height: 20px; color: #4A3D33">Told by Dad, about Grandma</div>
+    <div style="display: flex; flex-wrap: wrap; column-gap: 20px">
+      <a href="#story" style="font-size: 16px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Read it again</a>
+      <a href="#mine" style="font-size: 16px; font-weight: 600; min-height: 44px; display: flex; align-items: center">Add your memory</a>
+      <a href="#hide" style="font-size: 16px; min-height: 44px; display: flex; align-items: center">Not this one</a>
+    </div>
+  </div>
+
+
+  <div style="position: absolute; left: 0; right: 0; bottom: 0; min-height: 84px; padding: 8px 8px 0; box-sizing: border-box; background: #FFFCF7; border-top: 1px solid #E3D7C6; display: flex; align-items: flex-start">
+    <a href="#home" aria-current="page" style="flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 600; color: #8A3B1F; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8A3B1F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="#people" style="flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 600; color: #6E6157; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/></svg>People</a>
+    <a href="#write" style="flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 600; color: #6E6157; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Write</a>
+    <a href="#you" style="flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 13px; font-weight: 600; color: #6E6157; text-decoration: none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</a>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1280}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
