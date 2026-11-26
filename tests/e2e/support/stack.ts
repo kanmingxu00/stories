@@ -1,0 +1,166 @@
+import { execFileSync, execSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi, type StoryDraft } from '@/api/contract';
+import { createSupabaseApi, createSupabaseAuth } from '@/api/supabase';
+import type { OccurredDate } from '@/domain/types';
+
+/**
+ * Shared support for the user-story suite (docs/user-stories.md).
+ *
+ * Everything goes through the app's real client code (`createSupabaseAuth`,
+ * `createSupabaseApi`) against the isolated e2e stack started by
+ * `npm run e2e:db` — never dev data, never anything hosted. Sign-up uses real
+ * emailed codes, read back from the stack's local Mailpit inbox.
+ *
+ * Sign-up budget: local Supabase Auth allows 30 sign-in requests per 5
+ * minutes per IP. The whole suite requests about 20 codes, so keep new files
+ * to the two or three users they need.
+ *
+ * Everyone here is fictional.
+ */
+
+const status = JSON.parse(execSync('npx supabase status --workdir e2e -o json', { encoding: 'utf8' })) as Record<
+  string,
+  string
+>;
+const API_URL = status.API_URL;
+const PUBLISHABLE_KEY = status.PUBLISHABLE_KEY;
+const MAILPIT_URL = status.MAILPIT_URL;
+
+/** Unique per run so the suite can be re-run without resetting the database. */
+const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+
+export type Session = { client: SupabaseClient; auth: AuthApi; api: StoriesApi };
+
+export type User = Session & {
+  name: string;
+  fullName: string;
+  email: string;
+  accountId: string;
+  /** The profile that represents this user. */
+  selfId: string;
+};
+
+/** A fresh, signed-out "device": its own client with its own in-memory session. */
+export function newSession(): Session {
+  const client = createClient(API_URL, PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  return { client, auth: createSupabaseAuth(client), api: createSupabaseApi(client) };
+}
+
+/** A fictional address, unique to this run. `area` keeps files from colliding. */
+export function emailFor(name: string, area: string): string {
+  return `${name.toLowerCase()}-${area}-${run}@test.local`;
+}
+
+async function inboxIds(email: string): Promise<string[]> {
+  const res = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
+  const { messages } = (await res.json()) as { messages?: { ID: string }[] };
+  return (messages ?? []).map((m) => m.ID);
+}
+
+/**
+ * Ask for a sign-in code and read it from Mailpit. Only a message that
+ * arrived after the request counts, so a returning user never gets an old code.
+ */
+export async function requestCode(auth: AuthApi, email: string): Promise<string> {
+  const before = new Set(await inboxIds(email));
+  await auth.sendCode(email);
+  for (let i = 0; i < 40; i++) {
+    const fresh = (await inboxIds(email)).find((id) => !before.has(id));
+    if (fresh) {
+      const msg = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${fresh}`)).json()) as { Text: string; HTML: string };
+      const code = (msg.Text || msg.HTML).match(/\b(\d{6})\b/)?.[1];
+      if (code) return code;
+    }
+    await sleep(250);
+  }
+  throw new Error(`No code emailed to ${email}`);
+}
+
+/** Sign a device in with an emailed code. Does not onboard. */
+export async function signIn(email: string, session: Session = newSession()): Promise<Session> {
+  await session.auth.verifyCode(email, await requestCode(session.auth, email));
+  return session;
+}
+
+/** Sign up a brand-new user and complete onboarding. */
+export async function signUp(name: string, area: string): Promise<User> {
+  const email = emailFor(name, area);
+  const session = await signIn(email);
+  const fullName = `${name} Tester`;
+  const me = await session.api.completeOnboarding(name, fullName);
+  if (!me.selfProfileId) throw new Error(`Onboarding ${email} did not create a self profile`);
+  return { ...session, name, fullName, email, accountId: me.id, selfId: me.selfProfileId };
+}
+
+/** A device nobody has signed in on. */
+export function signedOut(): Session {
+  return newSession();
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 'ok', or the ApiError kind the call failed with. */
+export const kind = (p: Promise<unknown>): Promise<'ok' | ApiErrorKind | string> =>
+  p.then(
+    () => 'ok',
+    (e) => (e instanceof ApiError ? e.kind : `threw ${String(e)}`),
+  );
+
+/** null on success, else what the user would be told. Used to prove two refusals are indistinguishable. */
+export const refusal = (p: Promise<unknown>): Promise<{ kind: string; message: string } | null> =>
+  p.then(
+    () => null,
+    (e) => (e instanceof ApiError ? { kind: e.kind, message: e.message } : { kind: 'threw', message: String(e) }),
+  );
+
+/** An inline mention token, as the composer writes it. */
+export const tok = (display: string, profileId: string) => `@[${display}](p:${profileId})`;
+
+/** A well-formed id that belongs to nothing. */
+export const nobody = () => randomUUID();
+
+export const JULY_2003: OccurredDate = { from: { year: 2003, month: 7 } };
+
+export function draft(tellerProfileId: string, body: string, rest: Partial<Omit<StoryDraft, 'tellerProfileId' | 'body'>> = {}): StoryDraft {
+  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred ?? JULY_2003 };
+}
+
+export const NEWEST_FIRST = { sort: 'created', direction: 'desc' } as const;
+
+/** Titles of every story the user can list, newest first (one page is plenty for these fixtures). */
+export async function visibleTitles(api: StoriesApi, profileId?: string): Promise<string[]> {
+  return (await api.listStories({ ...NEWEST_FIRST, profileId, limit: 50 })).items.map((s) => s.title);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Read-only peek behind the API, for the few stories with no client-facing
+ * read yet (the audit trail). Runs psql inside the e2e stack's database
+ * container; override the container name with STORIES_E2E_DB_CONTAINER.
+ * `id` is checked to be a uuid before it goes anywhere near SQL.
+ */
+export function auditTrail(column: 'story_id' | 'profile_id', id: string): { action: string; actorId: string; targetId: string }[] {
+  if (!UUID.test(id)) throw new Error(`Not a uuid: ${id}`);
+  const container = process.env.STORIES_E2E_DB_CONTAINER ?? 'supabase_db_stories_e2e';
+  const sql = `select action, coalesce(actor_id::text, ''), coalesce(target_account_id::text, '') from app.audit_events where ${column} = '${id}' order by id`;
+  let out: string;
+  try {
+    out = execFileSync('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-F', ',', '-c', sql], {
+      encoding: 'utf8',
+    });
+  } catch (e) {
+    throw new Error(`Could not read the audit trail from container "${container}" (is the e2e stack up? npm run e2e:db): ${String(e)}`);
+  }
+  return out
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [action, actorId, targetId] = line.split(',');
+      return { action, actorId, targetId };
+    });
+}

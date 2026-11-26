@@ -1,0 +1,153 @@
+import { auditTrail, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+
+/**
+ * Area ISO / AUDIT: what other accounts can see and do, that refusals never
+ * reveal whether something exists, and the audit trail behind the scenes.
+ * Hedy manages Dad only; Sten has nothing to do with this family.
+ */
+describe('ISO, AUDIT: isolation between accounts', () => {
+  let iris: User;
+  let hedy: User;
+  let sten: User;
+  let dad: string;
+  let gran: string;
+  let aboutDad: string;
+  let aboutGran: string;
+  let aboutDadVersion: string;
+
+  beforeAll(async () => {
+    iris = await signUp('Iris', 'isolation');
+    hedy = await signUp('Hedy', 'isolation');
+    sten = await signUp('Sten', 'isolation');
+    dad = await iris.api.createProfile({ name: 'Walter Marsh', label: 'Dad', bio: 'Fished every Sunday.' });
+    gran = await iris.api.createProfile({ name: 'June Marsh', label: 'Gran' });
+    aboutDad = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} woke me at five.`, { title: 'About Dad' }));
+    aboutGran = await iris.api.createStory(draft(iris.selfId, `${tok('Gran', gran)} baked.`, { title: 'About Gran' }));
+    aboutDadVersion = (await iris.api.getStory(aboutDad)).currentVersionId;
+    await iris.api.grantManager(dad, hedy.email);
+  });
+
+  it('US-ISO-01: a story is seen only by accounts that own or manage someone in it', async () => {
+    expect((await visibleTitles(iris.api)).sort()).toEqual(['About Dad', 'About Gran']);
+    expect(await visibleTitles(hedy.api)).toEqual(['About Dad']);
+    expect(await visibleTitles(sten.api)).toEqual([]);
+  });
+
+  it('US-ISO-02: an unrelated account finds nothing of another family anywhere', async () => {
+    expect((await sten.api.listProfiles()).map((p) => p.id)).toEqual([sten.selfId]);
+    for (const direction of ['asc', 'desc'] as const) {
+      for (const sort of ['created', 'occurred'] as const) {
+        expect(await sten.api.listStories({ sort, direction, limit: 50 })).toEqual({ items: [], nextCursor: null });
+      }
+    }
+    // Filtering by someone else's person does not pry anything loose.
+    expect((await sten.api.listStories({ sort: 'created', direction: 'desc', withProfileId: dad })).items).toEqual([]);
+    expect((await sten.api.listStories({ sort: 'created', direction: 'desc', profileId: sten.selfId, withProfileId: dad })).items).toEqual([]);
+  });
+
+  it('US-ISO-03: looking at something hidden is indistinguishable from looking at something that does not exist', async () => {
+    const pairs: [string, (id: string) => Promise<unknown>, string][] = [
+      ['getProfile', (id) => sten.api.getProfile(id), dad],
+      ['getProfile (a real user)', (id) => sten.api.getProfile(id), iris.selfId],
+      ['listStories', (id) => sten.api.listStories({ profileId: id, sort: 'created', direction: 'desc' }), dad],
+      ['getStory', (id) => sten.api.getStory(id), aboutDad],
+      ['storyHistory', (id) => sten.api.storyHistory(id), aboutDad],
+    ];
+    for (const [name, call, hiddenId] of pairs) {
+      const hidden = await refusal(call(hiddenId));
+      expect([name, hidden?.kind]).toEqual([name, 'not_found']);
+      expect([name, await refusal(call(nobody()))]).toEqual([name, hidden]);
+    }
+  });
+
+  it('US-ISO-04: trying to change something hidden is refused exactly like something that does not exist, and changes nothing', async () => {
+    const story = draft(sten.selfId, `${tok('Dad', dad)} rewritten.`, { title: 'Hijacked' });
+    const pairs: [string, (id: string) => Promise<unknown>, string, string][] = [
+      ['updateProfile', (id) => sten.api.updateProfile(id, { name: 'Hijacked', bio: '' }), dad, 'forbidden'],
+      ['setLabel', (id) => sten.api.setLabel(id, 'Mine'), dad, 'forbidden'],
+      ['grantManager', (id) => sten.api.grantManager(id, sten.email), dad, 'forbidden'],
+      ['revokeManager', (id) => sten.api.revokeManager(id, hedy.accountId), dad, 'forbidden'],
+      ['transferOwnership', (id) => sten.api.transferOwnership(id, { email: sten.email }), dad, 'forbidden'],
+      ['createStory as them', (id) => sten.api.createStory(draft(id, `${tok('Me', sten.selfId)} hello.`)), dad, 'forbidden'],
+      ['createStory about them', (id) => sten.api.createStory(draft(sten.selfId, `${tok('X', id)} hello.`)), dad, 'forbidden'],
+      ['editStory', (id) => sten.api.editStory(id, story), aboutDad, 'not_found'],
+      ['deleteStory', (id) => sten.api.deleteStory(id), aboutDad, 'not_found'],
+      ['restoreVersion', (id) => sten.api.restoreVersion(id, aboutDadVersion), aboutDad, 'not_found'],
+      ['purgeStory', (id) => sten.api.purgeStory(id), aboutDad, 'not_found'],
+    ];
+    for (const [name, call, hiddenId, expected] of pairs) {
+      const hidden = await refusal(call(hiddenId));
+      expect([name, hidden?.kind]).toEqual([name, expected]);
+      expect([name, await refusal(call(nobody()))]).toEqual([name, hidden]);
+    }
+
+    expect(await iris.api.getProfile(dad)).toMatchObject({ name: 'Walter Marsh', bio: 'Fished every Sunday.', label: 'Dad' });
+    expect((await iris.api.getProfile(dad)).managers.map((m) => m.id)).toEqual([hedy.accountId]);
+    expect(await iris.api.getStory(aboutDad)).toMatchObject({ title: 'About Dad', versionCount: 1, isDeleted: false });
+    expect(await visibleTitles(sten.api)).toEqual([]);
+  });
+
+  it('US-ISO-05: a manager is let into one profile, not the rest of the family', async () => {
+    expect((await hedy.api.listProfiles()).map((p) => p.id)).toEqual([hedy.selfId, dad]);
+    expect(await kind(hedy.api.getProfile(gran))).toBe('not_found');
+    expect(await kind(hedy.api.getProfile(iris.selfId))).toBe('not_found');
+    expect(await kind(hedy.api.getStory(aboutGran))).toBe('not_found');
+    expect(await kind(hedy.api.deleteStory(aboutGran))).toBe('not_found');
+    expect(await kind(hedy.api.updateProfile(gran, { name: 'Changed', bio: '' }))).toBe('forbidden');
+    expect(await kind(hedy.api.listStories({ profileId: gran, sort: 'created', direction: 'desc' }))).toBe('not_found');
+    expect((await hedy.api.listStories({ profileId: dad, withProfileId: gran, sort: 'created', direction: 'desc' })).items).toEqual([]);
+  });
+
+  it('US-ISO-06: a deleted story is as invisible to outsiders as a live one', async () => {
+    const id = await iris.api.createStory(draft(iris.selfId, `${tok('Gran', gran)} whispered.`, { title: 'Secret' }));
+    const before = await refusal(hedy.api.getStory(id));
+    await iris.api.deleteStory(id);
+    expect(await refusal(hedy.api.getStory(id))).toEqual(before);
+    expect(await refusal(sten.api.purgeStory(id))).toEqual(await refusal(sten.api.purgeStory(nobody())));
+    await iris.api.purgeStory(id);
+    expect(await refusal(hedy.api.getStory(id))).toEqual(before);
+  });
+
+  it('US-AUDIT-01: every step in a story’s life is recorded with who did it, and the record outlives the story', async () => {
+    const id = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} kept a ledger.`, { title: 'Ledger' }));
+    await hedy.api.editStory(id, draft(iris.selfId, `${tok('Dad', dad)} kept a ledger. In pencil.`, { title: 'Ledger' }));
+    await iris.api.deleteStory(id);
+    const history = await iris.api.storyHistory(id);
+    await hedy.api.restoreVersion(id, history[history.length - 1].id);
+    await iris.api.deleteStory(id);
+    await sten.api.deleteStory(id).catch(() => undefined); // refused: leaves no trace
+    await iris.api.purgeStory(id);
+
+    expect(auditTrail('story_id', id).map((e) => [e.action, e.actorId])).toEqual([
+      ['story.created', iris.accountId],
+      ['story.edited', hedy.accountId],
+      ['story.deleted', iris.accountId],
+      ['story.restored', hedy.accountId],
+      ['story.deleted', iris.accountId],
+      ['story.purged', iris.accountId],
+    ]);
+  });
+
+  it('US-AUDIT-02: every change to who can reach a profile is recorded with who did it and to whom', async () => {
+    const ray = await iris.api.createProfile({ name: 'Ray Marsh' });
+    await iris.api.updateProfile(ray, { name: 'Raymond Marsh', bio: '' });
+    await iris.api.grantManager(ray, hedy.email);
+    await sten.api.grantManager(ray, sten.email).catch(() => undefined); // refused: leaves no trace
+    await iris.api.revokeManager(ray, hedy.accountId);
+    await iris.api.transferOwnership(ray, { email: hedy.email });
+
+    expect(auditTrail('profile_id', ray)).toEqual([
+      { action: 'profile.created', actorId: iris.accountId, targetId: '' },
+      { action: 'profile.updated', actorId: iris.accountId, targetId: '' },
+      { action: 'access.granted', actorId: iris.accountId, targetId: hedy.accountId },
+      { action: 'access.revoked', actorId: iris.accountId, targetId: hedy.accountId },
+      { action: 'ownership.transferred', actorId: iris.accountId, targetId: hedy.accountId },
+    ]);
+    expect(auditTrail('profile_id', hedy.selfId).map((e) => [e.action, e.actorId])).toEqual([['account.created', hedy.accountId]]);
+  });
+
+  it.todo('US-AUDIT-03 (gap): nobody can read the audit trail through the app — there is no API for it');
+  it.todo('US-AUDIT-04 (gap): story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail');
+  it.todo('US-ISO-07 (gap): a relationship label outlives the access it was set under (it is reused if access returns) — confirm that is intended');
+  it.todo('US-ISO-08 (gap): readers of a story see the full name of everyone in it, including people whose profiles they cannot open — confirm that is intended');
+});

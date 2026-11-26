@@ -1,6 +1,6 @@
 # Permission matrix
 
-Enforced in the database by the `api.*` functions in `supabase/migrations/`. Tested by `supabase/tests/database/permissions.test.sql` (pgTAP, as real client roles) and `tests/integration/api.itest.ts` (through the app's client).
+Enforced in the database by the `api.*` functions in `supabase/migrations/`. Tested by `supabase/tests/database/permissions.test.sql` (pgTAP, as real client roles) `tests/integration/api.itest.ts` and the user-story suite in `tests/e2e/` (both through the app's client).
 
 Roles are per profile. "Involved" = the teller or anyone mentioned in the story's latest content version.
 

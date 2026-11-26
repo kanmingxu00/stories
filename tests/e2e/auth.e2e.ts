@@ -1,0 +1,158 @@
+import type { Me } from '@/api/contract';
+
+import { emailFor, kind, newSession, nobody, refusal, requestCode, signedOut, signIn, signUp, sleep, type Session, type User } from './support/stack';
+
+/**
+ * Area AUTH: email-code sign-up, onboarding, returning sign-in, sign-out.
+ * The newcomer's journey runs top to bottom, so these tests depend on order.
+ */
+describe('AUTH: sign-up, onboarding and sign-in', () => {
+  let resident: User; // already onboarded; used to look at the newcomer from outside
+  const email = emailFor('Nell', 'auth');
+  const device: Session = newSession();
+  const seen: (string | null)[] = [];
+  let stopListening: () => void;
+  let code: string;
+  let me: Me;
+
+  beforeAll(async () => {
+    resident = await signUp('Robin', 'auth');
+    stopListening = device.auth.onChange((userId) => seen.push(userId));
+  });
+
+  afterAll(() => stopListening?.());
+
+  it('US-AUTH-02: a wrong code is refused and signs nobody in', async () => {
+    code = await requestCode(device.auth, email);
+    const wrong = code === '000000' ? '111111' : '000000';
+    expect(await refusal(device.auth.verifyCode(email, wrong))).toEqual({
+      kind: 'invalid',
+      message: 'That code is wrong or has expired.',
+    });
+    expect(await device.auth.currentUserId()).toBeNull();
+  });
+
+  it('US-AUTH-01: a new person signs in with the 6-digit code emailed to them', async () => {
+    expect(code).toMatch(/^\d{6}$/);
+    await device.auth.verifyCode(email, code);
+    const userId = await device.auth.currentUserId();
+    expect(userId).toBeTruthy();
+    expect(seen).toContain(userId);
+  });
+
+  it('US-AUTH-03: a code works once', async () => {
+    const other = newSession();
+    expect(await kind(other.auth.verifyCode(email, code))).toBe('invalid');
+    expect(await other.auth.currentUserId()).toBeNull();
+  });
+
+  it('US-AUTH-04: until onboarding is finished there is no account and the API stays closed', async () => {
+    expect(await device.api.me()).toBeNull();
+    expect(await kind(device.api.listProfiles())).toBe('forbidden');
+    expect(await kind(device.api.createProfile({ name: 'Walter Marsh' }))).toBe('forbidden');
+    expect(await kind(device.api.listStories({ sort: 'created', direction: 'desc' }))).toBe('forbidden');
+    expect(await kind(device.api.getProfile(resident.selfId))).toBe('forbidden');
+    // Others cannot share with a login that has not become an account yet.
+    expect(await refusal(resident.api.grantManager(resident.selfId, email))).toEqual({
+      kind: 'invalid',
+      message: 'No Stories account uses that email yet.',
+    });
+  });
+
+  it('US-AUTH-05: onboarding needs a display name and a full name', async () => {
+    expect(await kind(device.api.completeOnboarding('', 'Nell Newcomer'))).toBe('invalid');
+    expect(await kind(device.api.completeOnboarding('Nell', '   '))).toBe('invalid');
+    expect(await device.api.me()).toBeNull();
+  });
+
+  it('US-AUTH-06: onboarding creates the account and the profile that represents them, together', async () => {
+    me = await device.api.completeOnboarding('  Nell ', ' Nell Newcomer  ');
+    expect(me).toMatchObject({ displayName: 'Nell', email });
+    expect(me.id).toBe(await device.auth.currentUserId());
+    expect(me.selfProfileId).toBeTruthy();
+    expect(await device.api.me()).toEqual(me);
+
+    const profiles = await device.api.listProfiles();
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({
+      id: me.selfProfileId,
+      name: 'Nell Newcomer',
+      bio: '',
+      label: null,
+      role: 'owner',
+      isSelf: true,
+      isGhost: false,
+      storyCount: 0,
+    });
+    const detail = await device.api.getProfile(me.selfProfileId!);
+    expect(detail.owner).toEqual({ id: me.id, displayName: 'Nell' });
+    expect(detail.managers).toEqual([]);
+  });
+
+  it('US-AUTH-07: onboarding twice changes nothing', async () => {
+    expect(await device.api.completeOnboarding('Somebody Else', 'Somebody Else')).toEqual(me);
+    expect(await device.api.listProfiles()).toHaveLength(1);
+  });
+
+  it('US-AUTH-08: signing out closes the API on that device', async () => {
+    await device.auth.signOut();
+    expect(await device.auth.currentUserId()).toBeNull();
+    expect(seen[seen.length - 1]).toBeNull();
+    expect(await kind(device.api.me())).not.toBe('ok');
+    expect(await kind(device.api.listProfiles())).not.toBe('ok');
+    // Another signed-in user is unaffected.
+    expect(await resident.api.me()).toMatchObject({ id: resident.accountId });
+  });
+
+  it('US-AUTH-09: signing in again returns the same account without onboarding', async () => {
+    await sleep(1100); // local auth allows one code per address per second
+    const again = await signIn(email);
+    expect(await again.api.me()).toEqual(me);
+    expect((await again.api.listProfiles()).map((p) => p.id)).toEqual([me.selfProfileId]);
+  });
+
+  it('US-AUTH-10: a signed-out visitor can call nothing', async () => {
+    const { api } = signedOut();
+    const calls: Promise<unknown>[] = [
+      api.me(),
+      api.completeOnboarding('Visitor', 'Visitor Person'),
+      api.listProfiles(),
+      api.getProfile(resident.selfId),
+      api.createProfile({ name: 'Walter Marsh' }),
+      api.updateProfile(resident.selfId, { name: 'Changed', bio: '' }),
+      api.setLabel(resident.selfId, 'Friend'),
+      api.grantManager(resident.selfId, resident.email),
+      api.revokeManager(resident.selfId, resident.accountId),
+      api.transferOwnership(resident.selfId, { email: resident.email }),
+      api.listStories({ sort: 'created', direction: 'desc' }),
+      api.getStory(nobody()),
+      api.storyHistory(nobody()),
+      api.createStory({ tellerProfileId: resident.selfId, title: '', body: 'Hello', occurred: { from: { year: 2000 } } }),
+      api.editStory(nobody(), { tellerProfileId: resident.selfId, title: '', body: 'Hello', occurred: { from: { year: 2000 } } }),
+      api.deleteStory(nobody()),
+      api.restoreVersion(nobody(), nobody()),
+      api.purgeStory(nobody()),
+    ];
+    for (const result of await Promise.all(calls.map(kind))) {
+      expect(['forbidden', 'unauthenticated']).toContain(result);
+    }
+    expect((await resident.api.getProfile(resident.selfId)).name).toBe(resident.fullName);
+  });
+
+  it('US-AUTH-11: the tables behind the API are unreachable, signed in or not', async () => {
+    for (const { client } of [signedOut(), resident]) {
+      expect((await client.schema('app').from('stories').select('*')).error).toBeTruthy();
+      expect((await client.schema('app').from('profile_access').select('*')).error).toBeTruthy();
+      expect((await client.from('stories').select('*')).error).toBeTruthy();
+      // Internal helpers are not callable either, in their own schema or through the API's.
+      expect((await client.schema('app').rpc('role_for', { p_account: resident.accountId, p_profile: resident.selfId })).error).toBeTruthy();
+      expect((await client.schema('api').rpc('role_for', { p_account: resident.accountId, p_profile: resident.selfId })).error).toBeTruthy();
+    }
+  });
+
+  // Gaps in what is built today.
+  it.todo('US-AUTH-12 (gap): a display name over 80 characters is refused as "invalid" — today the table constraint surfaces as an unknown error');
+  it.todo('US-AUTH-13 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget');
+  it.todo('US-AUTH-14 (gap): there is no way to change the account display name or email after onboarding');
+  it.todo('US-AUTH-15 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet');
+});
