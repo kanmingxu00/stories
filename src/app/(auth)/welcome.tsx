@@ -1,24 +1,37 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
-import { keys } from '@/api/hooks';
+import type { IncomingOffer } from '@/api/contract';
+import { keys, useWaiting } from '@/api/hooks';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
+import { space } from '@/ui/theme';
 
-/** First sign-in: create the account and the profile that represents you. */
+/**
+ * First sign-in. One question: your name. If someone already added you (an
+ * offer saying "this is you"), ask whether it's you, so your stories are
+ * waiting instead of starting from nothing.
+ */
 export default function WelcomeScreen() {
   const { api, auth } = useApis();
   const client = useQueryClient();
-  const [displayName, setDisplayName] = useState('');
-  const [fullName, setFullName] = useState('');
+  const waiting = useWaiting();
+  const [name, setName] = useState('');
+  const [claim, setClaim] = useState<IncomingOffer | null>(null);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const offer = waiting.data?.offers.find((o) => o.kind === 'claim' && !skipped.includes(o.id));
 
   const finish = async () => {
     try {
       setBusy(true);
       setError(null);
-      const me = await api.completeOnboarding(displayName, fullName || displayName);
+      const me = await api.completeOnboarding(name, undefined, claim?.id);
+      // A claimed offer is no longer waiting.
+      await client.invalidateQueries({ queryKey: keys.waiting });
       client.setQueryData(keys.me, me);
     } catch (e) {
       setError((e as Error).message);
@@ -27,26 +40,53 @@ export default function WelcomeScreen() {
     }
   };
 
+  if (waiting.isPending) {
+    return (
+      <Screen tab title="Welcome">
+        <ActivityIndicator />
+      </Screen>
+    );
+  }
+
+  if (offer && !claim) {
+    return (
+      <Screen tab title="Welcome">
+        <Card>
+          <Text variant="title">
+            {offer.fromName} added you as {offer.profileName}
+          </Text>
+          <Text muted>
+            {offer.storyCount} {offer.storyCount === 1 ? 'story' : 'stories'} so far. Is that you?
+          </Text>
+        </Card>
+        <View style={{ gap: space.sm }}>
+          <Button
+            testID="claim-yes"
+            label="That's me"
+            onPress={() => {
+              setClaim(offer);
+              setName(offer.profileName.split(' ')[0]);
+            }}
+          />
+          <Button testID="claim-no" kind="ghost" label="Not me" onPress={() => setSkipped((s) => [...s, offer.id])} />
+        </View>
+      </Screen>
+    );
+  }
+
   return (
-    <Screen tab title="Welcome" subtitle="One step before your first story.">
-      <Field testID="display-name" label="What should we call you?" value={displayName} onChangeText={setDisplayName} placeholder="Alex" autoFocus />
+    <Screen tab title="Welcome">
       <Field
-        testID="full-name"
-        label="Your full name"
-        value={fullName}
-        onChangeText={setFullName}
-        placeholder="Alex Rivera"
-        hint="Shown on your own profile, so others can tell stories about you too."
+        testID="display-name"
+        label="Your name"
+        value={name}
+        onChangeText={setName}
+        placeholder="Alex"
+        autoFocus
+        onSubmitEditing={finish}
       />
-      <Card>
-        <Text variant="heading">How Stories works</Text>
-        <Text muted>
-          Your account is your private login. You can add the people in your life as profiles, even if they never sign
-          up, and hand a profile over if they join later.
-        </Text>
-      </Card>
       {error ? <Text color="danger">{error}</Text> : null}
-      <Button testID="finish-onboarding" label={busy ? 'Setting up…' : 'Start'} onPress={finish} disabled={busy || !displayName.trim()} />
+      <Button testID="finish-onboarding" label={busy ? 'Setting up…' : 'Start'} onPress={finish} disabled={busy || !name.trim()} />
       <Button kind="ghost" label="Sign out" onPress={() => auth.signOut()} />
     </Screen>
   );

@@ -5,6 +5,7 @@ import type { StorySort } from '@/api/contract';
 import { useStories } from '@/api/hooks';
 import { Button, EmptyState, Screen, Segmented } from '@/ui/components';
 import { StoryList } from '@/ui/story';
+import { WaitingBanner } from '@/ui/Waiting';
 
 export default function HomeScreen() {
   const [sort, setSort] = useState<StorySort>('created');
@@ -12,6 +13,7 @@ export default function HomeScreen() {
 
   return (
     <Screen tab title="Stories" subtitle="Memories of the people in your life." onRefresh={() => stories.refetch()}>
+      <WaitingBanner />
       <Segmented
         label="Sort stories"
         value={sort}

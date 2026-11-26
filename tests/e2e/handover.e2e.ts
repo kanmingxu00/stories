@@ -1,0 +1,188 @@
+import { draft, emailFor, kind, refusal, signIn, signUp, tok, visibleTitles, type User } from './support/stack';
+
+/**
+ * Area OFFER / REQ: giving a profile to someone (an offer they accept) and
+ * asking for a profile (a request the owner answers). Owner input 2026-11-26,
+ * decisions 1-2 of 2026-11-25.
+ * Alma owns everyone at the start. Bea is her sister. Cole is a cousin who
+ * only sees what is shared with him. Walt (Dad) joins during the tests.
+ */
+describe('OFFER, REQ: handing profiles over and asking for them', () => {
+  let alma: User;
+  let bea: User;
+  let cole: User;
+  let dad: string;
+  let fishing: string;
+
+  const story = (who: User, teller: string, body: string, title: string) => who.api.createStory(draft(teller, body, { title }));
+
+  beforeAll(async () => {
+    alma = await signUp('Alma', 'handover');
+    bea = await signUp('Bea', 'handover');
+    cole = await signUp('Cole', 'handover');
+    dad = await alma.api.createProfile({ name: 'Walter Hale', label: 'Dad' });
+    fishing = await story(alma, alma.selfId, `${tok('Dad', dad)} taught me to cast.`, 'Fishing');
+  });
+
+  describe('offers', () => {
+    it('US-OFFER-01: offering looks the same whether or not the email has an account yet', async () => {
+      const gran = await alma.api.createProfile({ name: 'June Hale' });
+      const toNobody = await alma.api.offerProfile(gran, emailFor('nobody', 'handover'), 'owner', true);
+      const toBea = await alma.api.offerProfile(gran, bea.email, 'owner', true);
+      expect(Object.keys(toNobody).sort()).toEqual(Object.keys(toBea).sort());
+      // A new offer replaces the old one.
+      expect((await alma.api.getProfile(gran)).pendingOffer).toMatchObject({ id: toBea.id, email: bea.email, kind: 'owner' });
+      await alma.api.cancelOffer(toBea.id);
+      expect((await alma.api.getProfile(gran)).pendingOffer).toBeNull();
+    });
+
+    it('US-OFFER-02: Dad signs up with the offered email, says "that’s me", and the profile becomes his own', async () => {
+      const email = emailFor('Walt', 'handover');
+      await alma.api.offerProfile(dad, email, 'claim', true);
+
+      const walt = await signIn(email);
+      expect(await walt.api.me()).toBeNull();
+      const { offers } = await walt.api.waiting();
+      expect(offers).toEqual([
+        expect.objectContaining({ kind: 'claim', profileId: dad, profileName: 'Walter Hale', fromName: 'Alma', keepSender: true, storyCount: 1 }),
+      ]);
+      const me = await walt.api.completeOnboarding('Walt', undefined, offers[0].id);
+      expect(me.selfProfileId).toBe(dad);
+      expect(await walt.api.getProfile(dad)).toMatchObject({ role: 'owner', isSelf: true, isGhost: false, name: 'Walter Hale' });
+      expect(await visibleTitles(walt.api)).toEqual(['Fishing']);
+      // Alma stays on as a manager, as offered.
+      expect((await alma.api.getProfile(dad)).role).toBe('manager');
+      expect((await walt.api.waiting()).offers).toEqual([]);
+      // Nobody can hand over a profile that is now someone's own.
+      expect(await refusal(walt.api.offerProfile(dad, bea.email, 'owner', true))).toEqual({
+        kind: 'invalid',
+        message: "A profile someone has as their own can't be handed over.",
+      });
+    });
+
+    it('US-OFFER-03: nothing changes until the recipient accepts; they can decline, and the owner can cancel', async () => {
+      const ray = await alma.api.createProfile({ name: 'Ray Hale', label: 'Uncle Ray' });
+      const first = await alma.api.offerProfile(ray, bea.email, 'owner', true);
+      expect(await kind(bea.api.getProfile(ray))).toBe('not_found');
+      const [offer] = (await bea.api.waiting()).offers;
+      expect(offer).toMatchObject({ id: first.id, kind: 'owner', profileName: 'Ray Hale' });
+      await bea.api.respondOffer(offer.id, false);
+      expect((await alma.api.getProfile(ray)).role).toBe('owner');
+      expect(await kind(bea.api.getProfile(ray))).toBe('not_found');
+      expect(await refusal(bea.api.respondOffer(offer.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+
+      const second = await alma.api.offerProfile(ray, bea.email, 'owner', true);
+      await alma.api.cancelOffer(second.id);
+      expect((await bea.api.waiting()).offers).toEqual([]);
+      expect(await refusal(bea.api.respondOffer(second.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+    });
+
+    it('US-OFFER-04: accepting "look after them" makes the recipient the owner; the giver can choose to step away', async () => {
+      const aunt = await alma.api.createProfile({ name: 'Iris Hale', label: 'Aunt Iris' });
+      await story(alma, alma.selfId, `${tok('Aunt Iris', aunt)} sewed my coat.`, 'Coat');
+      await alma.api.offerProfile(aunt, bea.email, 'owner', false);
+      const [offer] = (await bea.api.waiting()).offers;
+      await bea.api.respondOffer(offer.id, true);
+      expect((await bea.api.getProfile(aunt)).role).toBe('owner');
+      expect(await kind(alma.api.getProfile(aunt))).toBe('not_found');
+      // Alma still sees her own story about her aunt; her nickname ended with her access, so it's the real name.
+      const coat = (await alma.api.listStories({ sort: 'created', direction: 'desc' })).items.find((s) => s.title === 'Coat')!;
+      expect(coat.people.find((p) => p.id === aunt)).toMatchObject({ displayName: 'Iris Hale', canOpen: false });
+      expect(coat.body).toContain('Aunt Iris');
+    });
+
+    it('US-OFFER-05: only the owner offers, never their own profile, never to their own email, and only to an email', async () => {
+      const pet = await alma.api.createProfile({ name: 'Biscuit' });
+      expect(await kind(bea.api.offerProfile(pet, cole.email, 'owner', true))).toBe('forbidden');
+      expect(await refusal(alma.api.offerProfile(alma.selfId, bea.email, 'owner', true))).toEqual({
+        kind: 'invalid',
+        message: "A profile someone has as their own can't be handed over.",
+      });
+      expect(await refusal(alma.api.offerProfile(pet, alma.email.toUpperCase(), 'claim', true))).toEqual({ kind: 'invalid', message: "That's your own email." });
+      expect(await refusal(alma.api.offerProfile(pet, 'not an email', 'owner', true))).toEqual({ kind: 'invalid', message: 'Enter an email address.' });
+    });
+
+    it('US-OFFER-06: an offer can only be answered by the person it was sent to', async () => {
+      const cat = await alma.api.createProfile({ name: 'Pepper' });
+      const sent = await alma.api.offerProfile(cat, bea.email, 'owner', true);
+      expect(await kind(cole.api.respondOffer(sent.id, true))).toBe('not_found');
+      expect((await cole.api.waiting()).offers).toEqual([]);
+      await alma.api.cancelOffer(sent.id);
+    });
+  });
+
+  describe('requests', () => {
+    it('US-REQ-01: someone a story was shared with asks to help look after a person in it; the owner approves', async () => {
+      const gramps = await alma.api.createProfile({ name: 'Otto Hale', label: 'Grandpa' });
+      const id = await story(alma, alma.selfId, `${tok('Grandpa', gramps)} kept bees.`, 'Bees');
+      await alma.api.shareStory(id, cole.email);
+
+      const rid = await cole.api.requestProfile(gramps, 'manage', '  I’m his godson.  ');
+      expect(await refusal(cole.api.requestProfile(gramps, 'manage'))).toEqual({
+        kind: 'invalid',
+        message: "You've already asked. They haven't answered yet.",
+      });
+      const { requests } = await alma.api.waiting();
+      expect(requests).toEqual([
+        expect.objectContaining({ id: rid, kind: 'manage', profileId: gramps, profileName: 'Grandpa', fromName: 'Cole', note: 'I’m his godson.' }),
+      ]);
+      expect((await cole.api.waiting()).myRequests[0]).toMatchObject({ id: rid, status: 'pending' });
+
+      await alma.api.respondRequest(rid, true);
+      expect((await cole.api.getProfile(gramps)).role).toBe('manager');
+      expect((await cole.api.waiting()).myRequests[0]).toMatchObject({ id: rid, status: 'approved' });
+      expect((await alma.api.waiting()).requests).toEqual([]);
+    });
+
+    it('US-REQ-02: "this is me": the owner approves and the profile becomes the asker’s own', async () => {
+      const younger = await alma.api.createProfile({ name: 'Cole Hale', label: 'little Cole' });
+      const id = await story(alma, alma.selfId, `${tok('little Cole', younger)} fell in the creek.`, 'Creek');
+      await alma.api.shareStory(id, cole.email);
+      const oldSelf = cole.selfId;
+
+      const rid = await cole.api.requestProfile(younger, 'claim', 'That’s me as a kid!');
+      await alma.api.respondRequest(rid, true);
+      const me = await cole.api.me();
+      expect(me?.selfProfileId).toBe(younger);
+      expect(await cole.api.getProfile(younger)).toMatchObject({ role: 'owner', isSelf: true });
+      // His bare sign-up profile is gone, not left behind as a duplicate.
+      expect(await kind(cole.api.getProfile(oldSelf))).toBe('not_found');
+      expect((await alma.api.getProfile(younger)).role).toBe('manager');
+      cole.selfId = younger;
+    });
+
+    it('US-REQ-03: asking needs a story you can see; strangers learn nothing, and asks can be declined or withdrawn', async () => {
+      const hidden = await alma.api.createProfile({ name: 'Secret Hale' });
+      expect(await refusal(bea.api.requestProfile(hidden, 'manage'))).toEqual({ kind: 'not_found', message: "This person isn't available." });
+
+      const mira = await alma.api.createProfile({ name: 'Mira Hale' });
+      const id = await story(alma, alma.selfId, `${tok('Mira', mira)} hummed.`, 'Hum');
+      await alma.api.shareStory(id, bea.email);
+      const declined = await bea.api.requestProfile(mira, 'manage');
+      expect(await kind(cole.api.respondRequest(declined, true))).toBe('not_found');
+      await alma.api.respondRequest(declined, false);
+      expect(await kind(bea.api.getProfile(mira))).toBe('not_found');
+
+      const withdrawn = await bea.api.requestProfile(mira, 'manage');
+      await bea.api.withdrawRequest(withdrawn);
+      expect((await alma.api.waiting()).requests).toEqual([]);
+      expect(await refusal(alma.api.respondRequest(withdrawn, true))).toEqual({ kind: 'invalid', message: 'This request has been answered.' });
+    });
+
+    it('US-REQ-04: "this is me" is refused for someone whose own profile already has stories (merging is not built)', async () => {
+      const lookalike = await alma.api.createProfile({ name: 'Bea Hale' });
+      const id = await story(alma, alma.selfId, `${tok('Bea', lookalike)} won the race.`, 'Race');
+      await alma.api.shareStory(id, bea.email);
+      // Bea already has a story on her own profile.
+      const told = await bea.api.createProfile({ name: 'Pip' });
+      await story(bea, bea.selfId, `${tok('Pip', told)} barked.`, 'Bark');
+
+      const rid = await bea.api.requestProfile(lookalike, 'claim');
+      expect(await refusal(alma.api.respondRequest(rid, true))).toEqual({
+        kind: 'invalid',
+        message: "Your own profile already has stories. Joining two profiles into one isn't possible yet.",
+      });
+      expect((await alma.api.getProfile(lookalike)).role).toBe('owner');
+    });
+  });
+});

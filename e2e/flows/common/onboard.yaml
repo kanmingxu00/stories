@@ -1,22 +1,17 @@
-# First sign-in: name yourself. Needs NAME and FULL_NAME.
+# First sign-in: name yourself. Needs NAME.
 appId: host.exp.Exponent
 ---
 - extendedWaitUntil:
-    visible: "One step before your first story."
+    visible:
+      id: "display-name"
     timeout: 15000
 - runFlow:
     file: focus.yaml
     env:
       ID: display-name
 - inputText: ${NAME}
-- runFlow:
-    file: focus.yaml
-    env:
-      ID: full-name
-- inputText: ${FULL_NAME}
-- runFlow: dismiss_keyboard.yaml
-- tapOn:
-    id: "finish-onboarding"
+# Return submits the name, like tapping Start.
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Memories of the people in your life."
     timeout: 15000

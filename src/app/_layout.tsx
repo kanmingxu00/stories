@@ -75,7 +75,9 @@ function Navigator() {
         <Stack.Protected guard={session.status === 'ready'}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="person/new" options={{ presentation: 'modal', title: 'Add a person' }} />
-          <Stack.Screen name="person/[id]" options={{ title: '' }} />
+          <Stack.Screen name="person/[id]/index" options={{ title: '' }} />
+          <Stack.Screen name="person/[id]/give" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="ask/[id]" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="story/[id]/edit" options={{ presentation: 'modal', title: 'Edit story' }} />
           <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />

@@ -48,8 +48,13 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
 
   return {
     me: () => call('me'),
-    completeOnboarding: (displayName, fullName) =>
-      call('complete_onboarding', { p_display_name: displayName, p_full_name: fullName }),
+    completeOnboarding: (displayName, fullName, claimOfferId) =>
+      call('complete_onboarding', {
+        p_display_name: displayName,
+        p_full_name: fullName ?? null,
+        p_claim_offer: claimOfferId ?? null,
+      }),
+    waiting: () => call('waiting'),
 
     listProfiles: () => call('list_profiles'),
     getProfile: (id) => call('get_profile', { p_profile: id }),
@@ -65,6 +70,16 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
         p_account: 'accountId' in target ? target.accountId : null,
         p_email: 'email' in target ? target.email : null,
       }),
+
+    offerProfile: (profileId, email, kind, keepMe) =>
+      call('offer_profile', { p_profile: profileId, p_email: email, p_kind: kind, p_keep_me: keepMe }),
+    cancelOffer: (offerId) => call('cancel_offer', { p_offer: offerId }),
+    respondOffer: (offerId, accept) => call('respond_offer', { p_offer: offerId, p_accept: accept }),
+    requestProfile: (profileId, kind, note) =>
+      call('request_profile', { p_profile: profileId, p_kind: kind, p_note: note ?? null }),
+    withdrawRequest: (requestId) => call('withdraw_request', { p_request: requestId }),
+    respondRequest: (requestId, approve, keepMe) =>
+      call('respond_request', { p_request: requestId, p_approve: approve, p_keep_me: keepMe ?? true }),
 
     listStories: (p) =>
       call('list_stories', {
