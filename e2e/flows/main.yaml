@@ -202,10 +202,11 @@ name: Stories end to end
     timeout: 10000
 - assertNotVisible: "Grandma June"
 - takeScreenshot: e2e/artifacts/09-sam-manages-dad
-- runFlow:
-    file: common/go.yaml
-    env:
-      ROUTE: /
+# Switch tabs by tapping: a deep link to "/" from another tab isn't always honoured.
+- tapOn: "Home"
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
 - tapOn: "Story: Fishing at the lake"
 - tapOn:
     id: "edit-story"

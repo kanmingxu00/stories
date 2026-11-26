@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
-import type { Story } from '@/api/contract';
+import type { LiveStory, Story } from '@/api/contract';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 
@@ -39,13 +39,13 @@ export function MentionText({
   );
 }
 
-export function tellerName(story: Story): string {
+export function tellerName(story: LiveStory): string {
   const teller = story.people.find((p) => p.isTeller);
   if (!teller) return 'someone';
   return teller.isSelf ? 'you' : teller.displayName;
 }
 
-export function StoryMeta({ story }: { story: Story }) {
+export function StoryMeta({ story }: { story: LiveStory }) {
   return (
     <Text variant="caption" muted>
       {formatOccurred(story.occurred)} · Told by {tellerName(story)}

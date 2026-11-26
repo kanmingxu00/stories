@@ -188,9 +188,27 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await kind(save({ from: { year: thisYear } }))).toBe('ok');
     });
 
-    it.todo('US-STORY-07 (gap): only spaces are trimmed — a name or body made of line breaks passes the "not empty" checks');
-    it.todo('US-DATE-06 (gap): a range may end in the future — only the start is checked');
-    it.todo('US-DATE-07 (gap): a fractional year, month or day (e.g. month 1.5) fails with an unknown error instead of "invalid"');
+    it('US-STORY-07: a name or story made only of line breaks and tabs counts as empty', async () => {
+      expect(await refusal(ada.api.createProfile({ name: '\n\n\t' }))).toEqual({ kind: 'invalid', message: 'Add a name.' });
+      expect(await refusal(ada.api.createStory(draft(ada.selfId, '\n \n\t')))).toEqual({ kind: 'invalid', message: 'Write the story.' });
+      // Surrounding line breaks are trimmed from what is stored.
+      const id = await ada.api.createStory(draft(ada.selfId, `\n\n${tok('Dad', dad)} laughed.\n\n`, { title: '\nLaugh\n' }));
+      expect(await ada.api.getStory(id)).toMatchObject({ title: 'Laugh', body: `${tok('Dad', dad)} laughed.` });
+    });
+    it('US-DATE-06: a range cannot end in the future', async () => {
+      const body = `${tok('Dad', dad)} built the shed.`;
+      expect(await refusal(ada.api.createStory(draft(ada.selfId, body, { occurred: { from: { year: 2001 }, to: { year: 2999 } } })))).toEqual({
+        kind: 'invalid',
+        message: "A story can't end in the future.",
+      });
+    });
+
+    it('US-DATE-07: fractional years, months and days are refused as "invalid"', async () => {
+      const body = `${tok('Dad', dad)} built the shed.`;
+      for (const from of [{ year: 2001.5 }, { year: 2001, month: 1.5 }, { year: 2001, month: 2, day: 3.25 }]) {
+        expect(await kind(ada.api.createStory(draft(ada.selfId, body, { occurred: { from } })))).toBe('invalid');
+      }
+    });
     it.todo('US-DATE-08 (gap, UI only): the date defaults to today in the composer; nothing server-side to test');
   });
 
@@ -224,7 +242,8 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     it('US-STORY-06: a reader sees everyone in the story, but can only open the people they own or manage', async () => {
       const people = (await hale.api.getStory(storyId)).people;
       expect(people).toEqual([
-        { id: ada.selfId, displayName: 'Ada Tester', isTeller: true, isSelf: false, canOpen: false },
+        // Hale can't open Ada's profile, so she shows by the name she chose, not its full name (decision 9).
+        { id: ada.selfId, displayName: 'Ada', isTeller: true, isSelf: false, canOpen: false },
         { id: dad, displayName: 'Walt', isTeller: false, isSelf: false, canOpen: true },
       ]);
       expect(await kind(hale.api.getProfile(ada.selfId))).toBe('not_found');

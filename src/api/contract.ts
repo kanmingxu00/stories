@@ -43,24 +43,39 @@ export type StoryPerson = {
   canOpen: boolean;
 };
 
-export type Story = {
+type StoryBase = {
   id: string;
   createdAt: string;
   createdByName: string | null;
   createdByMe: boolean;
-  isDeleted: boolean;
   versionCount: number;
   lastEditedAt: string;
   lastEditorName: string | null;
   lastEditedByMe: boolean;
-  title: string;
-  body: string;
-  occurred: OccurredDate;
-  tellerProfileId: string;
+  /** Latest content version; what "Restore" brings back. */
   currentVersionId: string;
   people: StoryPerson[];
   canPurge: boolean;
 };
+
+export type LiveStory = StoryBase & {
+  isDeleted: false;
+  title: string;
+  body: string;
+  occurred: OccurredDate;
+  tellerProfileId: string;
+};
+
+/** The server withholds a deleted story's content; history still has it. */
+export type DeletedStory = StoryBase & {
+  isDeleted: true;
+  title: null;
+  body: null;
+  occurred: null;
+  tellerProfileId: null;
+};
+
+export type Story = LiveStory | DeletedStory;
 
 export type StoryVersion = {
   id: string;

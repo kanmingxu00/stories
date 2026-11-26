@@ -151,7 +151,13 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
   });
 
   // Gaps in what is built today.
-  it.todo('US-AUTH-12 (gap): a display name over 80 characters is refused as "invalid" — today the table constraint surfaces as an unknown error');
+  it('US-AUTH-12: onboarding refuses names that are too long or only blank lines, as "invalid"', async () => {
+    const device = await signIn(emailFor('Longname', 'auth'));
+    expect(await refusal(device.api.completeOnboarding('x'.repeat(81), 'Ok Name'))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
+    expect(await refusal(device.api.completeOnboarding('Ok', 'y'.repeat(81)))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
+    expect(await refusal(device.api.completeOnboarding('\n\n\t', 'Ok Name'))).toEqual({ kind: 'invalid', message: 'Add your name.' });
+    expect(await device.api.me()).toBeNull();
+  });
   it.todo('US-AUTH-13 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget');
   it.todo('US-AUTH-14 (gap): there is no way to change the account display name or email after onboarding');
   it.todo('US-AUTH-15 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet');

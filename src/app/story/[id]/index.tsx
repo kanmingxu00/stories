@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
-import type { Story } from '@/api/contract';
+import type { DeletedStory, LiveStory } from '@/api/contract';
 import { useDeleteStory, usePurgeStory, useRestoreVersion, useStory } from '@/api/hooks';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Chip, EmptyState, Row, Screen, Text } from '@/ui/components';
@@ -28,10 +28,10 @@ export default function StoryScreen() {
       </Screen>
     );
   }
-  return story.data.isDeleted ? <DeletedStory story={story.data} /> : <LiveStory story={story.data} />;
+  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : <LiveStoryView story={story.data} />;
 }
 
-function DeletedStory({ story }: { story: Story }) {
+function DeletedStoryView({ story }: { story: DeletedStory }) {
   const restore = useRestoreVersion();
   const purge = usePurgeStory();
   const by = story.lastEditedByMe ? 'you' : (story.lastEditorName ?? 'someone');
@@ -73,7 +73,7 @@ function DeletedStory({ story }: { story: Story }) {
   );
 }
 
-function LiveStory({ story }: { story: Story }) {
+function LiveStoryView({ story }: { story: LiveStory }) {
   const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));

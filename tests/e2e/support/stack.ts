@@ -133,7 +133,8 @@ export const NEWEST_FIRST = { sort: 'created', direction: 'desc' } as const;
 
 /** Titles of every story the user can list, newest first (one page is plenty for these fixtures). */
 export async function visibleTitles(api: StoriesApi, profileId?: string): Promise<string[]> {
-  return (await api.listStories({ ...NEWEST_FIRST, profileId, limit: 50 })).items.map((s) => s.title);
+  // A deleted story has no title to list (decision 8).
+  return (await api.listStories({ ...NEWEST_FIRST, profileId, limit: 50 })).items.map((s) => s.title ?? '(deleted)');
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

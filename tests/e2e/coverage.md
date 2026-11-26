@@ -8,15 +8,15 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 
 | File | Areas | Real | Todo |
 |---|---|---|---|
-| `auth.e2e.ts` | AUTH | 11 | 4 |
+| `auth.e2e.ts` | AUTH | 12 | 3 |
 | `profiles.e2e.ts` | SELF, GHOST, PEOPLE | 14 | 4 |
-| `composing.e2e.ts` | STORY, MENTION, DATE (+ A11Y-01) | 17 | 4 |
+| `composing.e2e.ts` | STORY, MENTION, DATE (+ A11Y-01) | 20 | 1 |
 | `timelines.e2e.ts` | FEED | 11 | 2 |
-| `history.e2e.ts` | VER | 9 | 4 |
-| `deletion.e2e.ts` | DEL, REM | 6 | 4 |
-| `access.e2e.ts` | MGR, OWN | 15 | 6 |
-| `isolation.e2e.ts` | ISO, AUDIT | 8 | 4 |
-| **Total** | | **91** | **32** |
+| `history.e2e.ts` | VER | 10 | 3 |
+| `deletion.e2e.ts` | DEL, REM | 8 | 2 |
+| `access.e2e.ts` | MGR, OWN | 17 | 4 |
+| `isolation.e2e.ts` | ISO, AUDIT | 10 | 2 |
+| **Total** | | **102** | **21** |
 
 | ID | Behaviour | File | Status |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-AUTH-09 | signing in again returns the same account without onboarding | `auth.e2e.ts` | real |
 | US-AUTH-10 | a signed-out visitor can call nothing | `auth.e2e.ts` | real |
 | US-AUTH-11 | the tables behind the API are unreachable, signed in or not | `auth.e2e.ts` | real |
-| US-AUTH-12 | a display name over 80 characters is refused as "invalid" — today the table constraint surfaces as an unknown error | `auth.e2e.ts` | todo — gap |
+| US-AUTH-12 | onboarding refuses names that are too long or only blank lines, as "invalid" | `auth.e2e.ts` | real |
 | US-AUTH-13 | requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget | `auth.e2e.ts` | todo — gap |
 | US-AUTH-14 | there is no way to change the account display name or email after onboarding | `auth.e2e.ts` | todo — gap |
 | US-AUTH-15 | deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet | `auth.e2e.ts` | todo — gap |
@@ -49,7 +49,7 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-PEOPLE-01 | my people list starts with me, then everyone else by what I call them | `profiles.e2e.ts` | real |
 | US-PEOPLE-02 | the list tells profiles I own from ones I help manage, and holds nothing else | `profiles.e2e.ts` | real |
 | US-PEOPLE-03 | each person shows how many stories involve them | `profiles.e2e.ts` | real |
-| US-PEOPLE-04 | searching people by name or relationship is filtered on the device; there is no server search to test here | `profiles.e2e.ts` | todo — gap, UI only |
+| US-PEOPLE-04 | searching people by name or relationship is filtered on the device; there is no server search to test here | `profiles.e2e.ts` | todo — gap |
 | US-PEOPLE-05 | the people list is not paginated (docs/architecture.md, known scale limits) | `profiles.e2e.ts` | todo — gap |
 | US-GHOST-09 | there is no way to delete, archive or merge a ghost profile | `profiles.e2e.ts` | todo — gap |
 | US-PEOPLE-06 | storyCount includes deleted stories — confirm that is intended | `profiles.e2e.ts` | todo — gap |
@@ -67,10 +67,10 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-DATE-03 | a date can be a range, which cannot end before it starts | `composing.e2e.ts` | real |
 | US-DATE-04 | dates that cannot exist are refused | `composing.e2e.ts` | real |
 | US-DATE-05 | a story can't happen in the future | `composing.e2e.ts` | real |
-| US-STORY-07 | only spaces are trimmed — a name or body made of line breaks passes the "not empty" checks | `composing.e2e.ts` | todo — gap |
-| US-DATE-06 | a range may end in the future — only the start is checked | `composing.e2e.ts` | todo — gap |
-| US-DATE-07 | a fractional year, month or day (e.g. month 1.5) fails with an unknown error instead of "invalid" | `composing.e2e.ts` | todo — gap |
-| US-DATE-08 | the date defaults to today in the composer; nothing server-side to test | `composing.e2e.ts` | todo — gap, UI only |
+| US-STORY-07 | a name or story made only of line breaks and tabs counts as empty | `composing.e2e.ts` | real |
+| US-DATE-06 | a range cannot end in the future | `composing.e2e.ts` | real |
+| US-DATE-07 | fractional years, months and days are refused as "invalid" | `composing.e2e.ts` | real |
+| US-DATE-08 | the date defaults to today in the composer; nothing server-side to test | `composing.e2e.ts` | todo — gap |
 | US-MENTION-05 | the words stay as written, while each reader sees people by the name they use | `composing.e2e.ts` | real |
 | US-STORY-05 | a story shows who wrote it down and who last changed it, relative to the reader | `composing.e2e.ts` | real |
 | US-STORY-06 | a reader sees everyone in the story, but can only open the people they own or manage | `composing.e2e.ts` | real |
@@ -98,7 +98,7 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-VER-09 | two people saving at the same moment both get a version; nothing is lost | `history.e2e.ts` | real |
 | US-VER-10 | there is no edit-conflict warning — the later of two simultaneous saves silently becomes current | `history.e2e.ts` | todo — gap |
 | US-VER-11 | any co-owner can edit another party out of a story, which removes that party’s access to it and its history (decisions.md open question c) | `history.e2e.ts` | todo — gap |
-| US-VER-12 | restoring does not re-check that the restorer may use the restored teller and mentions — confirm that is intended | `history.e2e.ts` | todo — gap |
+| US-VER-12 | restoring is checked like an edit: no bringing back someone you could not add (decision 5) | `history.e2e.ts` | real |
 | US-VER-13 | history is returned whole, not paginated | `history.e2e.ts` | todo — gap |
 | US-DEL-01 | deleting hides a story behind a tombstone that its co-owners can still see | `deletion.e2e.ts` | real |
 | US-DEL-02 | a deleted story cannot be edited or deleted again | `deletion.e2e.ts` | real |
@@ -106,10 +106,10 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-DEL-04 | permanent delete is a second step after delete, and erases every version | `deletion.e2e.ts` | real |
 | US-DEL-05 | with two people in a story, either side can delete it and erase it | `deletion.e2e.ts` | real |
 | US-REM-01 | a story with three or more people can be deleted and restored, but not erased by one side | `deletion.e2e.ts` | real |
-| US-REM-02 | the three-person rule can be sidestepped — edit a mention out so two people remain, then delete and erase | `deletion.e2e.ts` | todo — gap |
+| US-REM-02 | editing someone out does not unlock permanent delete; everyone ever in the story counts (decision 4) | `deletion.e2e.ts` | real |
 | US-REM-03 | a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built | `deletion.e2e.ts` | todo — gap |
 | US-DEL-06 | permanent delete needs no agreement from the other side, who is not told (decisions.md open question a) | `deletion.e2e.ts` | todo — gap |
-| US-DEL-07 | owners and managers still receive the title and body of a deleted story from getStory and listStories; the "deleted" placeholder is drawn by the app | `deletion.e2e.ts` | todo — gap |
+| US-DEL-07 | the server withholds a deleted story’s content; only history has it (decision 8) | `deletion.e2e.ts` | real |
 | US-MGR-01 | the owner adds a manager by their Stories email, and the profile and its stories appear for them | `access.e2e.ts` | real |
 | US-MGR-02 | a profile can have several managers; emails match whatever their case or spacing | `access.e2e.ts` | real |
 | US-MGR-03 | adding a manager fails clearly for an unknown email or someone who already has access | `access.e2e.ts` | real |
@@ -126,9 +126,9 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-OWN-05 | the new owner runs the profile: shares it, including with the previous owner | `access.e2e.ts` | real |
 | US-OWN-06 | handing over to an existing manager promotes them and keeps the other managers | `access.e2e.ts` | real |
 | US-OWN-07 | handing a profile to the person it represents does not mark it claimed — it stays a ghost and their account still points at their old self profile | `access.e2e.ts` | todo — gap |
-| US-OWN-08 | an owner can hand over their own "this is me" profile, leaving their account pointing at a profile they cannot open | `access.e2e.ts` | todo — gap |
+| US-OWN-08 | nobody can hand over the profile that is their own (decision 3) | `access.e2e.ts` | real |
 | US-OWN-09 | the recipient is not asked — ownership (and manager access) lands on an account without its consent or any notice | `access.e2e.ts` | todo — gap |
-| US-OWN-10 | handing over to an account id that does not exist fails with an unknown error rather than "invalid" | `access.e2e.ts` | todo — gap |
+| US-OWN-10 | handing over to an account id that does not exist is refused as "invalid" | `access.e2e.ts` | real |
 | US-MGR-10 | adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations) | `access.e2e.ts` | todo — gap |
 | US-MGR-11 | nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed | `access.e2e.ts` | todo — gap |
 | US-ISO-01 | a story is seen only by accounts that own or manage someone in it | `isolation.e2e.ts` | real |
@@ -141,5 +141,5 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-AUDIT-02 | every change to who can reach a profile is recorded with who did it and to whom | `isolation.e2e.ts` | real |
 | US-AUDIT-03 | nobody can read the audit trail through the app — there is no API for it | `isolation.e2e.ts` | todo — gap |
 | US-AUDIT-04 | story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail | `isolation.e2e.ts` | todo — gap |
-| US-ISO-07 | a relationship label outlives the access it was set under (it is reused if access returns) — confirm that is intended | `isolation.e2e.ts` | todo — gap |
-| US-ISO-08 | readers of a story see the full name of everyone in it, including people whose profiles they cannot open — confirm that is intended | `isolation.e2e.ts` | todo — gap |
+| US-ISO-07 | a relationship label ends with the access it was set under (decision 9) | `isolation.e2e.ts` | real |
+| US-ISO-08 | readers see the writer’s words for people they cannot open, never their full name (decision 9) | `isolation.e2e.ts` | real |
