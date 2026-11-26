@@ -52,7 +52,8 @@
     "e2e:db": "./e2e/scripts/db.sh",
     "e2e:api": "jest -c jest.integration.config.js",
     "test:e2e": "jest -c jest.e2e.config.js",
-    "e2e": "./e2e/scripts/run.sh"
+    "e2e": "./e2e/scripts/run.sh",
+    "e2e:tour": "FLOW=e2e/flows/tour.yaml ./e2e/scripts/run.sh"
   },
   "private": true,
   "jest": {

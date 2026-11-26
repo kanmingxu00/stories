@@ -1,0 +1,389 @@
+# A recorded tour of what Stories does today, one clip per chapter, for
+# people to watch rather than for pass/fail. Run: npm run e2e:tour
+# Cast (fictional): Alex (the main user), Sam (sibling, becomes a manager),
+# Rhea (cousin, becomes a reader). Clips land in e2e/artifacts/*.mp4.
+appId: host.exp.Exponent
+name: Stories tour
+# Feed cards are one accessibility element labelled "Story: <title>".
+---
+# --- Setup, not recorded: Sam and Rhea already have accounts -------------
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${B_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Sam
+      FULL_NAME: Sam Rivera
+- runFlow: common/sign_out.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${C_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Rhea
+      FULL_NAME: Rhea Rivera
+- runFlow: common/sign_out.yaml
+
+# --- 01 Signing up -------------------------------------------------------
+- startRecording: e2e/artifacts/01-signing-up
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Alex
+      FULL_NAME: Alex Rivera
+- extendedWaitUntil:
+    visible: "No stories yet"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 02 Adding family -----------------------------------------------------
+- startRecording: e2e/artifacts/02-adding-family
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Add a person"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-name
+- inputText: "Walter Rivera"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-label
+- inputText: "Dad"
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "save-person"
+- extendedWaitUntil:
+    visible: "Tell a story about Dad"
+    timeout: 10000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Add a person"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-name
+- inputText: "June Rivera"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-label
+- inputText: "Grandma"
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "save-person"
+- extendedWaitUntil:
+    visible: "Tell a story about Grandma"
+    timeout: 10000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- extendedWaitUntil:
+    visible: "Profiles you own"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 03 A story about Dad (it must mention someone) ------------------------
+- startRecording: e2e/artifacts/03-story-about-dad
+- tapOn: "Dad"
+- tapOn: "Tell a story about Dad"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "Fishing at the lake"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- eraseText: 20
+- inputText: "We went fishing at five in the morning and caught nothing"
+- extendedWaitUntil:
+    visible: "Mention at least one other person with @ to post."
+    timeout: 5000
+- inputText: ". Best morning of the summer, said @Da"
+- tapOn: "Dad · Walter Rivera"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: ".*Told by you"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 04 A story Dad told, in the 1960s ---------------------------------------
+- startRecording: e2e/artifacts/04-dads-story
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Dad"
+- tapOn: "Write down a story Dad told"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "Saturday biscuits"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "Every Saturday @Gra"
+- tapOn: "Grandma · June Rivera"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element: "Decade"
+- tapOn: "Decade"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: occurred-year
+- eraseText: 4
+- inputText: "1960"
+- runFlow: common/dismiss_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "1960s · Told by Dad"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 05 Timelines --------------------------------------------------------------
+- startRecording: e2e/artifacts/05-timelines
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /
+      TAB: Home
+- extendedWaitUntil:
+    visible: "Story: Saturday biscuits"
+    timeout: 10000
+- tapOn: "When it happened"
+- waitForAnimationToEnd
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Dad"
+- extendedWaitUntil:
+    visible: "Story: Saturday biscuits"
+    timeout: 10000
+- tapOn: "With you"
+- waitForAnimationToEnd
+- tapOn: "All"
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 06 Editing and history ---------------------------------------------------
+- startRecording: e2e/artifacts/06-editing-and-history
+- tapOn: "Story: Fishing at the lake"
+- tapOn:
+    id: "edit-story"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- eraseText: 30
+- inputText: "The fishing trip"
+- runFlow: common/dismiss_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "History \\(2\\)"
+    timeout: 10000
+- tapOn: "History \\(2\\)"
+- extendedWaitUntil:
+    visible: "VERSION 1"
+    timeout: 10000
+- tapOn: "Restore this version"
+- extendedWaitUntil:
+    visible: "VERSION 3 · CURRENT"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 07 Sharing with a cousin ---------------------------------------------------
+- startRecording: e2e/artifacts/07-sharing
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /
+      TAB: Home
+- tapOn: "Story: Fishing at the lake"
+- scrollUntilVisible:
+    element:
+      id: "share-email"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: share-email
+- inputText: ${C_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "share-story"
+- extendedWaitUntil:
+    visible: "Rhea"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+- runFlow: common/sign_out.yaml
+
+# --- 08 What the cousin sees: read-only ----------------------------------------
+- startRecording: e2e/artifacts/08-reader-view
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${C_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
+- assertNotVisible: "Story: Saturday biscuits"
+- tapOn: "Story: Fishing at the lake"
+- extendedWaitUntil:
+    visible: "Shared with you"
+    timeout: 10000
+- assertNotVisible:
+    id: "edit-story"
+- scrollUntilVisible:
+    element:
+      id: "leave-story"
+- waitForAnimationToEnd
+- stopRecording
+- runFlow: common/sign_out.yaml
+
+# --- 09 A manager helps -------------------------------------------------------------
+- startRecording: e2e/artifacts/09-manager
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- extendedWaitUntil:
+    visible: "Memories of the people in your life."
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "access-email"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: access-email
+- inputText: ${B_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn: "Add as manager"
+- extendedWaitUntil:
+    visible: "Manager: Sam"
+    timeout: 10000
+- runFlow: common/sign_out.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${B_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Saturday biscuits"
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- extendedWaitUntil:
+    visible: "You help manage"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+- runFlow: common/sign_out.yaml
+
+# --- 10 Delete and restore ------------------------------------------------------------
+- startRecording: e2e/artifacts/10-delete-and-restore
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Saturday biscuits"
+    timeout: 15000
+- tapOn: "Story: Saturday biscuits"
+- scrollUntilVisible:
+    element: "Delete"
+- tapOn: "Delete"
+- tapOn: "Delete story"
+- extendedWaitUntil:
+    visible: "This story has been deleted."
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "Saturday biscuits"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 11 Handing a profile over ------------------------------------------------------------
+- startRecording: e2e/artifacts/11-handing-over
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "access-email"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: access-email
+- inputText: ${B_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn: "Hand over"
+- tapOn: "Yes, hand over"
+- runFlow:
+    file: common/tab.yaml
+    env:
+      ROUTE: /people
+      TAB: People
+- extendedWaitUntil:
+    visible: "Grandma"
+    timeout: 10000
+- assertNotVisible: "Dad"
+- waitForAnimationToEnd
+- stopRecording

@@ -51,14 +51,16 @@ fi
 # Surface checkpoints and the video at the top of e2e/artifacts/ on exit.
 collect() {
   find e2e/artifacts/maestro -path '*takeScreenshot*' -name '*.png' -exec cp {} e2e/artifacts/ \; 2>/dev/null || true
-  find e2e/artifacts/maestro -name 'run.mp4' -exec cp {} e2e/artifacts/run.mp4 \; 2>/dev/null || true
-  echo "Artifacts: e2e/artifacts/ (NN-*.png checkpoints, run.mp4, report.xml)"
+  find e2e/artifacts/maestro -path '*startRecording*' -name '*.mp4' -exec cp {} e2e/artifacts/ \; 2>/dev/null || true
+  echo "Artifacts: e2e/artifacts/ (checkpoint .png, recorded .mp4, report.xml)"
 }
 trap 'collect; kill $METRO_PID 2>/dev/null || true; pkill -f "expo start --port 8082" 2>/dev/null || true' EXIT
 
 RUN=$(date +%s)
-"$MAESTRO" test e2e/flows/main.yaml \
+FLOW="${FLOW:-e2e/flows/main.yaml}"
+"$MAESTRO" test "$FLOW" \
   -e A_EMAIL="alex-$RUN@e2e.local" \
   -e B_EMAIL="sam-$RUN@e2e.local" \
+  -e C_EMAIL="rhea-$RUN@e2e.local" \
   --format junit --output e2e/artifacts/report.xml \
   --test-output-dir e2e/artifacts/maestro "$@"
