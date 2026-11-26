@@ -1,0 +1,310 @@
+# Stories end to end: two real accounts, email-code sign-up, ghost profiles,
+# mention-required stories, sharing, co-editing, delete/restore, handover.
+# Run with: npm run e2e   (needs A_EMAIL, B_EMAIL from e2e/scripts/run.sh)
+appId: host.exp.Exponent
+name: Stories end to end
+# Feed cards are one accessibility element labelled "Story: <title>".
+---
+- startRecording: e2e/artifacts/run
+
+# --- Alex signs up and onboards -------------------------------------------
+- runFlow: common/open_app.yaml
+- takeScreenshot: e2e/artifacts/01-sign-in
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Alex
+      FULL_NAME: Alex Rivera
+- extendedWaitUntil:
+    visible: "No stories yet"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/02-alex-empty-home
+
+# --- Alex adds Dad as a ghost profile ----------------------------------------
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- tapOn: "Add a person"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-name
+- inputText: "Walter Rivera"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-label
+- inputText: "Dad"
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "save-person"
+- extendedWaitUntil:
+    visible: "Tell a story about Dad"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Walter Rivera · No account yet"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/03-dad-profile
+
+# --- A story about Dad: blocked until someone is mentioned -------------------
+- tapOn: "Tell a story about Dad"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "Fishing at the lake"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- eraseText: 20
+- inputText: "We went fishing at five in the morning"
+- extendedWaitUntil:
+    visible: "Mention at least one other person with @ to post."
+    timeout: 10000
+- inputText: " with @Da"
+- tapOn: "Dad · Walter Rivera"
+- extendedWaitUntil:
+    visible: "About:"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/04-composer-with-mention
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Fishing at the lake"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: ".*Told by you"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/05-story-saved
+
+# --- A story Dad told, about a new person created inline, in the 1960s -------
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- tapOn: "Dad"
+- tapOn: "Write down a story Dad told"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "Saturday biscuits"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "Every Saturday my mother @Grandma June"
+- tapOn: "\\+ Add “Grandma June” as a new person"
+- extendedWaitUntil:
+    visible: "About:"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element: "Decade"
+- tapOn: "Decade"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: occurred-year
+- eraseText: 4
+- inputText: "1960"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Saturday biscuits"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "1960s · Told by Dad"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/06-dad-told-story
+- runFlow: common/sign_out.yaml
+
+# --- Sam signs up and can see none of Alex's family --------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${B_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Sam
+      FULL_NAME: Sam Rivera
+- extendedWaitUntil:
+    visible: "No stories yet"
+    timeout: 10000
+- assertNotVisible: "Fishing at the lake"
+- takeScreenshot: e2e/artifacts/07-sam-sees-nothing
+- runFlow: common/sign_out.yaml
+
+# --- Alex (returning, no onboarding) adds Sam as a manager of Dad -----------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- extendedWaitUntil:
+    visible: "Memories of the people in your life."
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Story: Saturday biscuits"
+    timeout: 10000
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "access-email"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: access-email
+- inputText: ${B_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn: "Add as manager"
+- extendedWaitUntil:
+    visible: "Manager: Sam"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/08-sam-added-as-manager
+- runFlow: common/sign_out.yaml
+
+# --- Sam now sees Dad's stories and co-edits one -----------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${B_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- extendedWaitUntil:
+    visible: "You help manage"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Walter Rivera"
+    timeout: 10000
+- assertNotVisible: "Grandma June"
+- takeScreenshot: e2e/artifacts/09-sam-manages-dad
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /
+- tapOn: "Story: Fishing at the lake"
+- tapOn:
+    id: "edit-story"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- eraseText: 30
+- inputText: "Fishing trip"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Fishing trip"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "History \\(2\\)"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/10-sam-edited
+- runFlow: common/sign_out.yaml
+
+# --- Alex sees Sam's edit, deletes and restores, then hands Dad to Sam ------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Fishing trip"
+    timeout: 15000
+- tapOn: "Story: Fishing trip"
+- extendedWaitUntil:
+    visible: ".*Last edited .* by Sam"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Delete"
+- tapOn: "Delete"
+- tapOn: "Delete story"
+- extendedWaitUntil:
+    visible: "This story has been deleted."
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/11-deleted
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "Fishing trip"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "History \\(4\\)"
+    timeout: 10000
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "access-email"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: access-email
+- inputText: ${B_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn: "Hand over"
+- tapOn: "Yes, hand over"
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- extendedWaitUntil:
+    visible: "Profiles you own"
+    timeout: 10000
+- assertNotVisible: "Dad"
+- extendedWaitUntil:
+    visible: "Grandma June"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/12-alex-handed-over
+- runFlow: common/sign_out.yaml
+
+# --- Sam owns Dad now ---------------------------------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${B_EMAIL}
+- extendedWaitUntil:
+    visible: "Memories of the people in your life."
+    timeout: 15000
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /people
+- extendedWaitUntil:
+    visible: "Profiles you own"
+    timeout: 10000
+- extendedWaitUntil:
+    visible: "Walter Rivera"
+    timeout: 10000
+- assertNotVisible: "You help manage"
+- takeScreenshot: e2e/artifacts/13-sam-owns-dad
+- stopRecording

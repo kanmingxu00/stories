@@ -1,0 +1,7 @@
+# Navigate by deep link. Needs ROUTE, e.g. /people.
+appId: host.exp.Exponent
+---
+- openLink: exp://127.0.0.1:8082/--${ROUTE}
+- tapOn:
+    text: "Open"
+    optional: true

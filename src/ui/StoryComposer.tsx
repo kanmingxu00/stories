@@ -154,12 +154,34 @@ export function StoryComposer({
         </Text>
       </View>
 
-      <Field label="Title (optional)" value={title} onChangeText={setTitle} placeholder="The summer of the flood" />
+      <Field testID="story-title" label="Title (optional)" value={title} onChangeText={setTitle} placeholder="The summer of the flood" />
 
       <View style={{ gap: space.xs }}>
         <Text variant="overline" muted>
           STORY
         </Text>
+        {/* Above the input so the keyboard never covers the suggestions. */}
+        {active ? (
+          <Card style={{ padding: space.sm, gap: 0 }}>
+            {suggestions.map((p) => (
+              <Button
+                key={p.id}
+                kind="ghost"
+                small
+                label={`${nameOf(p)}${nameOf(p) !== p.name ? ` · ${p.name}` : ''}`}
+                onPress={() => pickProfile(p)}
+              />
+            ))}
+            {newName && !exact ? (
+              <Button kind="ghost" small disabled={busy} label={`+ Add “${newName}” as a new person`} onPress={createAndPick} />
+            ) : null}
+            {!newName && suggestions.length === 0 ? (
+              <Text variant="caption" muted style={{ padding: space.sm }}>
+                Start typing a name.
+              </Text>
+            ) : null}
+          </Card>
+        ) : null}
         <TextInput
           testID="story-body"
           accessibilityLabel="Story"
@@ -187,27 +209,6 @@ export function StoryComposer({
             },
           ]}
         />
-        {active ? (
-          <Card style={{ padding: space.sm, gap: 0 }}>
-            {suggestions.map((p) => (
-              <Button
-                key={p.id}
-                kind="ghost"
-                small
-                label={`${nameOf(p)}${nameOf(p) !== p.name ? ` · ${p.name}` : ''}`}
-                onPress={() => pickProfile(p)}
-              />
-            ))}
-            {newName && !exact ? (
-              <Button kind="ghost" small disabled={busy} label={`+ Add “${newName}” as a new person`} onPress={createAndPick} />
-            ) : null}
-            {!newName && suggestions.length === 0 ? (
-              <Text variant="caption" muted style={{ padding: space.sm }}>
-                Start typing a name.
-              </Text>
-            ) : null}
-          </Card>
-        ) : null}
         <Row style={{ flexWrap: 'wrap' }}>
           {about.length > 0 ? (
             <>

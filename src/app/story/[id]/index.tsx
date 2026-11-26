@@ -112,7 +112,7 @@ function LiveStory({ story }: { story: Story }) {
               'Everyone will see that it was deleted. Owners and managers of the people in it can restore it from history.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+                { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
               ],
             )
           }

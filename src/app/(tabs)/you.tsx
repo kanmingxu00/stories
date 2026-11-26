@@ -49,12 +49,13 @@ export default function YouScreen() {
       </Card>
 
       <Button
+        testID="sign-out"
         kind="secondary"
         label="Sign out"
         onPress={() =>
           Alert.alert('Sign out?', undefined, [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Sign out', style: 'destructive', onPress: () => auth.signOut() },
+            { text: 'Yes, sign out', style: 'destructive', onPress: () => auth.signOut() },
           ])
         }
       />

@@ -1,0 +1,13 @@
+# The story body is multi-line (Return adds a newline), so move focus to the
+# single-line title and press Return there.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element:
+      id: "story-title"
+    direction: UP
+- runFlow:
+    file: focus.yaml
+    env:
+      ID: story-title
+- runFlow: dismiss_keyboard.yaml

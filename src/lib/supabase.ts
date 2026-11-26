@@ -10,8 +10,10 @@ import { AppState } from 'react-native';
  * the database's API functions.
  */
 
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+// E2E runs set the E2E_* pair (never present in .env files), because Expo's
+// dev bundle re-applies .env.local over ordinary env vars.
+const url = process.env.EXPO_PUBLIC_E2E_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = process.env.EXPO_PUBLIC_E2E_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 if (!url || !key) {
   throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY. See .env.example.');
