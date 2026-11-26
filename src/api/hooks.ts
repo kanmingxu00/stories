@@ -21,6 +21,7 @@ export const keys = {
   stories: (p?: Omit<ListStoriesParams, 'cursor'>) => (p ? (['stories', p] as const) : (['stories'] as const)),
   story: (id: string) => ['story', id] as const,
   history: (id: string) => ['history', id] as const,
+  audience: (id: string) => ['audience', id] as const,
 };
 
 export function useMe(enabled = true) {
@@ -142,5 +143,27 @@ export function useTransferOwnership() {
     ({ profileId, target }: { profileId: string; target: { accountId: string } | { email: string } }) =>
       api.transferOwnership(profileId, target),
     ({ profileId }) => profileKeys(profileId),
+  );
+}
+
+export function useStoryAudience(id: string, enabled: boolean) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.audience(id), queryFn: () => api.storyAudience(id), enabled, retry: false });
+}
+
+export function useShareStory() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ storyId, email }: { storyId: string; email: string }) => api.shareStory(storyId, email),
+    ({ storyId }) => [keys.audience(storyId)],
+  );
+}
+
+/** Also used by a reader to leave, which removes the story from their lists. */
+export function useUnshareStory() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ storyId, profileId }: { storyId: string; profileId: string }) => api.unshareStory(storyId, profileId),
+    ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories()],
   );
 }

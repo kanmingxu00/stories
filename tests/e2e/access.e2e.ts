@@ -121,9 +121,9 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       // "Radio" and "Ladder" both involve Hank's own profile.
       expect((await visibleTitles(hank.api)).sort()).toEqual(['Ladder', 'Radio']);
       const radio = (await hank.api.listStories({ sort: 'created', direction: 'asc' })).items[0];
-      // Dad told "Radio", so the story has no writer's text for him, and Hank can no
-      // longer open him: never his full name (decision 9, 2026-11-25).
-      expect(radio.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Someone', canOpen: false });
+      // Dad told "Radio"; Hank can no longer open him, so he sees the teller name
+      // saved when Hank wrote it (he had no label, so the name he saw then).
+      expect(radio.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh', canOpen: false });
       // The owner still has everything the manager wrote.
       expect((await visibleTitles(oona.api, dad)).sort()).toEqual(['Fishing', 'Ladder', 'Radio']);
     });

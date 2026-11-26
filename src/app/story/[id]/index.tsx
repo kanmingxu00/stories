@@ -1,10 +1,20 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
 import type { DeletedStory, LiveStory } from '@/api/contract';
-import { useDeleteStory, usePurgeStory, useRestoreVersion, useStory } from '@/api/hooks';
+import {
+  useDeleteStory,
+  usePurgeStory,
+  useRestoreVersion,
+  useShareStory,
+  useStory,
+  useStoryAudience,
+  useUnshareStory,
+} from '@/api/hooks';
+import { useMeOrThrow } from '@/auth/SessionProvider';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, Chip, EmptyState, Row, Screen, Text } from '@/ui/components';
+import { Button, Card, Chip, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
 import { MentionText, StoryMeta } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -35,6 +45,13 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
   const restore = useRestoreVersion();
   const purge = usePurgeStory();
   const by = story.lastEditedByMe ? 'you' : (story.lastEditorName ?? 'someone');
+  if (story.access === 'reader') {
+    return (
+      <Screen>
+        <EmptyState title="This story has been deleted." body="It was shared with you, and someone in it has deleted it." />
+      </Screen>
+    );
+  }
   return (
     <Screen>
       <Card>
@@ -100,6 +117,94 @@ function LiveStoryView({ story }: { story: LiveStory }) {
           ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
           : ''}
       </Text>
+      {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
+    </Screen>
+  );
+}
+
+function ReaderNote({ story }: { story: LiveStory }) {
+  const me = useMeOrThrow();
+  const leave = useUnshareStory();
+  return (
+    <Card>
+      <Text variant="heading">Shared with you</Text>
+      <Text muted>
+        {story.createdByName ?? 'Someone'} shared this with you. You can read it; only the people in it can change it.
+      </Text>
+      <Button
+        testID="leave-story"
+        kind="secondary"
+        small
+        label="Remove from my stories"
+        onPress={() =>
+          me.selfProfileId &&
+          leave.mutateAsync({ storyId: story.id, profileId: me.selfProfileId }).then(() => router.back(), fail)
+        }
+      />
+    </Card>
+  );
+}
+
+function SharingCard({ story }: { story: LiveStory }) {
+  const audience = useStoryAudience(story.id, true);
+  const share = useShareStory();
+  const unshare = useUnshareStory();
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const members = audience.data ?? [];
+  return (
+    <Card>
+      <Text variant="heading">Shared with</Text>
+      {members.length === 0 ? <Text muted>Only the people in this story can see it.</Text> : null}
+      {members.map((m) => (
+        <Row key={m.profileId} style={{ justifyContent: 'space-between' }}>
+          <Text>{m.displayName}</Text>
+          <Button
+            kind="ghost"
+            small
+            label="Remove"
+            onPress={() => unshare.mutateAsync({ storyId: story.id, profileId: m.profileId }).catch(fail)}
+          />
+        </Row>
+      ))}
+      {story.canShare ? (
+        <View style={{ gap: space.sm }}>
+          <Field
+            testID="share-email"
+            label="Share with (their Stories email)"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            placeholder="cousin@example.com"
+            hint="They can read it, but not change or delete it."
+            error={error ?? undefined}
+          />
+          <Button
+            testID="share-story"
+            small
+            label="Share"
+            disabled={!email.trim()}
+            onPress={() =>
+              share.mutateAsync({ storyId: story.id, email: email.trim() }).then(
+                () => {
+                  setEmail('');
+                  setError(null);
+                },
+                (e: Error) => setError(e.message),
+              )
+            }
+          />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnType<typeof useDeleteStory> }) {
+  return (
+    <>
+      <SharingCard story={story} />
       <View style={{ gap: space.sm }}>
         <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
         <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
@@ -118,6 +223,6 @@ function LiveStoryView({ story }: { story: LiveStory }) {
           }
         />
       </View>
-    </Screen>
+    </>
   );
 }

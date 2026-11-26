@@ -55,6 +55,10 @@ type StoryBase = {
   /** Latest content version; what "Restore" brings back. */
   currentVersionId: string;
   people: StoryPerson[];
+  /** coowner: owns or manages someone in it (can change it). reader: it was shared with them. */
+  access: 'coowner' | 'reader';
+  /** The teller's side may share it with more people. */
+  canShare: boolean;
   canPurge: boolean;
 };
 
@@ -92,6 +96,9 @@ export type StoryVersion = {
   tellerIsMe: boolean;
   restoredFromNumber: number | null;
 };
+
+/** Someone a story is shared with (a reader). */
+export type AudienceMember = { profileId: string; displayName: string; addedAt: string };
 
 export type StorySort = 'created' | 'occurred';
 export type SortDirection = 'asc' | 'desc';
@@ -159,4 +166,10 @@ export interface StoriesApi {
   deleteStory(id: string): Promise<void>;
   restoreVersion(storyId: string, versionId: string): Promise<void>;
   purgeStory(id: string): Promise<void>;
+
+  /** Share with the person who uses this email; they can read it, not change it. */
+  shareStory(storyId: string, email: string): Promise<void>;
+  /** Stop sharing with a reader (or, as a reader, leave). */
+  unshareStory(storyId: string, profileId: string): Promise<void>;
+  storyAudience(storyId: string): Promise<AudienceMember[]>;
 }

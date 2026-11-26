@@ -90,6 +90,9 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     deleteStory: (id) => call('delete_story', { p_story: id }),
     restoreVersion: (storyId, versionId) => call('restore_version', { p_story: storyId, p_version: versionId }),
     purgeStory: (id) => call('purge_story', { p_story: id }),
+    shareStory: (storyId, email) => call('share_story', { p_story: storyId, p_email: email }),
+    unshareStory: (storyId, profileId) => call('unshare_story', { p_story: storyId, p_profile: profileId }),
+    storyAudience: (storyId) => call('story_audience', { p_story: storyId }),
   };
 }
 

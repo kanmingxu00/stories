@@ -15,6 +15,8 @@ Roles are per profile. "Involved" = the teller or anyone mentioned in the story'
 | Remove a manager | ✅ | only themselves | ❌ | ❌ | ❌ |
 | Transfer ownership | ✅ | ❌ | ❌ | ❌ | ❌ |
 
+**Readers.** A story can be shared with profiles; whoever owns or manages one of those profiles is a *reader* of that story. Readers can read the current version and leave. Every other story action below is refused to them (`forbidden`).
+
 Story actions apply when the actor holds the role on **any** involved profile:
 
 | Action | Owner/manager of an involved profile | Anyone else |
@@ -25,6 +27,8 @@ Story actions apply when the actor holds the role on **any** involved profile:
 | Delete (tombstone version) | ✅ | ❌ |
 | View history, restore a version | ✅ | ❌ |
 | Permanent delete | ✅ after delete, 2 involved profiles only | ❌ |
+| Share with a reader | ✅ teller's side only | ❌ |
+| Stop sharing with a reader | ✅ | ❌ (a reader may remove only themselves) |
 
 Invariants:
 - A profile someone has as their own ("this is me") can't be handed over.
