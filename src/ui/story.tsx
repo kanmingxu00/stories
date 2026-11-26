@@ -70,6 +70,11 @@ export function StoryCard({ story }: { story: Story }) {
   }
   return (
     <Card onPress={open} accessibilityLabel={`Story: ${story.title || 'Untitled'}`}>
+      {story.access === 'reader' ? (
+        <Text variant="caption" color="accent" style={{ fontWeight: '600' }}>
+          Shared with you
+        </Text>
+      ) : null}
       <StoryMeta story={story} />
       {story.title ? <Text variant="title">{story.title}</Text> : null}
       <View style={{ gap: space.xs }}>

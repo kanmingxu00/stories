@@ -34,6 +34,7 @@ npm run e2e:db    # start/reset the isolated e2e stack (ports 553xx, empty datab
 npm run e2e:api   # full-stack API tests against it: email-code sign-up via Mailpit, 3 users
 npm run test:e2e  # user-story suite against it: every API behaviour, as owner, manager, stranger, signed-out
 npm run e2e       # UI end to end on the iOS Simulator with Maestro (~6 min)
+npm run e2e:tour  # record the narrated-by-chapter tour clips into e2e/artifacts/ (~8 min)
 ```
 
 ### User-story tests

@@ -1,0 +1,15 @@
+# Switch to a tab from anywhere. Needs TAB (its label: Home, People, Create,
+# You). Pushed screens hide the tab bar and a deep link doesn't pop them, so
+# tap the back arrow (top left) until the tab bar shows, like a person would.
+appId: host.exp.Exponent
+---
+- repeat:
+    while:
+      notVisible: ${TAB}
+    times: 4
+    commands:
+      - tapOn:
+          point: "9%,9%"
+      - waitForAnimationToEnd
+- tapOn: ${TAB}
+- waitForAnimationToEnd

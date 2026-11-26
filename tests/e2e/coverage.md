@@ -16,7 +16,8 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | `deletion.e2e.ts` | DEL, REM | 8 | 2 |
 | `access.e2e.ts` | MGR, OWN | 17 | 4 |
 | `isolation.e2e.ts` | ISO, AUDIT | 10 | 2 |
-| **Total** | | **102** | **21** |
+| `sharing.e2e.ts` | SHARE, TELLER | 9 | 0 |
+| **Total** | | **111** | **21** |
 
 | ID | Behaviour | File | Status |
 |---|---|---|---|
@@ -143,3 +144,12 @@ Provisional story IDs for the user-story suite in this folder. The catalogue (`d
 | US-AUDIT-04 | story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail | `isolation.e2e.ts` | todo — gap |
 | US-ISO-07 | a relationship label ends with the access it was set under (decision 9) | `isolation.e2e.ts` | real |
 | US-ISO-08 | readers see the writer’s words for people they cannot open, never their full name (decision 9) | `isolation.e2e.ts` | real |
+| US-SHARE-01 | the teller’s side shares a story by email; the reader finds it in their feed, marked as shared | `sharing.e2e.ts` | real |
+| US-TELLER-01 | a reader sees the teller by the name saved when it was written, and the writer’s words for everyone else | `sharing.e2e.ts` | real |
+| US-TELLER-02 | the saved teller name survives the writer relabelling, and follows the teller when it changes | `sharing.e2e.ts` | real |
+| US-SHARE-02 | a reader can read but never change: no edit, delete, restore, history, purge or re-sharing | `sharing.e2e.ts` | real |
+| US-SHARE-03 | only the teller’s side can widen the audience; anyone in the story can narrow it | `sharing.e2e.ts` | real |
+| US-SHARE-04 | sharing refuses unknown emails and people who can already see it | `sharing.e2e.ts` | real |
+| US-SHARE-05 | a reader can leave a story shared with them | `sharing.e2e.ts` | real |
+| US-SHARE-06 | a deleted shared story shows the reader a tombstone with no content | `sharing.e2e.ts` | real |
+| US-SHARE-07 | sharing one story opens nothing else: not the people in it, not their other stories | `sharing.e2e.ts` | real |
