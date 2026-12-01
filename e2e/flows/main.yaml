@@ -18,7 +18,6 @@ name: Stories end to end
     file: common/onboard.yaml
     env:
       NAME: Alex
-      FULL_NAME: Alex Rivera
 - extendedWaitUntil:
     visible: "No stories yet"
     timeout: 10000
@@ -142,7 +141,6 @@ name: Stories end to end
     file: common/onboard.yaml
     env:
       NAME: Sam
-      FULL_NAME: Sam Rivera
 - extendedWaitUntil:
     visible: "No stories yet"
     timeout: 10000
@@ -259,47 +257,43 @@ name: Stories end to end
     visible: "History \\(4\\)"
     timeout: 10000
 - runFlow:
-    file: common/go.yaml
+    file: common/tab.yaml
     env:
-      ROUTE: /people
+      TAB: People
 - tapOn: "Dad"
 - scrollUntilVisible:
     element:
-      id: "access-email"
+      id: "give-profile"
+- tapOn:
+    id: "give-profile"
+- tapOn: "Someone else"
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: access-email
+      ID: give-email
 - inputText: ${B_EMAIL}
 - runFlow: common/dismiss_keyboard.yaml
-- tapOn: "Hand over"
-- tapOn: "Yes, hand over"
-- runFlow:
-    file: common/go.yaml
-    env:
-      ROUTE: /people
+- tapOn:
+    id: "send-offer"
 - extendedWaitUntil:
-    visible: "Profiles you own"
+    visible: "Offered to .*"
     timeout: 10000
-- assertNotVisible: "Dad"
-- extendedWaitUntil:
-    visible: "Grandma June"
-    timeout: 10000
-- takeScreenshot: e2e/artifacts/12-alex-handed-over
+- takeScreenshot: e2e/artifacts/12-alex-offered-dad
 - runFlow: common/sign_out.yaml
 
-# --- Sam owns Dad now ---------------------------------------------------------
+# --- Sam accepts; Alex stays on as a manager ------------------------------------
 - runFlow:
     file: common/sign_in.yaml
     env:
       EMAIL: ${B_EMAIL}
-- extendedWaitUntil:
-    visible: "Memories of the people in your life."
-    timeout: 15000
 - runFlow:
-    file: common/go.yaml
+    file: common/accept_waiting.yaml
     env:
-      ROUTE: /people
+      BUTTON: accept-offer-Walter Rivera
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
 - extendedWaitUntil:
     visible: "Profiles you own"
     timeout: 10000

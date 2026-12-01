@@ -107,7 +107,13 @@ function LiveStoryView({ story }: { story: LiveStory }) {
           <Chip
             key={p.id}
             label={p.isSelf ? 'You' : p.displayName}
-            onPress={p.canOpen ? () => router.push(`/person/${p.id}`) : undefined}
+            onPress={
+              p.canOpen
+                ? () => router.push(`/person/${p.id}`)
+                : p.isSelf
+                  ? undefined
+                  : () => router.push({ pathname: '/ask/[id]', params: { id: p.id, name: p.displayName } })
+            }
           />
         ))}
       </Row>

@@ -155,13 +155,13 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect((await hedy.api.getProfile(dad)).label).toBeNull();
   });
 
-  it('US-ISO-08: readers see the writer’s words for people they cannot open, never their full name (decision 9)', async () => {
+  it('US-ISO-08: names are nicknames: the writer’s names stay in the text, everyone else sees real names (owner input 2026-11-26)', async () => {
     const id = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} and ${tok('Granny June', gran)} picked plums.`, { title: 'Plums' }));
-    const people = (await hedy.api.getStory(id)).people;
-    expect(people.find((p) => p.id === gran)).toMatchObject({ displayName: 'Granny June', canOpen: false });
-    // Iris has claimed her own profile: shown by the name she chose.
-    expect(people.find((p) => p.id === iris.selfId)).toMatchObject({ displayName: 'Iris', canOpen: false });
-    expect(JSON.stringify(people)).not.toContain('June Marsh');
-    expect(JSON.stringify(people)).not.toContain('Iris Tester');
+    const story = await hedy.api.getStory(id);
+    expect(story.people.find((p) => p.id === gran)).toMatchObject({ displayName: 'June Marsh', canOpen: false });
+    expect(story.people.find((p) => p.id === iris.selfId)).toMatchObject({ displayName: 'Iris Tester', canOpen: false });
+    // Hedy has no nickname for Dad, so she sees his real name too; the story text is unchanged.
+    expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh' });
+    expect(story.body).toContain('Granny June');
   });
 });

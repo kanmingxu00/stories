@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, StoryDraft } from './contract';
+import type { ListStoriesParams, OfferKind, RequestKind, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -22,6 +22,7 @@ export const keys = {
   story: (id: string) => ['story', id] as const,
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
+  waiting: ['waiting'] as const,
 };
 
 export function useMe(enabled = true) {
@@ -165,5 +166,58 @@ export function useUnshareStory() {
   return useInvalidating(
     ({ storyId, profileId }: { storyId: string; profileId: string }) => api.unshareStory(storyId, profileId),
     ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories()],
+  );
+}
+
+/** Offers and requests waiting on the signed-in person. */
+export function useWaiting(enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.waiting, queryFn: () => api.waiting(), enabled, refetchInterval: 30_000 });
+}
+
+export function useOfferProfile() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, email, kind, keepMe }: { profileId: string; email: string; kind: OfferKind; keepMe: boolean }) =>
+      api.offerProfile(profileId, email, kind, keepMe),
+    ({ profileId }) => [keys.profile(profileId)],
+  );
+}
+
+export function useCancelOffer() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ offerId }: { offerId: string; profileId: string }) => api.cancelOffer(offerId),
+    ({ profileId }) => [keys.profile(profileId)],
+  );
+}
+
+// Accepting can change which profiles and stories I see, and who I am.
+const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.me];
+
+export function useRespondOffer() {
+  const { api } = useApis();
+  return useInvalidating(({ offerId, accept }: { offerId: string; accept: boolean }) => api.respondOffer(offerId, accept), everything);
+}
+
+export function useRequestProfile() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, kind, note }: { profileId: string; kind: RequestKind; note?: string }) => api.requestProfile(profileId, kind, note),
+    () => [keys.waiting],
+  );
+}
+
+export function useWithdrawRequest() {
+  const { api } = useApis();
+  return useInvalidating((requestId: string) => api.withdrawRequest(requestId), () => [keys.waiting]);
+}
+
+export function useRespondRequest() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ requestId, approve, keepMe }: { requestId: string; approve: boolean; keepMe?: boolean }) =>
+      api.respondRequest(requestId, approve, keepMe),
+    everything,
   );
 }

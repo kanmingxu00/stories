@@ -9,6 +9,7 @@ import {
   useRevokeManager,
   useSetLabel,
   useStories,
+  useCancelOffer,
   useTransferOwnership,
   useUpdateProfile,
 } from '@/api/hooks';
@@ -108,6 +109,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
         />
       </View>
 
+      {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}
       {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
       <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
       <DetailsEditor profile={profile} />
@@ -127,7 +129,6 @@ function LabelEditor({ profile }: { profile: ProfileDetail }) {
         if (label.trim() !== (profile.label ?? '')) setLabel.mutate({ id: profile.id, label });
       }}
       placeholder="Dad"
-      hint="Only you see this."
       error={setLabel.error?.message}
     />
   );
@@ -214,7 +215,6 @@ function AccessCard({
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="sam@example.com"
-            hint={`Managers can tell and edit ${heading}'s stories but can't change who manages them.`}
           />
           <Row style={{ flexWrap: 'wrap' }}>
             <Button
@@ -225,15 +225,6 @@ function AccessCard({
                 if (await attempt(() => grant.mutateAsync({ profileId: profile.id, email }))) setEmail('');
               }}
             />
-            {!profile.isSelf ? (
-              <Button
-                small
-                kind="secondary"
-                label="Hand over"
-                disabled={!email.trim()}
-                onPress={() => confirmTransfer({ email: email.trim() }, email.trim())}
-              />
-            ) : null}
           </Row>
         </View>
       ) : null}
@@ -264,6 +255,35 @@ function DetailsEditor({ profile }: { profile: ProfileDetail }) {
         />
         <Button small kind="ghost" label="Cancel" onPress={() => setEditing(false)} />
       </Row>
+    </Card>
+  );
+}
+
+function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: string }) {
+  const cancel = useCancelOffer();
+  const offer = profile.pendingOffer;
+  if (!offer) {
+    return (
+      <Button
+        testID="give-profile"
+        kind="secondary"
+        label={`Give ${heading} their profile`}
+        onPress={() => router.push({ pathname: '/person/[id]/give', params: { id: profile.id } })}
+      />
+    );
+  }
+  return (
+    <Card>
+      <Text variant="heading">Offered to {offer.email}</Text>
+      <Text muted>
+        {offer.kind === 'claim' ? `As ${heading}` : `To look after ${heading}`} · waiting for them to accept
+      </Text>
+      <Button
+        kind="ghost"
+        small
+        label="Cancel offer"
+        onPress={() => cancel.mutateAsync({ offerId: offer.id, profileId: profile.id }).catch(() => {})}
+      />
     </Card>
   );
 }

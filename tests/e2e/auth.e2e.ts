@@ -59,9 +59,9 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     });
   });
 
-  it('US-AUTH-05: onboarding needs a display name and a full name', async () => {
+  it('US-AUTH-05: onboarding needs a name; a separate full name is optional (owner input 2026-11-26)', async () => {
     expect(await kind(device.api.completeOnboarding('', 'Nell Newcomer'))).toBe('invalid');
-    expect(await kind(device.api.completeOnboarding('Nell', '   '))).toBe('invalid');
+    expect(await kind(device.api.completeOnboarding('   '))).toBe('invalid');
     expect(await device.api.me()).toBeNull();
   });
 

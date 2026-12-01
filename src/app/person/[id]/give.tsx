@@ -1,0 +1,59 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Switch, View } from 'react-native';
+
+import type { OfferKind } from '@/api/contract';
+import { useOfferProfile, useProfile } from '@/api/hooks';
+import { Button, Field, Row, Screen, Segmented, Text } from '@/ui/components';
+import { space, useTheme } from '@/ui/theme';
+
+/** Give a profile to someone: the person themselves, or someone to look after them. */
+export default function GiveProfileScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const profile = useProfile(id);
+  const offer = useOfferProfile();
+  const t = useTheme();
+  const [kind, setKind] = useState<OfferKind>('claim');
+  const [email, setEmail] = useState('');
+  const [keepMe, setKeepMe] = useState(true);
+
+  const name = profile.data ? (profile.data.label ?? profile.data.name) : '';
+  const send = async () => {
+    await offer.mutateAsync({ profileId: id, email, kind, keepMe }).then(() => router.back(), () => {});
+  };
+
+  return (
+    <Screen title={`Give ${name} their profile`}>
+      <Segmented
+        label="Who it's for"
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'claim', label: `${name} themselves` },
+          { value: 'owner', label: 'Someone else' },
+        ]}
+      />
+      <Field
+        testID="give-email"
+        label={kind === 'claim' ? `${name}'s email` : 'Their email'}
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        placeholder="name@example.com"
+      />
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text>Keep me as a manager</Text>
+        <Switch testID="keep-me" value={keepMe} onValueChange={setKeepMe} trackColor={{ true: t.success }} />
+      </Row>
+      {offer.error ? <Text color="danger">{offer.error.message}</Text> : null}
+      <View style={{ gap: space.sm }}>
+        <Button testID="send-offer" label={offer.isPending ? 'Sending…' : 'Send'} onPress={send} disabled={!email.trim() || offer.isPending} />
+        <Text variant="caption" muted style={{ textAlign: 'center' }}>
+          Nothing changes until they accept.
+        </Text>
+      </View>
+    </Screen>
+  );
+}

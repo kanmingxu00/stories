@@ -33,7 +33,45 @@ export type AccountRef = { id: string; displayName: string };
 export type ProfileDetail = ProfileSummary & {
   owner: AccountRef | null;
   managers: AccountRef[];
+  /** Owner only: the live offer to give this profile to someone. */
+  pendingOffer: SentOffer | null;
 };
+
+/** claim: "this is you"; owner: "look after them". */
+export type OfferKind = 'claim' | 'owner';
+export type SentOffer = { id: string; email: string; kind: OfferKind; keepSender: boolean; expiresAt: string };
+
+/** An offer someone made to me. */
+export type IncomingOffer = {
+  id: string;
+  kind: OfferKind;
+  profileId: string;
+  profileName: string;
+  fromName: string;
+  keepSender: boolean;
+  storyCount: number;
+  expiresAt: string;
+};
+
+/** claim: "this is me"; manage: "let me help look after them". */
+export type RequestKind = 'claim' | 'manage';
+export type IncomingRequest = {
+  id: string;
+  kind: RequestKind;
+  profileId: string;
+  profileName: string;
+  fromName: string;
+  note: string;
+  createdAt: string;
+};
+export type MyRequest = {
+  id: string;
+  kind: RequestKind;
+  profileId: string;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn';
+  createdAt: string;
+};
+export type Waiting = { offers: IncomingOffer[]; requests: IncomingRequest[]; myRequests: MyRequest[] };
 
 export type StoryPerson = {
   id: string;
@@ -147,7 +185,10 @@ export interface AuthApi {
 
 export interface StoriesApi {
   me(): Promise<Me | null>;
-  completeOnboarding(displayName: string, fullName: string): Promise<Me>;
+  /** With claimOfferId, the offered profile becomes this account's own. */
+  completeOnboarding(displayName: string, fullName?: string, claimOfferId?: string): Promise<Me>;
+  /** Offers to me, requests waiting on me, and my own requests. Works before onboarding. */
+  waiting(): Promise<Waiting>;
 
   listProfiles(): Promise<ProfileSummary[]>;
   getProfile(id: string): Promise<ProfileDetail>;
@@ -157,6 +198,14 @@ export interface StoriesApi {
   grantManager(profileId: string, email: string): Promise<void>;
   revokeManager(profileId: string, accountId: string): Promise<void>;
   transferOwnership(profileId: string, target: { accountId: string } | { email: string }): Promise<void>;
+  /** Offer a profile to whoever uses this email; nothing changes until they accept. */
+  offerProfile(profileId: string, email: string, kind: OfferKind, keepMe: boolean): Promise<SentOffer>;
+  cancelOffer(offerId: string): Promise<void>;
+  respondOffer(offerId: string, accept: boolean): Promise<void>;
+  /** Ask the owner of someone you can see in a story. */
+  requestProfile(profileId: string, kind: RequestKind, note?: string): Promise<string>;
+  withdrawRequest(requestId: string): Promise<void>;
+  respondRequest(requestId: string, approve: boolean, keepMe?: boolean): Promise<void>;
 
   listStories(params: ListStoriesParams): Promise<Page<Story>>;
   getStory(id: string): Promise<Story>;

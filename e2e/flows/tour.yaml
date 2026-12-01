@@ -16,7 +16,6 @@ name: Stories tour
     file: common/onboard.yaml
     env:
       NAME: Sam
-      FULL_NAME: Sam Rivera
 - runFlow: common/sign_out.yaml
 - runFlow:
     file: common/sign_in.yaml
@@ -26,7 +25,6 @@ name: Stories tour
     file: common/onboard.yaml
     env:
       NAME: Rhea
-      FULL_NAME: Rhea Rivera
 - runFlow: common/sign_out.yaml
 
 # --- 01 Signing up -------------------------------------------------------
@@ -39,7 +37,6 @@ name: Stories tour
     file: common/onboard.yaml
     env:
       NAME: Alex
-      FULL_NAME: Alex Rivera
 - extendedWaitUntil:
     visible: "No stories yet"
     timeout: 10000
@@ -357,33 +354,95 @@ name: Stories tour
 - waitForAnimationToEnd
 - stopRecording
 
-# --- 11 Handing a profile over ------------------------------------------------------------
-- startRecording: e2e/artifacts/11-handing-over
+# --- 11 Asking to help --------------------------------------------------------------------
+- runFlow: common/sign_out.yaml
+- startRecording: e2e/artifacts/11-asking-to-help
 - runFlow:
-    file: common/tab.yaml
+    file: common/sign_in.yaml
     env:
-      ROUTE: /people
-      TAB: People
-- tapOn: "Dad"
-- scrollUntilVisible:
-    element:
-      id: "access-email"
+      EMAIL: ${C_EMAIL}
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
+- tapOn: "Story: Fishing at the lake"
+# Rhea has no nickname for Dad, so she sees his real name.
+- tapOn: "Walter Rivera"
+- extendedWaitUntil:
+    visible: "Let me help"
+    timeout: 10000
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: access-email
-- inputText: ${B_EMAIL}
+      ID: ask-note
+- inputText: "I'm his niece"
 - runFlow: common/dismiss_keyboard.yaml
-- tapOn: "Hand over"
-- tapOn: "Yes, hand over"
+- tapOn:
+    id: "send-ask"
+- extendedWaitUntil:
+    visible: "Sent.*"
+    timeout: 10000
+- waitForAnimationToEnd
+- stopRecording
+- runFlow: common/sign_out.yaml
+
+# --- 12 Saying yes --------------------------------------------------------------------------
+- startRecording: e2e/artifacts/12-saying-yes
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${A_EMAIL}
+- runFlow:
+    file: common/accept_waiting.yaml
+    env:
+      BUTTON: approve-request-Rhea
 - runFlow:
     file: common/tab.yaml
     env:
-      ROUTE: /people
       TAB: People
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element: "Manager: Rhea"
+- waitForAnimationToEnd
+- stopRecording
+
+# --- 13 Giving Dad his profile ----------------------------------------------------------------
+- startRecording: e2e/artifacts/13-giving-dad-his-profile
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    direction: UP
+- tapOn:
+    id: "give-profile"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: give-email
+- inputText: ${D_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "send-offer"
 - extendedWaitUntil:
-    visible: "Grandma"
+    visible: "Offered to .*"
     timeout: 10000
-- assertNotVisible: "Dad"
+- runFlow: common/sign_out.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${D_EMAIL}
+- extendedWaitUntil:
+    visible: "Alex added you as Walter Rivera"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: "claim-yes"
+- tapOn:
+    id: "finish-onboarding"
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
 - waitForAnimationToEnd
 - stopRecording

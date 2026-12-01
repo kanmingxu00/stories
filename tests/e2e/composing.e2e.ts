@@ -242,8 +242,8 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     it('US-STORY-06: a reader sees everyone in the story, but can only open the people they own or manage', async () => {
       const people = (await hale.api.getStory(storyId)).people;
       expect(people).toEqual([
-        // Hale can't open Ada's profile, so she shows by the name she chose, not its full name (decision 9).
-        { id: ada.selfId, displayName: 'Ada', isTeller: true, isSelf: false, canOpen: false },
+        // Hale has no nickname for Ada, so he sees her real name.
+        { id: ada.selfId, displayName: 'Ada Tester', isTeller: true, isSelf: false, canOpen: false },
         { id: dad, displayName: 'Walt', isTeller: false, isSelf: false, canOpen: true },
       ]);
       expect(await kind(hale.api.getProfile(ada.selfId))).toBe('not_found');

@@ -30,26 +30,26 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect(await visibleTitles(rhea.api)).toEqual(['The flood']);
     const story = await rhea.api.getStory(flood);
     expect(story).toMatchObject({ access: 'reader', canShare: false, title: 'The flood', isDeleted: false });
-    expect(await tara.api.storyAudience(flood)).toEqual([expect.objectContaining({ profileId: rhea.selfId, displayName: 'Rhea' })]);
+    expect(await tara.api.storyAudience(flood)).toEqual([expect.objectContaining({ profileId: rhea.selfId, displayName: 'Rhea Tester' })]);
     expect((await tara.api.getStory(flood)).access).toBe('coowner');
   });
 
-  it('US-TELLER-01: a reader sees the teller by the name saved when it was written, and the writer’s words for everyone else', async () => {
-    const people = (await rhea.api.getStory(flood)).people;
-    expect(people).toEqual([
-      { id: dad, displayName: 'Dad', isTeller: true, isSelf: false, canOpen: false },
-      { id: gran, displayName: 'Mom', isTeller: false, isSelf: false, canOpen: false },
+  it('US-TELLER-01: a reader sees everyone by their real name; the writer’s words stay in the text', async () => {
+    const story = await rhea.api.getStory(flood);
+    expect(story.people).toEqual([
+      { id: dad, displayName: 'Walter Marsh', isTeller: true, isSelf: false, canOpen: false },
+      { id: gran, displayName: 'June Marsh', isTeller: false, isSelf: false, canOpen: false },
     ]);
-    expect(JSON.stringify(people)).not.toMatch(/Walter Marsh|June Marsh/);
+    expect(story.body).toContain('Mom');
     expect(await kind(rhea.api.getProfile(dad))).toBe('not_found');
   });
 
-  it('US-TELLER-02: the saved teller name survives the writer relabelling, and follows the teller when it changes', async () => {
+  it('US-TELLER-02: a nickname only changes what its owner sees, like a nickname on Discord', async () => {
     await tara.api.setLabel(dad, 'Pops');
-    expect((await rhea.api.getStory(flood)).people[0].displayName).toBe('Dad');
-    // An edit that keeps the teller keeps the saved name, even by someone else.
+    expect((await tara.api.getStory(flood)).people[0].displayName).toBe('Pops');
+    expect((await rhea.api.getStory(flood)).people[0].displayName).toBe('Walter Marsh');
     await milo.api.editStory(flood, draft(dad, `${tok('Mom', gran)} rowed us to the church in the rain.`, { title: 'The flood' }));
-    expect((await rhea.api.getStory(flood)).people[0].displayName).toBe('Dad');
+    expect((await rhea.api.getStory(flood)).people[0].displayName).toBe('Walter Marsh');
     await tara.api.setLabel(dad, 'Dad');
   });
 

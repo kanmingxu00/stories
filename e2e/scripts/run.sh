@@ -62,5 +62,6 @@ FLOW="${FLOW:-e2e/flows/main.yaml}"
   -e A_EMAIL="alex-$RUN@e2e.local" \
   -e B_EMAIL="sam-$RUN@e2e.local" \
   -e C_EMAIL="rhea-$RUN@e2e.local" \
+  -e D_EMAIL="walter-$RUN@e2e.local" \
   --format junit --output e2e/artifacts/report.xml \
   --test-output-dir e2e/artifacts/maestro "$@"

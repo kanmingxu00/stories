@@ -118,3 +118,21 @@ Still open: minimum age and profiles of children (legal); exact backup-retention
 - Who controls the audience (B6): the teller's side (owners/managers of the teller profile) widens; anyone in the story narrows. Sharing a deleted story is refused.
 - For now sharing is by Stories email and lands on that account's own profile. Circles, "specific people" pickers, default audiences and invitations for people without accounts (B1, B2) come with the sharing designs. "I remember this" and added memories for readers (B5, B7) are not built yet.
 - Like adding a manager, sharing by email reveals whether an email has an account (decision 1 is still to be built for both).
+
+2026-11-26: Giving and asking for profiles; lighter sign-up; names are nicknames (owner input: "explain less when creating the account", "giving an account to someone else should be smooth", "when someone else is trying to take an account we should come up with a way", "do market research"; "told by Dad is just UI, like nicknames on Discord"). Migrations `20261126020000_offers_and_requests.sql`, `20261126030000_names_are_nicknames.sql`; tests `tests/e2e/handover.e2e.ts`.
+Research (Nov 2026):
+- Recipient accepts, nothing is pushed: WikiTree invitations stay pending until the person accepts and "takes possession" of their profile; Google Photos partner sharing starts on Accept.
+- Invites work before an account exists: WikiTree invites relatives by email to join and manage their own profile.
+- The giver can stay involved: MyHeritage and FamilySearch keep co-manager/co-owner roles alongside the owner.
+- Requests go to the current owner, who decides: Geni "Request management of this profile"; Find a Grave asks relatives to contact the manager, who may decline; Google Business Profile: only the verified owner can transfer.
+- Requests state a relationship: Find a Grave guidance and community norms; closer relatives get priority.
+- Silence: Google lets a business-profile requester claim after 3 days with no answer. Rejected for people's profiles (abuse risk); unresponsive owners stay a succession matter.
+Built:
+- Offers (decision 1, for ownership): the owner offers a profile to an email as "it's you" (claim) or "look after them" (owner), with "keep me as a manager" on by default. One live offer per profile, 14-day expiry, cancellable, identical reply whether or not the email has an account. Nothing changes until the recipient accepts or declines.
+- Claim during sign-up (decision 2, first case): a new user with a pending "it's you" offer is asked "<sender> added you as <name>. Is that you?" and "That's me" makes that profile their own: no duplicate profile is created.
+- Claim for existing accounts: allowed when their own profile has no stories or other people attached (the bare sign-up profile is removed; stories shared with them follow them). Otherwise refused with a clear message, because merging two profiles (decision 2, A1, A2) is not built.
+- Requests: anyone who can see a person in a story may ask "this is me" (claim) or "let me help" (manage), with an optional note. The owner approves or declines; the asker can withdraw. Someone who can't see the person is told "not available", as for something that doesn't exist.
+- "Waiting for you": offers and requests in one place (You tab), with a banner on Home.
+- Sign-up asks one thing, "Your name". Explanatory cards and field hints were removed from sign-in, sign-up, add-a-person, the story editor and the You tab.
+- Names are nicknames: what you call someone changes only what you see. Everyone else sees the person's real name unless they have their own nickname. Story text is shown as written. This replaces the "names follow access" fallbacks (writer's text, saved teller name); `story_versions.teller_display` is kept but no longer shown. Consequence: people a story is shared with see the real names of everyone in it.
+Not yet: manager grants still apply immediately (decision 1 says they should be offers too); undo a claim within 14 days (A1); notifications outside the app.

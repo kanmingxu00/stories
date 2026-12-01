@@ -9,11 +9,10 @@ rm -rf e2e/supabase/migrations
 cp -R supabase/migrations e2e/supabase/migrations
 mkdir -p e2e/supabase/templates
 cp -R supabase/templates/. e2e/supabase/templates/
-if npx supabase status --workdir e2e >/dev/null 2>&1; then
-  npx supabase db reset --workdir e2e --no-seed >/dev/null
-else
-  npx supabase start --workdir e2e >/dev/null
-fi
+# Start if needed, then always reset: a restarted stack keeps its old database
+# and would not pick up new migrations.
+npx supabase status --workdir e2e >/dev/null 2>&1 || npx supabase start --workdir e2e >/dev/null
+npx supabase db reset --workdir e2e --no-seed >/dev/null
 # A reset restarts the API, which then reloads its schema. Wait until it knows
 # every function in the database's api schema: called signed-out with its real
 # parameter names, a known function is refused (401); a stale cache says 404.

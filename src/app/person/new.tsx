@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { useCreateProfile } from '@/api/hooks';
-import { Button, Card, Field, Screen, Text } from '@/ui/components';
+import { Button, Field, Screen, Text } from '@/ui/components';
 
 export default function NewPersonScreen() {
   const create = useCreateProfile();
@@ -19,22 +19,15 @@ export default function NewPersonScreen() {
 
   return (
     <Screen>
-      <Card>
-        <Text variant="heading">They don&apos;t need an account</Text>
-        <Text muted>
-          You&apos;ll own this profile and can tell their stories. If they join later, you can hand it to them.
-        </Text>
-      </Card>
       <Field testID="person-name" label="Name" value={name} onChangeText={setName} placeholder="Walter Rivera" autoFocus />
       <Field
         testID="person-label"
-        label="What you call them (optional)"
+        label="What you call them"
         value={label}
         onChangeText={setLabel}
-        placeholder="Dad, Grandma, Uncle Ray"
-        hint="Only you see this."
+        placeholder="Dad"
       />
-      <Field label="A note (optional)" value={bio} onChangeText={setBio} placeholder="Where they grew up, what they loved" />
+      <Field label="Note" value={bio} onChangeText={setBio} placeholder="Optional" />
       {create.error ? <Text color="danger">{create.error.message}</Text> : null}
       <Button testID="save-person" label={create.isPending ? 'Adding…' : 'Add person'} onPress={save} disabled={!name.trim() || create.isPending} />
     </Screen>

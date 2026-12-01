@@ -54,9 +54,6 @@ export default function SignInScreen() {
             onSubmitEditing={sendCode}
           />
           <Button testID="send-code" label={busy ? 'Sending…' : 'Email me a code'} onPress={sendCode} disabled={busy || !EMAIL.test(email.trim())} />
-          <Text variant="caption" muted>
-            New here? The same code creates your account. No passwords.
-          </Text>
         </View>
       ) : (
         <View style={{ gap: space.lg }}>

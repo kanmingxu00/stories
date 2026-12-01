@@ -1,0 +1,13 @@
+# From Home, open what's waiting and press a button in it. Needs BUTTON (a testID).
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible: ".* waiting for you"
+    timeout: 15000
+- tapOn: ".* waiting for you"
+- extendedWaitUntil:
+    visible: "WAITING FOR YOU"
+    timeout: 10000
+- tapOn:
+    id: ${BUTTON}
+- waitForAnimationToEnd

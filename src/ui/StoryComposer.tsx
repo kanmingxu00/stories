@@ -147,11 +147,11 @@ export function StoryComposer({
             <Chip key={id} label={id === self?.id ? 'Me' : (names[id] ?? 'Someone')} selected={teller === id} onPress={() => setTeller(id)} />
           ))}
         </ScrollView>
-        <Text variant="caption" muted>
-          {teller && !tellerIsSelf
-            ? `You're writing down ${names[teller] ?? 'their'}'s story in their words.`
-            : 'Your memory, about someone else.'}
-        </Text>
+        {teller && !tellerIsSelf ? (
+          <Text variant="caption" muted>
+            In {names[teller] ?? 'their'}&apos;s words.
+          </Text>
+        ) : null}
       </View>
 
       <Field testID="story-title" label="Title (optional)" value={title} onChangeText={setTitle} placeholder="The summer of the flood" />
@@ -193,7 +193,7 @@ export function StoryComposer({
           }}
           onSelectionChange={onSelectionChange}
           selection={selection}
-          placeholder="Type @ to mention someone. Every story is about at least one other person."
+          placeholder="Type @ to mention someone"
           placeholderTextColor={t.textMuted}
           style={[
             type.body,
@@ -219,11 +219,11 @@ export function StoryComposer({
                 <Chip key={id} label={names[id] ?? mentions.find((m) => m.profileId === id)?.display ?? 'Someone'} />
               ))}
             </>
-          ) : (
-            <Text variant="caption" color={errors.mentions && plain.trim() ? 'danger' : 'textMuted'}>
+          ) : plain.trim() ? (
+            <Text variant="caption" color="danger">
               Mention at least one other person with @ to post.
             </Text>
-          )}
+          ) : null}
         </Row>
       </View>
 

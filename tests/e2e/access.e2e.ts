@@ -121,8 +121,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       // "Radio" and "Ladder" both involve Hank's own profile.
       expect((await visibleTitles(hank.api)).sort()).toEqual(['Ladder', 'Radio']);
       const radio = (await hank.api.listStories({ sort: 'created', direction: 'asc' })).items[0];
-      // Dad told "Radio"; Hank can no longer open him, so he sees the teller name
-      // saved when Hank wrote it (he had no label, so the name he saw then).
+      // Dad told "Radio"; Hank has no nickname for him, so he sees his real name.
       expect(radio.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh', canOpen: false });
       // The owner still has everything the manager wrote.
       expect((await visibleTitles(oona.api, dad)).sort()).toEqual(['Fishing', 'Ladder', 'Radio']);
@@ -166,8 +165,8 @@ describe('MGR, OWN: managers and handing a profile over', () => {
 
     it('US-OWN-04: the previous owner still sees stories that involve their own profile, but can no longer add the person to new ones', async () => {
       const story = await oona.api.getStory(fishing);
-      // She can't open him any more, so she sees the writer's text ("Dad"), never his full name.
-      expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Dad', canOpen: false });
+      // Her nickname for him ended with her access, so she sees his real name.
+      expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh', canOpen: false });
       expect(await kind(oona.api.createStory(draft(oona.selfId, `${tok('Dad', dad)} once more.`)))).toBe('forbidden');
       expect(await kind(oona.api.createStory(draft(dad, `${tok('Oona', oona.selfId)} once more.`)))).toBe('forbidden');
       // "Radio" and "Ladder" (Dad + Hank) no longer involve anyone of Oona's.
