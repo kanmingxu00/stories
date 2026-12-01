@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feed B — Social cards</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,600&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#A4492A}a:hover{color:#7E3820}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F7F1E8; color: #2B231D; font-family: Inter, system-ui, sans-serif; box-sizing: border-box">
+
+  <div style="padding: 16px 16px 8px; display: flex; justify-content: space-between; align-items: center">
+    <h1 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 30px; font-weight: 600; letter-spacing: -0.4px">Stories</h1>
+    <div style="display: flex; gap: 4px">
+      <button aria-label="Search" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </button>
+      <button aria-label="Notifications" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 14px; padding: 4px 16px 14px; border-bottom: 1px solid #E3D7C6; overflow: hidden">
+    <sc-for list="{{bubbles}}" as="b" hint-placeholder-count="5">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 62px">
+        <div style="width: 62px; height: 62px; border-radius: 31px; padding: 3px; box-sizing: border-box; background: {{b.ring}}">
+          <div style="width: 100%; height: 100%; border-radius: 28px; border: 2px solid #F7F1E8; box-sizing: border-box; background: {{b.bg}}; color: #FFFFFF; font-weight: 600; font-size: 20px; display: flex; align-items: center; justify-content: center">{{b.initial}}</div>
+        </div>
+        <span style="font-size: 12px; color: #2B231D; white-space: nowrap">{{b.name}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <article style="display: flex; flex-direction: column; gap: 10px; padding: 14px 0 0">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px">
+      <div style="width: 36px; height: 36px; border-radius: 18px; background: #A4492A; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">A</div>
+      <div style="flex: 1; display: flex; flex-direction: column">
+        <span style="font-size: 14px"><strong>Alex</strong> told a story about <strong>Dad</strong></span>
+        <span style="font-size: 12px; color: #6E6157; display: flex; align-items: center; gap: 4px">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/></svg>
+          Rivera family · 2h</span>
+      </div>
+    </div>
+    <div role="img" aria-label="Photo placeholder" style="height: 250px; margin: 0 16px; border-radius: 16px; background: repeating-linear-gradient(135deg, #EFE6D8 0 12px, #E9DECD 12px 24px); display: flex; align-items: flex-end; padding: 14px; box-sizing: border-box">
+      <span style="padding: 4px 10px; border-radius: 10px; background: rgba(255,252,247,0.92); font-size: 12px; color: #6E6157">[Photo: the lake, 2003]</span>
+    </div>
+    <div style="display: flex; align-items: center; padding: 0 8px">
+      <button aria-label="I remember this" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="#A4492A" stroke="#A4492A" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+      </button>
+      <button aria-label="Add a memory" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </button>
+      <button aria-label="Share with someone" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg>
+      </button>
+      <span style="flex: 1"></span>
+      <button aria-label="Save to Dad's book" style="width: 44px; height: 44px; border: none; background: transparent; display: flex; align-items: center; justify-content: center">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2B231D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      </button>
+    </div>
+    <div style="padding: 0 16px; display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px"><strong>Sam</strong> and <strong>2 others</strong> remember this</span>
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.6px; color: #A4492A">JUL 12, 2003</span>
+      <h2 style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 21px; line-height: 26px; font-weight: 600">Fishing at the lake</h2>
+      <p style="margin: 0; font-family: Newsreader, Georgia, serif; font-size: 16px; line-height: 23px">Dad woke me at five to go fishing. We caught nothing, and he said it was the best morning… <a href="#" style="font-family: Inter, sans-serif; font-size: 14px; text-decoration: none">more</a></p>
+      <div style="display: flex; gap: 8px; align-items: baseline; padding-top: 2px">
+        <span style="font-size: 14px; font-weight: 600">Sam</span>
+        <span style="font-size: 14px; line-height: 20px">He told me this one too, except in his version it was a pike.</span>
+      </div>
+      <a href="#" style="font-size: 13px; color: #6E6157; text-decoration: none">View both memories</a>
+    </div>
+  </article>
+
+  <article style="display: flex; flex-direction: column; gap: 10px; padding: 20px 0 0">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 0 16px">
+      <div style="width: 36px; height: 36px; border-radius: 18px; background: #5B6B8C; color: #FFFFFF; font-weight: 600; display: flex; align-items: center; justify-content: center">W</div>
+      <div style="flex: 1; display: flex; flex-direction: column">
+        <span style="font-size: 14px"><strong>Dad</strong> told a story about <strong>Grandma</strong></span>
+        <span style="font-size: 12px; color: #6E6157">Written down by Alex · Yesterday</span>
+      </div>
+    </div>
+  </article>
+
+  <nav aria-label="Tabs" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: #FFFCF7; border-top: 1px solid #E3D7C6; display: flex; justify-content: space-around; align-items: flex-start; padding-top: 8px; box-sizing: border-box">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #A4492A; font-size: 11px; font-weight: 600">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#A4492A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Feed</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #6E6157; font-size: 11px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-3.9 3.1-7 7-7s7 3.1 7 7"/><path d="M16 4a4 4 0 0 1 0 8M22 21c0-3-1.8-5.6-4.5-6.6"/></svg>People</a>
+    <a href="#" aria-label="New story" style="display: flex; flex-direction: column; align-items: center; min-width: 64px; text-decoration: none">
+      <span style="width: 48px; height: 48px; border-radius: 24px; background: #A4492A; display: flex; align-items: center; justify-content: center; margin-top: -4px">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </span></a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; text-decoration: none; color: #6E6157; font-size: 11px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6E6157" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>You</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      bubbles: [
+        { initial: 'W', name: 'Dad', bg: '#5B6B8C', ring: '#A4492A' },
+        { initial: 'J', name: 'Grandma', bg: '#8C6A5B', ring: '#A4492A' },
+        { initial: 'R', name: 'Uncle Ray', bg: '#6B7F5B', ring: '#E3D7C6' },
+        { initial: 'S', name: 'Sam', bg: '#3F6B45', ring: '#E3D7C6' },
+        { initial: 'M', name: 'Mom', bg: '#7A5B8C', ring: '#E3D7C6' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

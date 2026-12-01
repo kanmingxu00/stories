@@ -1,0 +1,30 @@
+{
+  "v": 3,
+  "createdOnFiles": { "v": 1, "at": "2026-11-03T18:00:00Z" },
+  "title": "Stories — App Revamp",
+  "launch": { "view": "canvas" },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": { "x": 0, "y": 0, "w": 390, "h": 844, "title": "Feed A · Journal, made social" },
+    "FeedSocial.dc.html": { "x": 470, "y": 0, "w": 390, "h": 844, "title": "Feed B · Social cards" },
+    "FeedPeople.dc.html": { "x": 940, "y": 0, "w": 390, "h": 844, "title": "Feed C · People first" },
+    "Audience.dc.html": { "x": 0, "y": 1270, "w": 390, "h": 844, "title": "Who can see this story", "is_interactive": true },
+    "Circles.dc.html": { "x": 470, "y": 1270, "w": 390, "h": 844, "title": "Circles" },
+    "CircleDetail.dc.html": { "x": 940, "y": 1270, "w": 390, "h": 844, "title": "Circle: Rivera family" },
+    "StoryVisibility.dc.html": { "x": 1410, "y": 1270, "w": 390, "h": 844, "title": "Story · visibility & feed controls" }
+  },
+  "order": [
+    "Main.dc.html",
+    "FeedSocial.dc.html",
+    "FeedPeople.dc.html",
+    "Audience.dc.html",
+    "Circles.dc.html",
+    "CircleDetail.dc.html",
+    "StoryVisibility.dc.html"
+  ],
+  "notes": {
+    "feedTitle": { "x": 0, "y": -300, "text": "Feed — three directions", "kind": "title1", "maxW": 1330 },
+    "shareTitle": { "x": 0, "y": 970, "text": "Sharing & visibility", "kind": "title1", "maxW": 1800 }
+  },
+  "designSystems": []
+}
