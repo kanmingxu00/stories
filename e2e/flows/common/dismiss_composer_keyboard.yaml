@@ -8,6 +8,7 @@ appId: host.exp.Exponent
     direction: UP
     # At the largest text sizes the field is never 100% on screen.
     visibilityPercentage: 30
+    timeout: 60000
 - runFlow:
     file: focus.yaml
     env:

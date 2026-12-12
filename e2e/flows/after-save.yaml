@@ -71,15 +71,18 @@ name: After save next step
 - assertVisible: "Dad"
 
 # Opened later from Home there is no saved line. Then clean up.
+# The composer focused the story text, so put the keyboard away to reach the tabs.
+- runFlow: common/dismiss_composer_keyboard.yaml
 - runFlow:
     file: common/tab.yaml
     env:
       TAB: Home
 - scrollUntilVisible:
-    element: "Whistling on the porch"
+    element: "Story: Whistling on the porch.*"
     visibilityPercentage: 30
+    centerElement: true
     timeout: 60000
-- tapOn: "Whistling on the porch"
+- tapOn: "Story: Whistling on the porch.*"
 - extendedWaitUntil:
     visible:
       id: "edit-story"
