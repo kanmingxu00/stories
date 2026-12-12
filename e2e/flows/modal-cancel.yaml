@@ -38,10 +38,10 @@ name: Modal sheets close with Cancel
     timeout: 10000
 # Give Dad his profile
 - scrollUntilVisible:
-    element: "Dad"
+    element: "Dad(, .*)?"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -66,10 +66,10 @@ name: Modal sheets close with Cancel
     env:
       TAB: Home
 - scrollUntilVisible:
-    element: "Story: Fishing at the lake"
+    element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "edit-story"
@@ -97,25 +97,29 @@ name: Modal sheets close with Cancel
     env:
       EMAIL: sam@example.com
 - scrollUntilVisible:
-    element: "Story: Saturday mornings in the kitchen"
+    element: "Story: Saturday mornings in the kitchen\\..*"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "Story: Saturday mornings in the kitchen"
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
-    element: "June Rivera"
+    element: "Ask about June Rivera"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "June Rivera"
+# The chip and the sheet title share the words "Ask about June Rivera"; the
+# sheet is recognised by its Cancel button.
+- tapOn: "Ask about June Rivera"
 - extendedWaitUntil:
-    visible: "Ask about June Rivera"
+    visible:
+      id: "modal-cancel"
     timeout: 15000
 - tapOn:
     id: "modal-cancel"
 - extendedWaitUntil:
-    notVisible: "Ask about June Rivera"
+    notVisible:
+      id: "modal-cancel"
     timeout: 10000
 # Ask again and send; the confirmation must not close by itself.
-- tapOn: "June Rivera"
+- tapOn: "Ask about June Rivera"
 - scrollUntilVisible:
     element:
       id: "send-ask"
@@ -141,5 +145,5 @@ name: Modal sheets close with Cancel
 - extendedWaitUntil:
     notVisible: "Sent.*"
     timeout: 10000
-- assertVisible: "June Rivera"
+- assertVisible: "Ask about June Rivera"
 - runFlow: common/sign_out.yaml

@@ -19,7 +19,7 @@ name: Claim arrival
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -63,6 +63,6 @@ name: Claim arrival
 - assertVisible: "Alex stays on to help."
 - tapOn: "OK"
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
 - assertNotVisible: "This is your page now, Walter"

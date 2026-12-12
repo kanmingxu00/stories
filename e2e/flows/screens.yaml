@@ -16,17 +16,17 @@ name: Stories screens
     env:
       EMAIL: sam@example.com
 - scrollUntilVisible:
-    element: "Story: Saturday mornings in the kitchen"
+    element: "Story: Saturday mornings in the kitchen\\..*"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 02-home-sam
-- tapOn: "Story: Saturday mornings in the kitchen"
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
-    element: "June Rivera"
+    element: "Ask about June Rivera"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 03-story-coowner-sam
-- tapOn: "June Rivera"
+- tapOn: "Ask about June Rivera"
 - scrollUntilVisible:
     element:
       id: "send-ask"
@@ -85,11 +85,11 @@ name: Stories screens
     env:
       TAB: People
 - scrollUntilVisible:
-    element: "Dad"
+    element: "Dad(, .*)?"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 14-people
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Tell a story about Dad"
     visibilityPercentage: 30
@@ -139,10 +139,10 @@ name: Stories screens
     env:
       TAB: Home
 - scrollUntilVisible:
-    element: "Story: Fishing at the lake"
+    element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "edit-story"
@@ -254,7 +254,7 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"

@@ -77,6 +77,24 @@ export function formatOccurred(date: OccurredDate): string {
   return date.circa ? `c. ${range}` : range;
 }
 
+const FULL_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function spokenPoint(p: DatePoint): string {
+  if (p.month == null) return String(p.year);
+  if (p.day == null) return `${FULL_MONTHS[p.month - 1]} ${p.year}`;
+  return `${FULL_MONTHS[p.month - 1]} ${p.day}, ${p.year}`;
+}
+
+/** The date as VoiceOver should read it: "around 1962", "the 1990s", "1972 to 1975" (US-A11Y-02). */
+export function spokenOccurred(date: OccurredDate): string {
+  const base = date.decade ? `the ${Math.floor(date.from.year / 10) * 10}s` : spokenPoint(date.from);
+  const range = date.to ? `${base} to ${spokenPoint(date.to)}` : base;
+  return date.circa ? `around ${range}` : range;
+}
+
 export function formatTimestamp(ts: Timestamp): string {
   return formatPoint(occurredFromTimestamp(ts).from);
 }

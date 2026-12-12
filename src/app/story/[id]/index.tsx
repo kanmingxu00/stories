@@ -15,8 +15,8 @@ import {
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, Chip, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
-import { MentionText, StoryMeta } from '@/ui/story';
+import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
+import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -100,22 +100,16 @@ function LiveStoryView({ story }: { story: LiveStory }) {
     <Screen>
       <View style={{ gap: space.sm }}>
         <StoryMeta story={story} />
-        {story.title ? <Text variant="display">{story.title}</Text> : null}
+        {story.title ? (
+          <Text variant="display" accessibilityRole="header">
+            {story.title}
+          </Text>
+        ) : null}
       </View>
       <MentionText body={story.body} openable={openable} />
       <Row style={{ flexWrap: 'wrap' }}>
         {story.people.map((p) => (
-          <Chip
-            key={p.id}
-            label={p.isSelf ? 'You' : p.displayName}
-            onPress={
-              p.canOpen
-                ? () => router.push(`/person/${p.id}`)
-                : p.isSelf
-                  ? undefined
-                  : () => router.push({ pathname: '/ask/[id]', params: { id: p.id, name: p.displayName } })
-            }
-          />
+          <StoryPersonChip key={p.id} person={p} />
         ))}
       </Row>
       <Text variant="caption" muted>
@@ -134,7 +128,9 @@ function ReaderNote({ story }: { story: LiveStory }) {
   const leave = useUnshareStory();
   return (
     <Card>
-      <Text variant="heading">Shared with you</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Shared with you
+      </Text>
       <Text muted>{readerNote(story.sharedByName ?? null)}</Text>
       <Button
         testID="leave-story"
@@ -160,7 +156,9 @@ function SharingCard({ story }: { story: LiveStory }) {
   const typed = email.trim().length > 0;
   return (
     <Card>
-      <Text variant="heading">Who can see it</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Who can see it
+      </Text>
       <Text muted>{audienceSentence(story.lookedAfterBy ?? [])}</Text>
       {audience.isError ? (
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>

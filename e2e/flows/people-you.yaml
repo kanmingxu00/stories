@@ -23,11 +23,11 @@ name: People and You
     env:
       TAB: People
 - extendedWaitUntil:
-    visible: "Walter Rivera"
+    visible: "(.*, )?Walter Rivera"
     timeout: 15000
 - assertNotVisible: ".*No account yet.*"
 - assertNotVisible: "[0-9]+ stor(y|ies)"
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
     visible: "Tell a story about Dad"
     timeout: 15000

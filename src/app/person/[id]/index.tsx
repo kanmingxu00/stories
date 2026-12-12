@@ -57,7 +57,9 @@ function Person({ profile }: { profile: ProfileDetail }) {
     <Screen onRefresh={() => stories.refetch()}>
       <Stack.Screen options={{ title: heading }} />
       <View style={{ gap: space.xs }}>
-        <Text variant="display">{heading}</Text>
+        <Text variant="display" accessibilityRole="header">
+          {heading}
+        </Text>
         {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
       </View>
@@ -194,7 +196,9 @@ function AccessCard({
 
   return (
     <Card>
-      <Text variant="heading">Who looks after this profile</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Who looks after this profile
+      </Text>
       <Text muted>Owner: {profile.owner ? who(profile.owner) : 'Nobody'}</Text>
       {profile.managers.length === 0 ? <Text muted>No managers.</Text> : null}
       {profile.managers.map((m) => (
