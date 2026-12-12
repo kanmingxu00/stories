@@ -62,6 +62,9 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
       call('create_profile', { p_name: name, p_label: label ?? null, p_bio: bio ?? null }),
     updateProfile: (id, { name, bio }) => call('update_profile', { p_profile: id, p_name: name, p_bio: bio }),
     setLabel: (id, label) => call('set_label', { p_profile: id, p_label: label }),
+    setRemembered: (profileId, remembered, year) =>
+      call('set_remembered', { p_profile: profileId, p_remembered: remembered, p_year: year ?? null }),
+    isRemembered: (profileId) => call('is_remembered', { p_profile: profileId }),
     grantManager: (profileId, email) => call('grant_manager', { p_profile: profileId, p_email: email }),
     revokeManager: (profileId, accountId) => call('revoke_manager', { p_profile: profileId, p_account: accountId }),
     transferOwnership: (profileId, target) =>

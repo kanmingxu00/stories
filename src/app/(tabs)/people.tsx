@@ -5,11 +5,14 @@ import { ActivityIndicator, View } from 'react-native';
 import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Screen, SectionHeader, Text } from '@/ui/components';
+import { rememberedLine } from '@/ui/Remembered';
 import { space } from '@/ui/theme';
 
 function PersonRow({ profile }: { profile: ProfileSummary }) {
   const title = profile.isSelf ? 'You' : (profile.label ?? profile.name);
-  const subtitle = profile.label || profile.isSelf ? profile.name : null;
+  const named = profile.label || profile.isSelf ? profile.name : null;
+  const remembered = rememberedLine(profile);
+  const subtitle = named && remembered ? `${named} · ${remembered}` : (named ?? remembered);
   return (
     <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={title}>
       <View style={{ gap: 2 }}>

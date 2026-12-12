@@ -1,4 +1,4 @@
-import { draft, kind, nobody, refusal, signUp, tok, type User } from './support/stack';
+import { auditTrail, draft, kind, nobody, refusal, signUp, tok, type User } from './support/stack';
 
 /**
  * Area SELF / GHOST / PEOPLE: the profile that is me, profiles for people
@@ -158,4 +158,64 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
   it.todo('US-PEOPLE-05 (gap): the people list is not paginated (docs/architecture.md, known scale limits)');
   it.todo('US-GHOST-09 (gap): there is no way to delete, archive or merge a ghost profile');
   it.todo('US-PEOPLE-06 (gap): storyCount includes deleted stories — confirm that is intended');
+});
+
+/**
+ * Area MEMORIAL (decision 10, US-MEMORIAL-01; audit 2026-12-12, JOY-03): the
+ * owner marks someone as passed away. Sam helps manage June; Walter can only
+ * read a story she is in.
+ */
+describe('MEMORIAL: the passed-away marker', () => {
+  let alex: User;
+  let sam: User;
+  let walter: User;
+
+  beforeAll(async () => {
+    alex = await signUp('Alex', 'memorial');
+    sam = await signUp('Sam', 'memorial');
+    walter = await signUp('Walter', 'memorial');
+  });
+
+  it('US-MEMORIAL-01: only the owner can set or clear the marker; managers and others cannot', async () => {
+    const june = await alex.api.createProfile({ name: 'June Rivera', label: 'Grandma' });
+    await alex.api.grantManager(june, sam.email);
+
+    expect(await kind(sam.api.setRemembered(june, true))).toBe('forbidden');
+    expect(await kind(walter.api.setRemembered(june, true))).toBe('not_found');
+    expect(await kind(alex.api.setRemembered(alex.selfId, true))).toBe('invalid');
+    expect(await kind(alex.api.setRemembered(june, true, new Date().getFullYear() + 1))).toBe('invalid');
+    expect((await alex.api.getProfile(june)).isRemembered).toBe(false);
+
+    await alex.api.setRemembered(june, true);
+    expect(await alex.api.getProfile(june)).toMatchObject({ isRemembered: true, passedYear: null });
+    expect((await sam.api.listProfiles()).find((p) => p.id === june)).toMatchObject({ isRemembered: true });
+    expect(await kind(sam.api.setRemembered(june, false))).toBe('forbidden');
+
+    await alex.api.setRemembered(june, true, 1999);
+    expect((await alex.api.getProfile(june)).passedYear).toBe(1999);
+
+    await alex.api.setRemembered(june, false);
+    expect(await alex.api.getProfile(june)).toMatchObject({ isRemembered: false, passedYear: null });
+    expect(auditTrail('profile_id', june).map((e) => e.action)).toEqual(
+      expect.arrayContaining(['profile.remembered', 'profile.remembered_cleared']),
+    );
+  });
+
+  it('US-MEMORIAL-01: a remembered profile cannot be claimed, and someone reading about her can tell', async () => {
+    const june = await alex.api.createProfile({ name: 'June Rivera', label: 'Grandma' });
+    const story = await alex.api.createStory(draft(alex.selfId, `${tok('Grandma', june)} made bread every Sunday.`));
+    await alex.api.shareStory(story, walter.email);
+    const offer = await alex.api.offerProfile(june, walter.email, 'claim', true);
+    expect(await walter.api.isRemembered(june)).toBe(false);
+    expect(await kind(sam.api.isRemembered(june))).toBe('not_found');
+
+    await alex.api.setRemembered(june, true);
+    expect(await walter.api.isRemembered(june)).toBe(true);
+    expect((await alex.api.getProfile(june)).pendingOffer).toBeNull();
+    expect(await kind(walter.api.respondOffer(offer.id, true))).toBe('invalid');
+    expect(await kind(alex.api.offerProfile(june, walter.email, 'claim', true))).toBe('invalid');
+    expect(await kind(walter.api.requestProfile(june, 'claim'))).toBe('invalid');
+    expect(await kind(walter.api.requestProfile(june, 'manage'))).toBe('ok');
+    expect((await alex.api.getProfile(june)).isGhost).toBe(true);
+  });
 });

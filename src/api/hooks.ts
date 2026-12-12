@@ -226,3 +226,19 @@ export function useRespondRequest() {
     everything,
   );
 }
+
+/** Owner only: mark someone as passed away, or take the marker off. Names and lists change with it. */
+export function useSetRemembered() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, remembered, year }: { profileId: string; remembered: boolean; year?: number | null }) =>
+      api.setRemembered(profileId, remembered, year),
+    ({ profileId }) => [...profileKeys(profileId), ['remembered', profileId]],
+  );
+}
+
+/** Whether someone you can see in a story is remembered, so asking about them never offers "this is me". */
+export function useIsRemembered(profileId: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: ['remembered', profileId], queryFn: () => api.isRemembered(profileId), retry: false });
+}
