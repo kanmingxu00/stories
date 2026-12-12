@@ -4,19 +4,24 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import type { IncomingOffer } from '@/api/contract';
-import { keys, useWaiting } from '@/api/hooks';
+import { keys, useRespondOffer, useWaiting } from '@/api/hooks';
+import { arriveWhenReady } from '@/ui/arrival';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
+import { offerMeaning } from '@/ui/Waiting';
 
 /**
  * First sign-in. One question: your name. If someone already added you (an
  * offer saying "this is you"), ask whether it's you, so your stories are
- * waiting instead of starting from nothing.
+ * waiting instead of starting from nothing. "Not me" is a real answer: it is
+ * sent to the server, so the same question doesn't come back (US-CLAIM-06).
+ * After a claim the app opens on the claimed page (US-CLAIM-11).
  */
 export default function WelcomeScreen() {
   const { api, auth } = useApis();
   const client = useQueryClient();
   const waiting = useWaiting();
+  const respond = useRespondOffer();
   const [name, setName] = useState('');
   const [claim, setClaim] = useState<IncomingOffer | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -32,6 +37,14 @@ export default function WelcomeScreen() {
       const me = await api.completeOnboarding(name, undefined, claim?.id);
       // A claimed offer is no longer waiting.
       await client.invalidateQueries({ queryKey: keys.waiting });
+      if (claim) {
+        arriveWhenReady({
+          profileId: claim.profileId,
+          firstName: name.trim().split(/\s+/)[0],
+          fromName: claim.fromName,
+          keepSender: claim.keepSender,
+        });
+      }
       client.setQueryData(keys.me, me);
     } catch (e) {
       setError((e as Error).message);
@@ -53,22 +66,31 @@ export default function WelcomeScreen() {
       <Screen tab title="Welcome">
         <Card>
           <Text variant="title">
-            {offer.fromName} added you as {offer.profileName}
+            {offer.fromName} has been keeping stories about {offer.profileName}
           </Text>
-          <Text muted>
-            {offer.storyCount} {offer.storyCount === 1 ? 'story' : 'stories'} so far. Is that you?
-          </Text>
+          <Text>Is that you?</Text>
+          <Text muted>{offerMeaning(offer)}</Text>
         </Card>
         <View style={{ gap: space.sm }}>
           <Button
             testID="claim-yes"
+            kind="secondary"
             label="That's me"
             onPress={() => {
               setClaim(offer);
               setName(offer.profileName.split(' ')[0]);
             }}
           />
-          <Button testID="claim-no" kind="ghost" label="Not me" onPress={() => setSkipped((s) => [...s, offer.id])} />
+          <Button
+            testID="claim-no"
+            kind="secondary"
+            label="Not me"
+            onPress={() => {
+              setSkipped((s) => [...s, offer.id]);
+              // If this fails the offer has usually ended already; either way it isn't asked again here.
+              respond.mutateAsync({ offerId: offer.id, accept: false }).catch(() => {});
+            }}
+          />
         </View>
       </Screen>
     );
@@ -76,6 +98,7 @@ export default function WelcomeScreen() {
 
   return (
     <Screen tab title="Welcome">
+      {skipped.length > 0 && !claim ? <Text muted>{"Got it. We won't ask you about this again."}</Text> : null}
       <Field
         testID="display-name"
         label="Your name"

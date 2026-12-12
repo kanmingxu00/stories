@@ -1,18 +1,21 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import type { IncomingOffer, IncomingRequest, MyRequest, ProfileSummary, Waiting } from '@/api/contract';
+import { arrive } from '@/ui/arrival';
 import { WaitingBanner, WaitingList } from '@/ui/Waiting';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('@/ui/arrival', () => ({ arrive: jest.fn() }));
 
 let mockWaiting: Waiting | undefined;
 let mockProfiles: ProfileSummary[] = [];
-const mockMutation = () => ({ mutateAsync: jest.fn(async () => {}) });
+const mockMutation = () => ({ mutateAsync: jest.fn(async (_args?: unknown) => {}) });
+const mockRespondOffer = jest.fn(async (_args: { offerId: string; accept: boolean }) => {});
 jest.mock('@/api/hooks', () => ({
   useWaiting: () => ({ data: mockWaiting }),
   useProfiles: () => ({ data: mockProfiles }),
-  useRespondOffer: () => mockMutation(),
+  useRespondOffer: () => ({ mutateAsync: mockRespondOffer }),
   useRespondRequest: () => mockMutation(),
   useWithdrawRequest: () => mockMutation(),
 }));
@@ -51,6 +54,8 @@ const mine = (over: Partial<MyRequest> = {}): MyRequest => ({
 beforeEach(() => {
   mockWaiting = undefined;
   mockProfiles = [];
+  mockRespondOffer.mockReset().mockResolvedValue(undefined);
+  (arrive as jest.Mock).mockClear();
 });
 
 /** What makes a button look strong or weak: fill, border and size. */
@@ -92,6 +97,44 @@ describe('WaitingList', () => {
     await render(<WaitingList />);
     expect(screen.getAllByRole('button', { name: 'No thanks' })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+  });
+});
+
+describe('OfferCard', () => {
+  // US-CONSENT-05 (ACT-08, JOY-06): what saying yes means, and no story count.
+  it('US-CONSENT-05: a claim says the page becomes theirs and who stays on, with no count', async () => {
+    mockWaiting = { offers: [offer({ kind: 'claim', profileName: 'Walter Rivera', fromName: 'Alex', keepSender: true, storyCount: 6 })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.getByText('Alex has been keeping stories about Walter Rivera')).toBeOnTheScreen();
+    expect(screen.getByText(/this page becomes yours to look after/i)).toBeOnTheScreen();
+    expect(screen.getByText(/Alex stays on to help/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\d/)).toBeNull();
+  });
+
+  it('says when the giver steps away, with no count', async () => {
+    mockWaiting = { offers: [offer({ storyCount: 3 })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.getByText(/Sam Rivera won't look after it any more/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\d/)).toBeNull();
+  });
+
+  // US-CLAIM-11 (ACT-09, JOY-09): saying "That's me" from You arrives on the claimed page.
+  it('US-CLAIM-11: accepting a claim goes to the claimed page', async () => {
+    mockWaiting = { offers: [offer({ kind: 'claim', profileName: 'Walter Rivera', fromName: 'Alex', keepSender: true })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    await fireEvent.press(screen.getByTestId('accept-offer-Walter Rivera'));
+    await waitFor(() => expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: true }));
+    await waitFor(() =>
+      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, firstName: 'Walter', fromName: 'Alex', keepSender: true }),
+    );
+  });
+
+  it('accepting a "look after them" offer stays where it is', async () => {
+    mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    await fireEvent.press(screen.getByTestId('accept-offer-June Rivera'));
+    await waitFor(() => expect(mockRespondOffer).toHaveBeenCalled());
+    expect(arrive).not.toHaveBeenCalled();
   });
 });
 

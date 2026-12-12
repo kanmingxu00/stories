@@ -1,0 +1,68 @@
+# Guard for ACT-08, ACT-09, JOY-01 (claim arrival).
+# US-CONSENT-05: the claim card says the page becomes his and that Alex stays
+# on to help, with no count of stories.
+# US-CLAIM-11: after "That's me" he lands on the claimed page with one line
+# saying it is his now (real taps, no deep link to the profile).
+# Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
+# and Metro on :8082; run with
+#   ./e2e/scripts/flow.sh e2e/flows/claim-arrival.yaml
+# (passes OFFER_EMAIL=walter@example.com, an email with no account yet).
+appId: host.exp.Exponent
+name: Claim arrival
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "give-profile"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: give-email
+- inputText: ${OFFER_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "send-offer"
+- extendedWaitUntil:
+    visible: "Offered to .*"
+    timeout: 10000
+- runFlow: common/sign_out.yaml
+
+# --- Walter signs up -----------------------------------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${OFFER_EMAIL}
+- extendedWaitUntil:
+    visible: "Alex has been keeping stories about Walter Rivera"
+    timeout: 15000
+- assertVisible: ".*this page becomes yours to look after.*"
+- assertVisible: ".*Alex stays on to help.*"
+- assertNotVisible: ".*so far.*"
+- tapOn:
+    id: "claim-yes"
+- tapOn:
+    id: "finish-onboarding"
+
+# US-CLAIM-11: his own page, with one acknowledgement.
+- extendedWaitUntil:
+    visible: "This is your page now, Walter"
+    timeout: 15000
+- assertVisible: "Alex stays on to help."
+- tapOn: "OK"
+- extendedWaitUntil:
+    visible: "Story: Fishing at the lake"
+    timeout: 15000
+- assertNotVisible: "This is your page now, Walter"
