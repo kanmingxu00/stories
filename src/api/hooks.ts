@@ -11,7 +11,7 @@ import type { ListStoriesParams, OfferKind, RequestKind, StoryDraft } from './co
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
- * what they touch: ['profiles'], ['profile', id], ['stories', ...], ['story', id].
+ * what they touch: ['profiles'], ['profile', id], ['stories', ...], ['story', id], ['book', id].
  */
 
 export const keys = {
@@ -23,6 +23,8 @@ export const keys = {
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
   waiting: ['waiting'] as const,
+  /** A person's whole book (person/[id]/book). With no id, every book. */
+  book: (id?: string) => (id ? (['book', id] as const) : (['book'] as const)),
 };
 
 export function useMe(enabled = true) {
@@ -68,13 +70,16 @@ function useInvalidating<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, 
   });
 }
 
-// Story changes affect lists, the story, its history and per-person counts.
+// Story changes affect lists, the story, its history, per-person counts and
+// every book the story is in (a story can be in several people's books).
 const storyKeys = (id?: string): QueryKey[] =>
-  id ? [keys.stories(), keys.story(id), keys.history(id), keys.profiles] : [keys.stories(), keys.profiles];
+  id
+    ? [keys.stories(), keys.story(id), keys.history(id), keys.profiles, keys.book()]
+    : [keys.stories(), keys.profiles, keys.book()];
 
-// Profile changes can rename people inside stories too.
+// Profile changes can rename people inside stories, and so inside books, too.
 const profileKeys = (id?: string): QueryKey[] =>
-  id ? [keys.profiles, keys.profile(id), keys.stories(), ['story']] : [keys.profiles];
+  id ? [keys.profiles, keys.profile(id), keys.stories(), ['story'], keys.book()] : [keys.profiles];
 
 export function useCreateStory() {
   const { api } = useApis();
@@ -165,7 +170,7 @@ export function useUnshareStory() {
   const { api } = useApis();
   return useInvalidating(
     ({ storyId, profileId }: { storyId: string; profileId: string }) => api.unshareStory(storyId, profileId),
-    ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories()],
+    ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories(), keys.book()],
   );
 }
 
@@ -193,7 +198,7 @@ export function useCancelOffer() {
 }
 
 // Accepting can change which profiles and stories I see, and who I am.
-const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.me];
+const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book(), keys.me];
 
 export function useRespondOffer() {
   const { api } = useApis();
