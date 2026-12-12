@@ -381,6 +381,8 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Sent.*"
     timeout: 10000
+- tapOn:
+    id: "ask-done"
 - waitForAnimationToEnd
 - stopRecording
 - runFlow: common/sign_out.yaml
