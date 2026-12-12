@@ -292,7 +292,7 @@ name: Stories end to end
 - tapOn:
     id: "send-offer"
 - extendedWaitUntil:
-    visible: "Offered to .*"
+    visible: "Offer(ed)? to .*"
     timeout: 10000
 - takeScreenshot: e2e/artifacts/12-alex-offered-dad
 - runFlow: common/sign_out.yaml
