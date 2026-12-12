@@ -14,6 +14,22 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** How many of a story's first words stand in for a missing title. */
+const HEADING_WORDS = 6;
+
+/**
+ * A story's heading: its title, else its first few words, else its date.
+ * Titles are optional, but a book needs something to read at the top of each story.
+ */
+export function storyHeading(s: Pick<BookStory, 'title' | 'body' | 'occurred'>): string {
+  const title = s.title.trim();
+  if (title) return title;
+  const words = toPlainText(s.body).split(/\s+/).filter(Boolean);
+  if (words.length > HEADING_WORDS) return `${words.slice(0, HEADING_WORDS).join(' ')}…`;
+  if (words.length > 0) return words.join(' ');
+  return `A story from ${formatOccurred(s.occurred)}`;
+}
+
 const CSS = `
 @page { margin: 22mm 20mm; }
 body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-height: 1.6; font-size: 12pt; }
@@ -22,7 +38,7 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-heig
 .cover p { color: #7a6f66; margin: 0; }
 .story { page-break-inside: avoid; margin: 0 0 28pt; }
 .story h2 { font-size: 17pt; font-weight: normal; margin: 0 0 2pt; }
-.meta { color: #7a6f66; font-size: 10pt; font-style: italic; margin: 0 0 10pt; }
+.meta { color: #5f554d; font-size: 12pt; font-style: normal; margin: 0 0 10pt; }
 .story p { margin: 0 0 9pt; }
 `;
 
@@ -40,7 +56,7 @@ export function bookHtml(book: Book): string {
         .map((p) => `<p>${escapeHtml(p)}</p>`)
         .join('');
       return (
-        `<section class="story"><h2>${escapeHtml(s.title)}</h2>` +
+        `<section class="story"><h2>${escapeHtml(storyHeading(s))}</h2>` +
         `<div class="meta">${escapeHtml(formatOccurred(s.occurred))} · Told by ${escapeHtml(s.tellerName)}</div>` +
         `${paragraphs}</section>`
       );
