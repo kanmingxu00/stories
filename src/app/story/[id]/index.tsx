@@ -16,7 +16,7 @@ import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
-import { CantOpen } from '@/ui/ErrorState';
+import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -37,7 +37,10 @@ export default function StoryScreen() {
   if (!story.data) {
     return (
       <Screen>
-        <CantOpen body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
+        <CantOpen
+          body={story.error?.message ?? "This story doesn't exist or you don't have access."}
+          onRetry={canRetry(story.error) ? () => story.refetch() : undefined}
+        />
       </Screen>
     );
   }

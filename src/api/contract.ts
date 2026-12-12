@@ -39,11 +39,18 @@ export type ProfileDetail = ProfileSummary & {
   managers: AccountRef[];
   /** Owner only: the live offer to give this profile to someone. */
   pendingOffer: SentOffer | null;
+  /**
+   * Only for the owner who sent it: their latest offer on this profile, if it
+   * was refused in the last 30 days and no newer offer has been made.
+   */
+  lastOfferAnswer?: OfferAnswer | null;
 };
 
 /** claim: "this is you"; owner: "look after them". */
 export type OfferKind = 'claim' | 'owner';
 export type SentOffer = { id: string; email: string; kind: OfferKind; keepSender: boolean; expiresAt: string };
+/** A refused offer, told to its sender. who: the email the sender sent it to (nothing new about that person). */
+export type OfferAnswer = { kind: OfferKind; who: string; decidedAt: string };
 
 /** An offer someone made to me. */
 export type IncomingOffer = {
@@ -72,6 +79,8 @@ export type MyRequest = {
   id: string;
   kind: RequestKind;
   profileId: string;
+  /** The name the asker saw for them when asking (they may not be able to open the page). */
+  profileName: string | null;
   status: 'pending' | 'approved' | 'declined' | 'withdrawn';
   createdAt: string;
 };

@@ -151,6 +151,25 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect((await cole.api.waiting()).offers).toEqual([]);
       await alma.api.cancelOffer(sent.id);
     });
+
+    it('US-CLAIM-06: a refused offer is told to the owner who sent it, and a new offer clears it (ACT-R2-01)', async () => {
+      const ray = await alma.api.createProfile({ name: 'Ray Rivera', label: 'Uncle Ray' });
+      const sent = await alma.api.offerProfile(ray, bea.email, 'owner', true);
+      expect((await alma.api.getProfile(ray)).lastOfferAnswer).toBeNull();
+      await bea.api.respondOffer(sent.id, false);
+
+      const told = await alma.api.getProfile(ray);
+      expect(told.pendingOffer).toBeNull();
+      expect(told.lastOfferAnswer).toEqual({ kind: 'owner', who: bea.email, decidedAt: expect.any(String) });
+      // Nothing else about Bea, and she still can't open Ray.
+      expect(Object.keys(told.lastOfferAnswer!).sort()).toEqual(['decidedAt', 'kind', 'who']);
+      expect(await kind(bea.api.getProfile(ray))).toBe('not_found');
+
+      const again = await alma.api.offerProfile(ray, cole.email, 'owner', true);
+      expect((await alma.api.getProfile(ray)).lastOfferAnswer).toBeNull();
+      await alma.api.cancelOffer(again.id);
+      expect((await alma.api.getProfile(ray)).lastOfferAnswer).toBeNull();
+    });
   });
 
   describe('requests', () => {
@@ -209,6 +228,21 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       await bea.api.withdrawRequest(withdrawn);
       expect((await alma.api.waiting()).requests).toEqual([]);
       expect(await refusal(alma.api.respondRequest(withdrawn, true))).toEqual({ kind: 'invalid', message: 'This request has been answered.' });
+    });
+
+    it('US-NOTIF-02: a declined request names the person, by the name the asker saw (FN-R2-01)', async () => {
+      const june = await alma.api.createProfile({ name: 'June Rivera', label: 'Gran' });
+      const id = await story(alma, alma.selfId, `${tok('Gran', june)} grew tomatoes.`, 'Tomatoes');
+      await alma.api.shareStory(id, bea.email);
+      const rid = await bea.api.requestProfile(june, 'manage');
+      expect((await bea.api.waiting()).myRequests.find((r) => r.id === rid)).toMatchObject({ status: 'pending', profileName: 'June Rivera' });
+
+      await alma.api.respondRequest(rid, false);
+      // Alma's own name for her ("Gran") stays Alma's; Bea can't open the page, but the answer still names June.
+      expect(await kind(bea.api.getProfile(june))).toBe('not_found');
+      expect((await bea.api.waiting()).myRequests.find((r) => r.id === rid)).toMatchObject({ status: 'declined', profileName: 'June Rivera' });
+      // Only the asker's own requests carry names.
+      expect((await cole.api.waiting()).myRequests.map((r) => r.id)).not.toContain(rid);
     });
 
     it('US-CLAIM-08: "this is me" is refused for someone whose own profile already has stories (merging is not built) (was REQ-04)', async () => {
