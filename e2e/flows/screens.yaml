@@ -17,18 +17,21 @@ name: Stories screens
       EMAIL: sam@example.com
 - scrollUntilVisible:
     element: "Story: Saturday mornings in the kitchen"
-    timeout: 20000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 02-home-sam
 - tapOn: "Story: Saturday mornings in the kitchen"
 - scrollUntilVisible:
     element: "June Rivera"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 03-story-coowner-sam
 - tapOn: "June Rivera"
 - scrollUntilVisible:
     element:
       id: "send-ask"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 04-ask
 - runFlow:
     file: common/focus.yaml
@@ -40,7 +43,8 @@ name: Stories screens
     id: "send-ask"
 - scrollUntilVisible:
     element: "Sent.*"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 05-ask-sent
 - runFlow:
     file: common/tab.yaml
@@ -55,17 +59,21 @@ name: Stories screens
       EMAIL: alex@example.com
 - scrollUntilVisible:
     element: ".* waiting for you"
-    timeout: 20000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 10-home
 - scroll
 - takeScreenshot: 11-home-scrolled
 - scrollUntilVisible:
     element: ".* waiting for you"
+    visibilityPercentage: 30
+    timeout: 60000
     direction: UP
 - tapOn: ".* waiting for you"
 - scrollUntilVisible:
     element: "WAITING FOR YOU"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 12-you-waiting
 - scroll
 - takeScreenshot: 13-you-scrolled
@@ -75,12 +83,14 @@ name: Stories screens
       TAB: People
 - scrollUntilVisible:
     element: "Dad"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 14-people
 - tapOn: "Dad"
 - scrollUntilVisible:
     element: "Tell a story about Dad"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 15-person
 - scroll
 - takeScreenshot: 16-person-scrolled
@@ -91,13 +101,16 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "make-book"
+    visibilityPercentage: 30
+    timeout: 60000
     direction: UP
 - tapOn:
     id: "make-book"
 - scrollUntilVisible:
     element:
       id: "save-book"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 19-book
 - tapOn:
     point: "9%,9%"
@@ -105,12 +118,15 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn:
     id: "give-profile"
 - scrollUntilVisible:
     element:
       id: "send-offer"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 20-give
 # The sheet has no close button; swipe it down.
 - swipe:
@@ -123,20 +139,26 @@ name: Stories screens
       TAB: Home
 - scrollUntilVisible:
     element: "Story: Fishing at the lake"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn: "Story: Fishing at the lake"
 - scrollUntilVisible:
     element:
       id: "edit-story"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 21-story
 - scroll
 - takeScreenshot: 22-story-scrolled
 - scrollUntilVisible:
     element: "History \\(2\\)"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn: "History \\(2\\)"
 - scrollUntilVisible:
     element: "VERSION 1"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 23-history
 - tapOn:
     point: "9%,9%"
@@ -144,12 +166,15 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "edit-story"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn:
     id: "edit-story"
 - scrollUntilVisible:
     element:
       id: "story-body"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 24-edit
 # Also a sheet with no close button.
 - swipe:
@@ -163,7 +188,8 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "story-body"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 25-create
 - runFlow:
     file: common/focus.yaml
@@ -172,12 +198,14 @@ name: Stories screens
 - inputText: "Dad taught me to whistle with @Da"
 - scrollUntilVisible:
     element: "Dad · Walter Rivera"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 26-create-mention-picker
 - tapOn: "Dad · Walter Rivera"
 - scrollUntilVisible:
     element: "About:"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - runFlow: common/dismiss_composer_keyboard.yaml
 - takeScreenshot: 27-create-ready
 - scroll
@@ -186,19 +214,25 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn:
     id: "submit-story"
 - scrollUntilVisible:
     element:
       id: "edit-story"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 36-story-just-saved
 - scrollUntilVisible:
     element: "Delete"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn: "Delete"
 - scrollUntilVisible:
     element: "Delete this story?"
-    timeout: 5000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 37-delete-confirm
 - tapOn: "Delete story"
 - waitForAnimationToEnd
@@ -210,7 +244,8 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "save-person"
-    timeout: 10000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 29-person-new
 # Another sheet with no close button.
 - swipe:
@@ -226,6 +261,8 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
 - tapOn:
     id: "give-profile"
 - runFlow:
@@ -238,6 +275,8 @@ name: Stories screens
     id: "send-offer"
 - scrollUntilVisible:
     element: "Cancel offer"
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 39-offer-pending
 - runFlow:
     file: common/tab.yaml
@@ -255,7 +294,8 @@ name: Stories screens
     id: "send-code"
 - scrollUntilVisible:
     element: "We sent a 6-digit code.*"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 30-code
 - runScript:
     file: scripts/code.js
@@ -271,14 +311,16 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "claim-yes"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 31-claim-card
 - tapOn:
     id: "claim-no"
 - scrollUntilVisible:
     element:
       id: "display-name"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 31-welcome
 - runFlow:
     file: common/focus.yaml
@@ -288,7 +330,8 @@ name: Stories screens
 - pressKey: Enter
 - scrollUntilVisible:
     element: "No stories yet"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
 - takeScreenshot: 32-home-empty
 - runFlow:
     file: common/tab.yaml

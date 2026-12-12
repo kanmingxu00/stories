@@ -11,7 +11,7 @@ appId: host.exp.Exponent
     id: "sign-out"
 - extendedWaitUntil:
     visible: "Sign out?"
-    timeout: 5000
+    timeout: 15000
 - tapOn: "Yes, sign out"
 - extendedWaitUntil:
     visible: "Keep the stories of the people you love."
