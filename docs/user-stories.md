@@ -2124,31 +2124,31 @@ As the operator I want to be able to move to another Postgres host or API servic
 
 ## 7. Where the code differs from the docs
 
-Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts`. I did not run the stack, so each item is a reading of the code, not an observed result, unless it says the e2e suite found it. "Decided" refers to the decisions-log entry dated 2026-11-25 (access, claiming, deletion and stewardship rules), which at the time of writing is on branch `test/e2e-user-stories` and not yet on `main`.
+Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts` when this catalogue was written. The last column says what the code does at 2026-12-12 and which migration changed it; "e2e" names the catalogue ID of the test in `tests/e2e` that checks it. I did not run the stack, so each item is a reading of the code, not an observed result, unless it says the e2e suite found it. "Decided" refers to the decisions-log entry dated 2026-11-25 (access, claiming, deletion and stewardship rules), which at the time of writing is on branch `test/e2e-user-stories` and not yet on `main`.
 
-| # | What the code does today | Why it matters | Story | Decided 2026-11-25 |
-|---|---|---|---|---|
-| 1 | `grantManager` and `transferOwnership` take effect at once. The recipient is not asked and not told. | The 2026-10-30 decision asked for a single-use, expiring invite and verifiable consent. An account can be made owner of a profile, with its responsibilities, without acting. | US-MANAGE-08, US-CLAIM-06 | Item 1 |
-| 2 | A transfer does not link "this is me". The profile keeps `isGhost` true and the recipient's account still points at the self profile from onboarding. | "Claim" as described in the docs does not exist yet. A claimed person ends up with two profiles. | US-CLAIM-07, US-CLAIM-08 | Item 2 |
-| 3 | An owner can transfer their own self profile. `me().selfProfileId` then points at a profile `getProfile` reports as not found. | Broken account state; the recipient cannot link it as themselves because of the unique index. | US-SELF-08 | Item 3 |
-| 4 | Any signed-in account can create a ghost and then call `grantManager` with arbitrary emails; the answer differs for registered and unregistered addresses. | Email enumeration is open to every user, not only to "profile owners" in a meaningful sense. | US-PRIVACY-03, US-INVITE-05 | Item 1 |
-| 5 | `purgeStory` counts the people in the latest content only. Anyone involved can edit a three-person story down to two, delete and purge. | Sidesteps the removal-request rule. | US-DELETE-15 | Item 4 |
-| 6 | `restoreVersion` does not check that the restorer could have chosen the restored teller and mentions. | A manager of one profile can put back a person who was deliberately removed. | US-VERSION-12 | Item 5 |
-| 7 | Visibility follows the latest content only. A profile edited out loses the story and all its history, including versions it appeared in, and nobody is told. | Any involved party can cut another out silently. | US-VERSION-11 | Item 5 |
-| 8 | At onboarding, a display name or full name over 80 characters hits a table constraint and surfaces as kind `unknown`, not `invalid`. Found also by the e2e suite. | Unhelpful error at the first screen. | US-AUTH-02 | No |
-| 9 | Deleting a login cascades to `app.accounts` and `app.profile_access`. Profiles the account owned are left with no owner; stories only it could see become invisible to everyone but remain stored. No account-deletion function exists. | Breaks "exactly one owner" and the archive's survival of its author. | US-SELF-07, US-SUCCESSION-06 | Item 6 |
-| 10 | A signed-out call is refused by a missing grant. `kindFor` checks the Postgres code before the HTTP status, so the kind may be `forbidden` where the contract suggests `unauthenticated`. | The app's "signed out" handling may not trigger from this error. Needs one observed run. | US-AUTH-04 | No |
-| 11 | `getStory` and `listStories` return the last title and body of a deleted story, with `isDeleted` true. The "deleted" placeholder is drawn by the app. | Harmless while every viewer can restore; a leak the moment read-only readers exist. | US-DELETE-14, US-AUD-04 | Item 8 |
-| 12 | `storyCount` counts deleted stories, and counts stories for a profile regardless of which the viewer can see. | A manager of Dad sees a count that includes nothing they cannot see today, but that changes with audiences. | US-PEOPLE-03 | No |
-| 13 | `purgeStory` erases immediately and notifies nobody. | The other party to a two-person story learns only by its absence. | US-DELETE-09 | Item 8 |
-| 14 | `people[].displayName` gives the profile's full name to readers who cannot open the profile. | Reveals a living ghost's real name to co-managers of other people. | US-PRIVACY-09 | Item 9 |
-| 15 | A relationship label row survives loss of access and is reused if access returns. Found by the e2e suite. | Minor, but private data outlives its basis. | US-PRIVACY-10 | Item 9 |
-| 16 | "Not in the future" compares the story date with the database server's current date. | A writer east of the server's time zone, early in their morning, can have "today" refused as the future. Not observed; follows from `current_date`. | US-DATE-03 | No |
-| 17 | `transferOwnership` with an account id that does not exist fails on a foreign key and surfaces as `unknown`. Found also by the e2e suite. | Should be `invalid`. | US-CLAIM-01 | No |
-| 18 | Found by the e2e suite, not re-checked here: only spaces are trimmed, so a name or body of line breaks passes "not empty"; a range may end in the future; a fractional year, month or day fails as `unknown`. | Validation gaps. | US-COMPOSE-04, US-DATE-02, US-DATE-03 | No |
-| 19 | Story audit events carry the story id but not the profiles involved. | "What happened to Dad's stories" cannot be answered from the trail after a purge. Found by the e2e suite. | US-OPS-02 | No |
-| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No |
-| 21 | `docs/permissions.md` lists "View story (incl. deleted placeholder)" for owners and managers and says a former owner keeps no access. Both are true, but a former owner or removed manager keeps every story that involves their own profile, and may still edit it. | Correct by design (joint ownership) and worth stating in the matrix, since it surprises. | US-CLAIM-02, US-MANAGE-05 | No |
+| # | What the code did | Why it matters | Story | Decided 2026-11-25 | State on 2026-12-12 |
+|---|---|---|---|---|---|
+| 1 | `grantManager` and `transferOwnership` take effect at once. The recipient is not asked and not told. | The 2026-10-30 decision asked for a single-use, expiring invite and verifiable consent. An account can be made owner of a profile, with its responsibilities, without acting. | US-MANAGE-08, US-CLAIM-06 | Item 1 | Partly fixed: handing over by offer waits for the recipient (`20261126020000_offers_and_requests.sql`). `grantManager` and `transferOwnership` still apply at once (e2e todo US-CLAIM-06 / US-MANAGE-08; owner decision FN-12). |
+| 2 | A transfer does not link "this is me". The profile keeps `isGhost` true and the recipient's account still points at the self profile from onboarding. | "Claim" as described in the docs does not exist yet. A claimed person ends up with two profiles. | US-CLAIM-07, US-CLAIM-08 | Item 2 | Fixed for offers and requests of kind "it's you" / "this is me" (`20261126020000_offers_and_requests.sql`; e2e US-CLAIM-07). A plain `transferOwnership` still does not link. Merging a self profile that has stories is refused, not built (US-CLAIM-08). |
+| 3 | An owner can transfer their own self profile. `me().selfProfileId` then points at a profile `getProfile` reports as not found. | Broken account state; the recipient cannot link it as themselves because of the unique index. | US-SELF-08 | Item 3 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-SELF-08). |
+| 4 | Any signed-in account can create a ghost and then call `grantManager` with arbitrary emails; the answer differs for registered and unregistered addresses. | Email enumeration is open to every user, not only to "profile owners" in a meaningful sense. | US-PRIVACY-03, US-INVITE-05 | Item 1 | Open for `grantManager` and `shareStory` (e2e todo US-PRIVACY-03). Offers answer the same for any email (`20261126020000_offers_and_requests.sql`; e2e US-INVITE-05). |
+| 5 | `purgeStory` counts the people in the latest content only. Anyone involved can edit a three-person story down to two, delete and purge. | Sidesteps the removal-request rule. | US-DELETE-15 | Item 4 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-DELETE-15). |
+| 6 | `restoreVersion` does not check that the restorer could have chosen the restored teller and mentions. | A manager of one profile can put back a person who was deliberately removed. | US-VERSION-12 | Item 5 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-VERSION-12). |
+| 7 | Visibility follows the latest content only. A profile edited out loses the story and all its history, including versions it appeared in, and nobody is told. | Any involved party can cut another out silently. | US-VERSION-11 | Item 5 | Open (e2e todo US-VERSION-11). |
+| 8 | At onboarding, a display name or full name over 80 characters hits a table constraint and surfaces as kind `unknown`, not `invalid`. Found also by the e2e suite. | Unhelpful error at the first screen. | US-AUTH-02 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-AUTH-02). |
+| 9 | Deleting a login cascades to `app.accounts` and `app.profile_access`. Profiles the account owned are left with no owner; stories only it could see become invisible to everyone but remain stored. No account-deletion function exists. | Breaks "exactly one owner" and the archive's survival of its author. | US-SELF-07, US-SUCCESSION-06 | Item 6 | Open (e2e todo US-SUCCESSION-06). |
+| 10 | A signed-out call is refused by a missing grant. `kindFor` checks the Postgres code before the HTTP status, so the kind may be `forbidden` where the contract suggests `unauthenticated`. | The app's "signed out" handling may not trigger from this error. Needs one observed run. | US-AUTH-04 | No | Not re-checked. |
+| 11 | `getStory` and `listStories` return the last title and body of a deleted story, with `isDeleted` true. The "deleted" placeholder is drawn by the app. | Harmless while every viewer can restore; a leak the moment read-only readers exist. | US-DELETE-14, US-AUD-04 | Item 8 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-DELETE-14, US-DELETE-07). |
+| 12 | `storyCount` counts deleted stories, and counts stories for a profile regardless of which the viewer can see. | A manager of Dad sees a count that includes nothing they cannot see today, but that changes with audiences. | US-PEOPLE-03 | No | Open (e2e todo US-PEOPLE-03). |
+| 13 | `purgeStory` erases immediately and notifies nobody. | The other party to a two-person story learns only by its absence. | US-DELETE-09 | Item 8 | Open (e2e todo US-DELETE-09). |
+| 14 | `people[].displayName` gives the profile's full name to readers who cannot open the profile. | Reveals a living ghost's real name to co-managers of other people. | US-PRIVACY-09 | Item 9 | Changed by the owner (2026-11-26, names are nicknames, `20261126030000_names_are_nicknames.sql`): everyone sees the real name unless they have their own name for the person; story text is shown as written (e2e US-MENTION-03). |
+| 15 | A relationship label row survives loss of access and is reused if access returns. Found by the e2e suite. | Minor, but private data outlives its basis. | US-PRIVACY-10 | Item 9 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-PRIVACY-10). |
+| 16 | "Not in the future" compares the story date with the database server's current date. | A writer east of the server's time zone, early in their morning, can have "today" refused as the future. Not observed; follows from `current_date`. | US-DATE-03 | No | Open. |
+| 17 | `transferOwnership` with an account id that does not exist fails on a foreign key and surfaces as `unknown`. Found also by the e2e suite. | Should be `invalid`. | US-CLAIM-01 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-CLAIM-01). |
+| 18 | Found by the e2e suite, not re-checked here: only spaces are trimmed, so a name or body of line breaks passes "not empty"; a range may end in the future; a fractional year, month or day fails as `unknown`. | Validation gaps. | US-COMPOSE-04, US-DATE-02, US-DATE-03 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-COMPOSE-04, US-DATE-02, US-DATE-03). |
+| 19 | Story audit events carry the story id but not the profiles involved. | "What happened to Dad's stories" cannot be answered from the trail after a purge. Found by the e2e suite. | US-OPS-02 | No | Open (e2e todo US-OPS-02). |
+| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No | Open. |
+| 21 | `docs/permissions.md` lists "View story (incl. deleted placeholder)" for owners and managers and says a former owner keeps no access. Both are true, but a former owner or removed manager keeps every story that involves their own profile, and may still edit it. | Correct by design (joint ownership) and worth stating in the matrix, since it surprises. | US-CLAIM-02, US-MANAGE-05 | No | By design. |
 
 ## 8. Feature ↔ story traceability
 
@@ -2172,20 +2172,20 @@ The feature list was built separately from the story list, from these sources: C
 | F14 | Fuzzy dates: precision, circa, range | C, D | Built | US-DATE-01 to -06 |
 | F15 | Age-based date entry | D (P2) | Planned | US-DATE-07 |
 | F16 | Story list: cursor pages, two sorts, per-person and two-person filters | C, A | Built | US-HOME-01, US-BIO-01 to -03, US-DATE-04 |
-| F17 | Visibility = owners and managers of involved profiles | C, D, X | Built | US-AUD-01, US-CONNECT-06, US-MENTION-06, US-PRIVACY-08 |
+| F17 | Visibility = owners and managers of involved profiles | C, D, X | Built; also readers a story is shared with (`20261126010000_teller_names_and_readers.sql`) | US-AUD-01, US-CONNECT-06, US-MENTION-06, US-PRIVACY-08 |
 | F18 | Edit appends version; history; restore | C, D | Built | US-VERSION-01 to -07 |
 | F19 | Delete as tombstone; permanent delete for two profiles | C, D | Built | US-DELETE-01 to -04 |
 | F20 | Removal request for three or more profiles | D | Planned; scrub and single-version purge open (D open a, b) | US-DELETE-05, -06, -10, -11, -15 |
 | F21 | Manager add, remove, step down | C, X | Built | US-MANAGE-01 to -06 |
-| F22 | Ownership transfer | C, X | Built | US-CLAIM-01 to -05, -10 |
-| F23 | Access offers must be accepted; identical response for any email | D25 item 1 | Planned | US-MANAGE-08, US-CLAIM-06, US-INVITE-05, US-PRIVACY-03 |
-| F24 | Claim links "this is me" and merges old self profile | D25 item 2 | Planned | US-CLAIM-07, -08, -11 |
-| F25 | Linked self profile cannot be handed over | D25 item 3 | Planned | US-SELF-08 |
-| F26 | Edited-out profile keeps its versions; restore checked like edit | D25 item 5 | Planned | US-VERSION-11, -12 |
+| F22 | Ownership transfer | C, X | Built; also by offer (F23) | US-CLAIM-01 to -05, -10 |
+| F23 | Access offers must be accepted; identical response for any email | D25 item 1 | Partly built: ownership offers wait for acceptance and answer the same for any email (`20261126020000_offers_and_requests.sql`, `20261212000200_offers_and_paging.sql`); manager grants and direct transfer still apply at once (owner decision FN-12) | US-MANAGE-08, US-CLAIM-06, US-INVITE-05, US-PRIVACY-03 |
+| F24 | Claim links "this is me" and merges old self profile | D25 item 2 | Partly built: "it's you" offers and "this is me" requests link the profile (`20261126020000_offers_and_requests.sql`); merging a self profile that has stories is refused, not built | US-CLAIM-07, -08, -11 |
+| F25 | Linked self profile cannot be handed over | D25 item 3 | Built (`20261126000000_rules_hardening.sql`) | US-SELF-08 |
+| F26 | Edited-out profile keeps its versions; restore checked like edit | D25 item 5 | Partly built: restore checked like an edit (`20261126000000_rules_hardening.sql`); an edited-out profile still loses the story | US-VERSION-11, -12 |
 | F27 | No profile without an owner; unstewarded state; stewardship request; 12-month rule | D25 item 6 | Planned | US-SELF-07, US-SUCCESSION-05, -06, -08 |
 | F28 | Successor, inactivity takeover, death report | D, D25 item 7 | Planned | US-SUCCESSION-01 to -04, -07, US-SELF-06 |
-| F29 | Server withholds deleted content; 30-day announced purge | D25 item 8 | Planned | US-DELETE-07, -09, -14, US-HOME-09, US-VERSION-08 |
-| F30 | Names follow access | D25 item 9 | Planned | US-PRIVACY-09, -10 |
+| F29 | Server withholds deleted content; 30-day announced purge | D25 item 8 | Partly built: the server withholds deleted content (`20261126000000_rules_hardening.sql`); permanent delete is still immediate and unannounced | US-DELETE-07, -09, -14, US-HOME-09, US-VERSION-08 |
+| F30 | Names follow access | D25 item 9 | Built differently: labels end with the access they were set under (`20261126000000_rules_hardening.sql`); names are nicknames instead of following access (owner input 2026-11-26, `20261126030000_names_are_nicknames.sql`) | US-PRIVACY-09, -10 |
 | F31 | "Passed away" marker; remembered profiles cannot be claimed | D25 item 10 | Planned | US-MEMORIAL-01, -03 to -05 |
 | F32 | Errors that do not reveal existence | C, D | Built | US-PRIVACY-01, -02 |
 | F33 | Tables unreachable; API-only surface | C, A | Built | US-PRIVACY-04, -05, -06, US-AUTH-04 |
@@ -2197,7 +2197,7 @@ The feature list was built separately from the story list, from these sources: C
 | F39 | Abuse reporting, moderation | R, D | Planned / open | US-MOD-01 to -07 |
 | F40 | Photos; private media by signed URL | P, A, R | Planned | US-MEDIA-01 to -04, US-DELETE-13 |
 | F41 | Audio and transcription | P | Planned | US-MEDIA-05, -06 |
-| F42 | Export in portable formats | P, A, R | Planned / open | US-EXPORT-01 to -04, -06 to -08 |
+| F42 | Export in portable formats | P, A, R | Partly built: a person's book as a PDF made on the phone (decisions 2026-11-30); archive export planned / open | US-EXPORT-01 to -04, -06 to -08 |
 | F43 | Backups, restore drills, retention honesty | A, R, D (open g) | Planned / open | US-EXPORT-05, US-DELETE-08, US-OPS-05 |
 | F44 | Feed directions A, B, C | G | Planned | US-HOME-02, -06 to -08 |
 | F45 | People-first Home; faces row | H | Planned | US-HOME-02 |
@@ -2208,7 +2208,7 @@ The feature list was built separately from the story list, from these sources: C
 | F50 | Differing memory inline; "Add your memory" | G, H | Planned | US-MEMORY-01 to -03, -07 |
 | F51 | Every card shows who can see it | H | Planned | US-HOME-04 |
 | F52 | First-week state; invite one person who was there | H | Planned | US-HOME-05, US-INVITE-01 |
-| F53 | Audience picker: story only, circles, specific people; reach sentence | G | Planned | US-AUD-02, -03, -07, -08, -10, -13, US-COMPOSE-07 |
+| F53 | Audience picker: story only, circles, specific people; reach sentence | G | Partly built: the teller's side shares a story with an account by email; anyone in it can narrow (`20261126010000_teller_names_and_readers.sql`); pickers, circles and defaults planned | US-AUD-02, -03, -07, -08, -10, -13, US-COMPOSE-07 |
 | F54 | Circles: private, hold people not logins | G | Planned | US-AUD-05, -06, -12 |
 | F55 | "Show in feeds" toggle | G | Planned | US-AUD-11 |
 | F56 | Per-viewer controls: hide from my feed; fewer from a person | G | Planned | US-FEEDCTL-01, -02 |
@@ -2221,6 +2221,7 @@ The feature list was built separately from the story list, from these sources: C
 | F63 | Paid storage limits, subscriptions | P | Open | US-SUSTAIN-01 to -04 |
 | F64 | Start a story from a person's page | U | Built | US-COMPOSE-06 |
 | F65 | Error kinds including `network` | C | Built | US-OFFLINE-01, US-A11Y-09 |
+| F66 | Ask the owner for a person: "this is me" or "let me help"; the owner approves or declines | D (2026-11-26) | Built (`20261126020000_offers_and_requests.sql`) | US-MANAGE-01, US-CLAIM-07, US-PRIVACY-01 |
 
 ## 9. Gaps in each direction
 
@@ -2359,9 +2360,11 @@ Brief, and only to sharpen stories. No text is copied. Fetched 2026-11-25.
 
 ## 13. For the test agent
 
-All 73 Built stories, in catalogue order. "Provisional" is the ID used today in `tests/e2e/coverage.md` for the same behaviour.
+All 73 Built stories, in catalogue order. "Provisional" is the ID the e2e tests used for the same behaviour before they were renamed.
 
-**Renaming warning.** The provisional IDs and the catalogue IDs share prefixes with different meanings (provisional `US-AUTH-02` is the wrong-code test; catalogue `US-AUTH-02` is onboarding). A direct find-and-replace will collide. Rename in two steps through a temporary prefix (for example `US-AUTH-02` → `TMP-AUTH-02` → final), or rename the provisional areas `STORY`, `FEED`, `VER`, `DEL`, `REM`, `MGR`, `OWN`, `ISO`, `AUDIT` first, since those prefixes do not exist in the catalogue.
+**Renamed 2026-12-12.** Every test in `tests/e2e` is now named with the catalogue ID of the story it checks, and keeps its provisional ID for one release as a suffix written without the `US-` prefix, for example `US-AUTH-01: a wrong code is refused and signs nobody in (was AUTH-02)`. Several tests share one catalogue ID instead of taking a letter, so that tools that match `US-AREA-NN` find them. `tests/e2e/coverage.md` (generated from the test names, with a Was column) is the current map and wins where it differs from the table below; `.claude/skills/audit-functionality/trace.sh` reports no ORPHAN. The handover tests (provisional OFFER and REQ) map to US-INVITE-05, US-CLAIM-01, -06, -07, -08, US-MANAGE-01 and US-PRIVACY-01; the reader tests (SHARE, TELLER) to US-AUD-03, -04, -08, -09, US-DELETE-07, US-MENTION-03 and US-GHOST-04. The provisional todo OWN-07 was removed: offers and requests now link "this is me" (section 7, item 2).
+
+**Renaming warning (historical).** The provisional IDs and the catalogue IDs share prefixes with different meanings (provisional `US-AUTH-02` is the wrong-code test; catalogue `US-AUTH-02` is onboarding). A direct find-and-replace will collide. Rename in two steps through a temporary prefix (for example `US-AUTH-02` → `TMP-AUTH-02` → final), or rename the provisional areas `STORY`, `FEED`, `VER`, `DEL`, `REM`, `MGR`, `OWN`, `ISO`, `AUDIT` first, since those prefixes do not exist in the catalogue.
 
 One catalogue story often covers several provisional tests. Suggested form for test names: catalogue ID plus a letter, for example `US-AUTH-01a`, `US-AUTH-01b`.
 

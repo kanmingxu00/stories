@@ -23,7 +23,7 @@ describe('VER: editing, version history and restore', () => {
     await vera.api.grantManager(dad, hugo.email);
   });
 
-  it('US-VER-01: editing adds a new version and leaves the old one untouched', async () => {
+  it('US-VERSION-01: editing adds a new version and leaves the old one untouched (was VER-01)', async () => {
     const id = await newStory('Fishing');
     const before = await vera.api.getStory(id);
     await vera.api.editStory(id, {
@@ -48,7 +48,7 @@ describe('VER: editing, version history and restore', () => {
     expect(history[1]).toMatchObject({ id: before.currentVersionId, title: 'Fishing', body: bodyOf('Fishing'), occurred: before.occurred });
   });
 
-  it('US-VER-02: history shows who changed what and when, from the reader’s point of view', async () => {
+  it('US-VERSION-03: history shows who changed what and when, from the reader’s point of view (was VER-02)', async () => {
     const id = await newStory('Radio');
     await hugo.api.editStory(id, draft(vera.selfId, `${bodyOf('Radio')} It only got one station.`, { title: 'Radio' }));
 
@@ -68,7 +68,7 @@ describe('VER: editing, version history and restore', () => {
     expect(theirs.map((v) => v.id)).toEqual(mine.map((v) => v.id));
   });
 
-  it('US-VER-03: saving without changing anything adds no version', async () => {
+  it('US-VERSION-02: saving without changing anything adds no version (was VER-03)', async () => {
     const id = await newStory('Hat');
     const same = draft(vera.selfId, bodyOf('Hat'), { title: 'Hat' });
     expect(await refusal(vera.api.editStory(id, same))).toEqual({ kind: 'invalid', message: 'Nothing has changed.' });
@@ -79,7 +79,7 @@ describe('VER: editing, version history and restore', () => {
     expect((await vera.api.getStory(id)).versionCount).toBe(2);
   });
 
-  it('US-VER-04: an edit obeys the same rules as a new story', async () => {
+  it('US-COMPOSE-02: an edit obeys the same rules as a new story (was VER-04)', async () => {
     const id = await newStory('Rules');
     expect(await kind(vera.api.editStory(id, draft(vera.selfId, 'Nobody else now.', { title: 'Rules' })))).toBe('invalid');
     expect(await kind(vera.api.editStory(id, draft(vera.selfId, '   ', { title: 'Rules' })))).toBe('invalid');
@@ -89,7 +89,7 @@ describe('VER: editing, version history and restore', () => {
     expect((await vera.api.getStory(id)).versionCount).toBe(1);
   });
 
-  it('US-VER-05: a co-owner keeps what was already there, but can only add people they own or manage', async () => {
+  it('US-VERSION-05: a co-owner keeps what was already there, but can only add people they own or manage (was VER-05)', async () => {
     const id = await newStory('Garden');
     const base = bodyOf('Garden');
     // Hugo did not choose Vera as teller and could not have; he may keep her.
@@ -106,7 +106,7 @@ describe('VER: editing, version history and restore', () => {
     expect(story.people.map((p) => p.id).sort()).toEqual([dad, vera.selfId, hugo.selfId].sort());
   });
 
-  it('US-VER-06: who can see a story follows who is in its latest version', async () => {
+  it('US-MENTION-06: who can see a story follows who is in its latest version (was VER-06)', async () => {
     const id = await newStory('Attic');
     expect(await kind(hugo.api.getStory(id))).toBe('ok');
 
@@ -125,7 +125,7 @@ describe('VER: editing, version history and restore', () => {
     expect(await visibleTitles(vera.api, gran)).not.toContain('Attic');
   });
 
-  it('US-VER-07: restoring an earlier version copies it forward as a new version', async () => {
+  it('US-VERSION-04: restoring an earlier version copies it forward as a new version (was VER-07)', async () => {
     const id = await newStory('Boat');
     await vera.api.editStory(id, draft(vera.selfId, `${bodyOf('Boat')} It sank.`, { title: 'The boat', occurred: { from: { year: 1999 } } }));
     const [, first] = await vera.api.storyHistory(id);
@@ -146,7 +146,7 @@ describe('VER: editing, version history and restore', () => {
     expect(boat?.occurred).toEqual(first.occurred);
   });
 
-  it('US-VER-08: only a real, different version of this story can be restored', async () => {
+  it('US-VERSION-04: only a real, different version of this story can be restored (was VER-08)', async () => {
     const id = await newStory('Kite');
     const other = await newStory('Other');
     await vera.api.editStory(id, draft(vera.selfId, `${bodyOf('Kite')} It flew.`, { title: 'Kite' }));
@@ -168,7 +168,7 @@ describe('VER: editing, version history and restore', () => {
     expect(await vera.api.getStory(id)).toMatchObject({ title: 'Kite', body: bodyOf('Kite'), versionCount: 4, isDeleted: false });
   });
 
-  it('US-VER-09: two people saving at the same moment both get a version; nothing is lost', async () => {
+  it('US-VERSION-07: two people saving at the same moment both get a version; nothing is lost (was VER-09)', async () => {
     const id = await newStory('Race');
     const results = await Promise.all([
       kind(vera.api.editStory(id, draft(vera.selfId, `${bodyOf('Race')} Vera says she won.`, { title: 'Race' }))),
@@ -181,9 +181,9 @@ describe('VER: editing, version history and restore', () => {
     expect((await vera.api.getStory(id)).versionCount).toBe(3);
   });
 
-  it.todo('US-VER-10 (gap): there is no edit-conflict warning — the later of two simultaneous saves silently becomes current');
-  it.todo('US-VER-11 (gap): any co-owner can edit another party out of a story, which removes that party’s access to it and its history (decisions.md open question c)');
-  it('US-VER-12: restoring is checked like an edit: no bringing back someone you could not add (decision 5)', async () => {
+  it.todo('US-OFFLINE-05 (gap): there is no edit-conflict warning — the later of two simultaneous saves silently becomes current (was VER-10)');
+  it.todo('US-VERSION-11 (gap): any co-owner can edit another party out of a story, which removes that party’s access to it and its history (decisions.md open question c) (was VER-11)');
+  it('US-VERSION-12: restoring is checked like an edit: no bringing back someone you could not add (decision 5) (was VER-12)', async () => {
     const id = await vera.api.createStory(draft(vera.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} argued.`, { title: 'Argument' }));
     await vera.api.editStory(id, draft(vera.selfId, `${tok('Dad', dad)} argued.`, { title: 'Argument' }));
     const [, first] = await vera.api.storyHistory(id);
@@ -194,5 +194,5 @@ describe('VER: editing, version history and restore', () => {
     await vera.api.restoreVersion(id, first.id);
     expect((await vera.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([dad, gran, vera.selfId].sort());
   });
-  it.todo('US-VER-13 (gap): history is returned whole, not paginated');
+  it.todo('US-VERSION-03 (gap): history is returned whole, not paginated (was VER-13)');
 });

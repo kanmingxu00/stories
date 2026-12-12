@@ -24,7 +24,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     flood = await tara.api.createStory(draft(dad, `${tok('Mom', gran)} rowed us to the church.`, { title: 'The flood' }));
   });
 
-  it('US-SHARE-01: the teller’s side shares a story by email; the reader finds it in their feed, marked as shared', async () => {
+  it('US-AUD-03: the teller’s side shares a story by email; the reader finds it in their feed, marked as shared (was SHARE-01)', async () => {
     expect(await visibleTitles(rhea.api)).toEqual([]);
     await tara.api.shareStory(flood, `  ${rhea.email.toUpperCase()} `);
     expect(await visibleTitles(rhea.api)).toEqual(['The flood']);
@@ -34,7 +34,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect((await tara.api.getStory(flood)).access).toBe('coowner');
   });
 
-  it('US-TELLER-01: a reader sees everyone by their real name; the writer’s words stay in the text', async () => {
+  it('US-MENTION-03: a reader sees everyone by their real name; the writer’s words stay in the text (was TELLER-01)', async () => {
     const story = await rhea.api.getStory(flood);
     expect(story.people).toEqual([
       { id: dad, displayName: 'Walter Marsh', isTeller: true, isSelf: false, canOpen: false },
@@ -44,7 +44,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect(await kind(rhea.api.getProfile(dad))).toBe('not_found');
   });
 
-  it('US-TELLER-02: a nickname only changes what its owner sees, like a nickname on Discord', async () => {
+  it('US-GHOST-04: a nickname only changes what its owner sees, like a nickname on Discord (was TELLER-02)', async () => {
     await tara.api.setLabel(dad, 'Pops');
     expect((await tara.api.getStory(flood)).people[0].displayName).toBe('Pops');
     expect((await rhea.api.getStory(flood)).people[0].displayName).toBe('Walter Marsh');
@@ -53,7 +53,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     await tara.api.setLabel(dad, 'Dad');
   });
 
-  it('US-SHARE-02: a reader can read but never change: no edit, delete, restore, history, purge or re-sharing', async () => {
+  it('US-AUD-04: a reader can read but never change: no edit, delete, restore, history, purge or re-sharing (was SHARE-02)', async () => {
     const forbidden = { kind: 'forbidden', message: 'Only the people in a story can change it.' };
     expect(await refusal(rhea.api.editStory(flood, draft(dad, `${tok('Mom', gran)} rowed.`)))).toEqual(forbidden);
     expect(await refusal(rhea.api.deleteStory(flood))).toEqual(forbidden);
@@ -66,7 +66,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect((await tara.api.getStory(flood)).versionCount).toBe(2);
   });
 
-  it('US-SHARE-03: only the teller’s side can widen the audience; anyone in the story can narrow it', async () => {
+  it('US-AUD-09: only the teller’s side can widen the audience; anyone in the story can narrow it (was SHARE-03)', async () => {
     // Milo manages Gran (mentioned), not Dad (the teller).
     expect((await milo.api.getStory(flood)).canShare).toBe(false);
     expect(await refusal(milo.api.shareStory(flood, rhea.email))).toEqual({ kind: 'forbidden', message: "Only the teller's side can share this story." });
@@ -76,20 +76,20 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     await tara.api.shareStory(flood, rhea.email);
   });
 
-  it('US-SHARE-04: sharing refuses unknown emails and people who can already see it', async () => {
+  it('US-AUD-03: sharing refuses unknown emails and people who can already see it (was SHARE-04)', async () => {
     expect(await refusal(tara.api.shareStory(flood, 'nobody-here@test.local'))).toEqual({ kind: 'invalid', message: 'No Stories account uses that email yet.' });
     expect(await refusal(tara.api.shareStory(flood, rhea.email))).toEqual({ kind: 'invalid', message: 'They can already see it.' });
     expect(await refusal(tara.api.shareStory(flood, milo.email))).toEqual({ kind: 'invalid', message: 'They can already see it.' });
   });
 
-  it('US-SHARE-05: a reader can leave a story shared with them', async () => {
+  it('US-AUD-08: a reader can leave a story shared with them (was SHARE-05)', async () => {
     await rhea.api.unshareStory(flood, rhea.selfId);
     expect(await visibleTitles(rhea.api)).toEqual([]);
     expect(await tara.api.storyAudience(flood)).toEqual([]);
     await tara.api.shareStory(flood, rhea.email);
   });
 
-  it('US-SHARE-06: a deleted shared story shows the reader a tombstone with no content', async () => {
+  it('US-DELETE-07: a deleted shared story shows the reader a tombstone with no content (was SHARE-06)', async () => {
     const id = await tara.api.createStory(draft(tara.selfId, `${tok('Dad', dad)} sang.`, { title: 'Song' }));
     await tara.api.shareStory(id, rhea.email);
     await tara.api.deleteStory(id);
@@ -97,7 +97,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect(await refusal(tara.api.shareStory(id, milo.email))).toEqual({ kind: 'invalid', message: 'Restore this story before sharing it.' });
   });
 
-  it('US-SHARE-07: sharing one story opens nothing else: not the people in it, not their other stories', async () => {
+  it('US-AUD-04: sharing one story opens nothing else: not the people in it, not their other stories (was SHARE-07)', async () => {
     await tara.api.createStory(draft(dad, `${tok('Mom', gran)} kept bees.`, { title: 'Bees' }));
     expect(await visibleTitles(rhea.api)).not.toContain('Bees');
     expect(await kind(rhea.api.listStories({ profileId: dad, sort: 'created', direction: 'desc' }))).toBe('not_found');
@@ -147,7 +147,7 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     expect((await sam.api.getStory(picnic)).lookedAfterBy).toEqual(['Alex']);
   });
 
-  it('US-AUD-04: the reader note names who actually shared it, not who wrote it', async () => {
+  it('US-HOME-04: the reader note names who actually shared it, not who wrote it (was AUD-04)', async () => {
     // Dad told it and Alex wrote it down; Sam looks after Dad, so Sam is on the teller's side and may share it.
     await sam.api.shareStory(whistle, june.email);
     expect(await june.api.getStory(whistle)).toMatchObject({

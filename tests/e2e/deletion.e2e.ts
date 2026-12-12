@@ -23,7 +23,7 @@ describe('DEL, REM: deleting stories', () => {
     await dana.api.grantManager(dad, hart.email);
   });
 
-  it('US-DEL-01: deleting hides a story behind a tombstone that its co-owners can still see', async () => {
+  it('US-DELETE-01: deleting hides a story behind a tombstone that its co-owners can still see (was DEL-01)', async () => {
     const id = await newStory('Tent');
     expect((await dana.api.getStory(id)).canPurge).toBe(false);
     await dana.api.deleteStory(id);
@@ -47,7 +47,7 @@ describe('DEL, REM: deleting stories', () => {
     expect(original).toMatchObject({ number: 1, kind: 'content', title: 'Tent', body: bodyOf('Tent') });
   });
 
-  it('US-DEL-02: a deleted story cannot be edited or deleted again', async () => {
+  it('US-DELETE-02: a deleted story cannot be edited or deleted again (was DEL-02)', async () => {
     const id = await newStory('Stove');
     await dana.api.deleteStory(id);
     expect(await refusal(dana.api.editStory(id, same('Stove')))).toEqual({ kind: 'invalid', message: 'Restore this story before editing it.' });
@@ -55,7 +55,7 @@ describe('DEL, REM: deleting stories', () => {
     expect((await dana.api.getStory(id)).versionCount).toBe(2);
   });
 
-  it('US-DEL-03: a deleted story can be brought back from its history', async () => {
+  it('US-DELETE-02: a deleted story can be brought back from its history (was DEL-03)', async () => {
     const id = await newStory('Canoe');
     await dana.api.deleteStory(id);
     const history = await hart.api.storyHistory(id);
@@ -70,7 +70,7 @@ describe('DEL, REM: deleting stories', () => {
     expect(await kind(dana.api.editStory(id, same('Canoe')))).toBe('ok');
   });
 
-  it('US-DEL-04: permanent delete is a second step after delete, and erases every version', async () => {
+  it('US-DELETE-03: permanent delete is a second step after delete, and erases every version (was DEL-04)', async () => {
     const id = await newStory('Letter');
     await dana.api.editStory(id, same('Letter'));
     const count = (await dana.api.getProfile(dad)).storyCount;
@@ -90,7 +90,7 @@ describe('DEL, REM: deleting stories', () => {
     expect((await dana.api.getProfile(dad)).storyCount).toBe(count - 1);
   });
 
-  it('US-DEL-05: with two people in a story, either side can delete it and erase it', async () => {
+  it('US-DELETE-03: with two people in a story, either side can delete it and erase it (was DEL-05)', async () => {
     const id = await newStory('Diary');
     await hart.api.deleteStory(id);
     expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, lastEditorName: 'Hart', lastEditedByMe: false });
@@ -98,7 +98,7 @@ describe('DEL, REM: deleting stories', () => {
     expect(await kind(dana.api.getStory(id))).toBe('not_found');
   });
 
-  it('US-REM-01: a story with three or more people can be deleted and restored, but not erased by one side', async () => {
+  it('US-DELETE-04: a story with three or more people can be deleted and restored, but not erased by one side (was REM-01)', async () => {
     const id = await dana.api.createStory(draft(dana.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} danced.`, { title: 'Dance' }));
     await dana.api.deleteStory(id);
     expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false });
@@ -115,7 +115,7 @@ describe('DEL, REM: deleting stories', () => {
     expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: false, title: 'Dance' });
   });
 
-  it('US-REM-02: editing someone out does not unlock permanent delete; everyone ever in the story counts (decision 4)', async () => {
+  it('US-DELETE-15: editing someone out does not unlock permanent delete; everyone ever in the story counts (decision 4) (was REM-02)', async () => {
       const id = await dana.api.createStory(draft(dana.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} sang.`, { title: 'Song' }));
       await dana.api.editStory(id, draft(dana.selfId, `${tok('Dad', dad)} sang.`, { title: 'Song' }));
       expect((await dana.api.getStory(id)).people).toHaveLength(2);
@@ -124,9 +124,9 @@ describe('DEL, REM: deleting stories', () => {
       expect(await kind(dana.api.purgeStory(id))).toBe('invalid');
       expect(await dana.api.storyHistory(id)).toHaveLength(3);
   });
-  it.todo('US-REM-03 (gap): a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built');
-  it.todo('US-DEL-06 (gap): permanent delete needs no agreement from the other side, who is not told (decisions.md open question a)');
-  it('US-DEL-07: the server withholds a deleted story’s content; only history has it (decision 8)', async () => {
+  it.todo('US-DELETE-05 (gap): a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built (was REM-03)');
+  it.todo('US-DELETE-09 (gap): permanent delete needs no agreement from the other side, who is not told (decisions.md open question a) (was DEL-06)');
+  it('US-DELETE-14: the server withholds a deleted story’s content; only history has it (decision 8) (was DEL-07)', async () => {
       const id = await newStory('Locket');
       await dana.api.deleteStory(id);
       for (const viewer of [dana, hart]) {

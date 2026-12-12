@@ -23,7 +23,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
   });
 
   describe('writing', () => {
-    it('US-STORY-01: I write a story as myself about someone', async () => {
+    it('US-COMPOSE-01: I write a story as myself about someone (was STORY-01)', async () => {
       const body = `We went out at five with ${tok('Dad', dad)}.\nWe caught nothing.`;
       const id = await ada.api.createStory({ tellerProfileId: ada.selfId, title: '  Fishing at the lake ', body: `  ${body}  `, occurred: { from: { year: 2003, month: 7, day: 12 } } });
       const story = await ada.api.getStory(id);
@@ -48,7 +48,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       ]);
     });
 
-    it("US-STORY-02: I write down a story in someone else's voice", async () => {
+    it("US-COMPOSE-03: I write down a story in someone else's voice (was STORY-02)", async () => {
       const id = await ada.api.createStory(draft(dad, `${tok('my girl', ada.selfId)} was three when the river came up.`, { title: 'The flood' }));
       const story = await ada.api.getStory(id);
       expect(story).toMatchObject({ tellerProfileId: dad, createdByMe: true, createdByName: 'Ada' });
@@ -58,7 +58,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       ]);
     });
 
-    it('US-STORY-03: a title is optional but the story needs words, within limits', async () => {
+    it('US-COMPOSE-04: a title is optional but the story needs words, within limits (was STORY-03)', async () => {
       const dadTok = tok('Dad', dad); // reads as "Dad": 3 characters of story text
       const untitled = await ada.api.createStory(draft(ada.selfId, `${dadTok} snored.`));
       expect((await ada.api.getStory(untitled)).title).toBe('');
@@ -72,7 +72,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await kind(ada.api.createStory(draft(ada.selfId, dadTok + 'x'.repeat(19997))))).toBe('ok');
     });
 
-    it('US-STORY-04: I can only tell a story as someone I own or manage', async () => {
+    it('US-COMPOSE-03: I can only tell a story as someone I own or manage (was STORY-04)', async () => {
       const before = await visibleTitles(ada.api);
       const hidden = await refusal(ada.api.createStory(draft(hale.selfId, `${tok('Dad', dad)} met him once.`)));
       expect(hidden?.kind).toBe('forbidden');
@@ -82,7 +82,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
   });
 
   describe('mentions', () => {
-    it('US-MENTION-01: a story must mention at least one person other than its teller', async () => {
+    it('US-COMPOSE-02: a story must mention at least one person other than its teller (was MENTION-01)', async () => {
       const refused = { kind: 'invalid', message: MENTION_RULE };
       expect(await refusal(ada.api.createStory(draft(ada.selfId, 'Nobody else was there.')))).toEqual(refused);
       expect(await refusal(ada.api.createStory(draft(ada.selfId, `${tok('I', ada.selfId)} went alone.`)))).toEqual(refused);
@@ -90,7 +90,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await kind(ada.api.createStory(draft(ada.selfId, `${tok('I', ada.selfId)} went with ${tok('Dad', dad)}.`)))).toBe('ok');
     });
 
-    it('US-MENTION-02: I can only mention people I own or manage, and a refusal reveals nothing', async () => {
+    it('US-MENTION-02: I can only mention people I own or manage, and a refusal reveals nothing (was MENTION-02)', async () => {
       const before = await visibleTitles(ada.api);
       const hidden = await refusal(ada.api.createStory(draft(ada.selfId, `${tok('Hale', hale.selfId)} waved.`)));
       expect(hidden?.kind).toBe('forbidden');
@@ -100,7 +100,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await visibleTitles(ada.api)).toEqual(before);
     });
 
-    it('US-MENTION-03: a story can mention several people; repeats count once', async () => {
+    it('US-MENTION-01: a story can mention several people; repeats count once (was MENTION-03)', async () => {
       const id = await ada.api.createStory(
         draft(ada.selfId, `${tok('Dad', dad)} drove, ${tok('Gran', gran)} navigated, and ${tok('Dad', dad)} ignored her.`),
       );
@@ -110,14 +110,14 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(people.filter((p) => p.isTeller).map((p) => p.id)).toEqual([ada.selfId]);
     });
 
-    it('US-MENTION-04: text that only looks like a mention is just text', async () => {
+    it('US-MENTION-01: text that only looks like a mention is just text (was MENTION-04)', async () => {
       const refused = { kind: 'invalid', message: MENTION_RULE };
       expect(await refusal(ada.api.createStory(draft(ada.selfId, '@Dad and @[Dad](p:not-an-id) and @[Dad](p:1234)')))).toEqual(refused);
       const id = await ada.api.createStory(draft(ada.selfId, `@Gran rang ${tok('Dad', dad)} about @[nobody](p:1234).`));
       expect((await ada.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([ada.selfId, dad].sort());
     });
 
-    it('US-A11Y-01: refusals arrive as plain sentences a person can act on', async () => {
+    it('US-A11Y-09: refusals arrive as plain sentences a person can act on (was A11Y-01)', async () => {
       const samples = [
         ada.api.createStory(draft(ada.selfId, '')),
         ada.api.createStory(draft(ada.selfId, `${tok('Dad', dad)}`, { occurred: { from: { year: 2001, month: 2, day: 29 } } })),
@@ -135,19 +135,19 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     const save = (occurred: OccurredDate) => ada.api.createStory({ ...draft(ada.selfId, about()), occurred });
     const saved = async (occurred: OccurredDate) => (await ada.api.getStory(await save(occurred))).occurred;
 
-    it('US-DATE-01: a date can be exact to the day, the month or just the year', async () => {
+    it('US-DATE-01: a date can be exact to the day, the month or just the year (was DATE-01)', async () => {
       for (const occurred of [{ from: { year: 1998, month: 3, day: 14 } }, { from: { year: 1998, month: 3 } }, { from: { year: 1998 } }]) {
         expect(await saved(occurred)).toEqual(occurred);
       }
       expect(await saved({ from: { year: 2004, month: 2, day: 29 } })).toEqual({ from: { year: 2004, month: 2, day: 29 } });
     });
 
-    it('US-DATE-02: a date can be a decade, and can be marked "around"', async () => {
+    it('US-DATE-01: a date can be a decade, and can be marked "around" (was DATE-02)', async () => {
       expect(await saved({ from: { year: 1967 }, decade: true })).toEqual({ from: { year: 1967 }, decade: true });
       expect(await saved({ from: { year: 1954, month: 6 }, circa: true })).toEqual({ from: { year: 1954, month: 6 }, circa: true });
     });
 
-    it('US-DATE-03: a date can be a range, which cannot end before it starts', async () => {
+    it('US-DATE-02: a date can be a range, which cannot end before it starts (was DATE-03)', async () => {
       const summer = { from: { year: 1975, month: 6 }, to: { year: 1975, month: 8, day: 31 } };
       expect(await saved(summer)).toEqual(summer);
       expect(await kind(save({ from: { year: 1975 }, to: { year: 1975 } }))).toBe('ok');
@@ -156,7 +156,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await kind(save({ from: { year: 1975 }, to: { year: 1976, day: 3 } }))).toBe('invalid');
     });
 
-    it('US-DATE-04: dates that cannot exist are refused', async () => {
+    it('US-DATE-03: dates that cannot exist are refused (was DATE-04)', async () => {
       const impossible: unknown[] = [
         null,
         {},
@@ -178,7 +178,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       }
     });
 
-    it("US-DATE-05: a story can't happen in the future", async () => {
+    it("US-DATE-03: a story can't happen in the future (was DATE-05)", async () => {
       const thisYear = new Date().getUTCFullYear();
       expect(await refusal(save({ from: { year: thisYear + 1 } }))).toEqual({ kind: 'invalid', message: "A story can't happen in the future." });
       expect(await kind(save({ from: { year: thisYear + 1, month: 1, day: 1 } }))).toBe('invalid');
@@ -188,14 +188,14 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(await kind(save({ from: { year: thisYear } }))).toBe('ok');
     });
 
-    it('US-STORY-07: a name or story made only of line breaks and tabs counts as empty', async () => {
+    it('US-COMPOSE-04: a name or story made only of line breaks and tabs counts as empty (was STORY-07)', async () => {
       expect(await refusal(ada.api.createProfile({ name: '\n\n\t' }))).toEqual({ kind: 'invalid', message: 'Add a name.' });
       expect(await refusal(ada.api.createStory(draft(ada.selfId, '\n \n\t')))).toEqual({ kind: 'invalid', message: 'Write the story.' });
       // Surrounding line breaks are trimmed from what is stored.
       const id = await ada.api.createStory(draft(ada.selfId, `\n\n${tok('Dad', dad)} laughed.\n\n`, { title: '\nLaugh\n' }));
       expect(await ada.api.getStory(id)).toMatchObject({ title: 'Laugh', body: `${tok('Dad', dad)} laughed.` });
     });
-    it('US-DATE-06: a range cannot end in the future', async () => {
+    it('US-DATE-02: a range cannot end in the future (was DATE-06)', async () => {
       const body = `${tok('Dad', dad)} built the shed.`;
       expect(await refusal(ada.api.createStory(draft(ada.selfId, body, { occurred: { from: { year: 2001 }, to: { year: 2999 } } })))).toEqual({
         kind: 'invalid',
@@ -203,13 +203,13 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       });
     });
 
-    it('US-DATE-07: fractional years, months and days are refused as "invalid"', async () => {
+    it('US-DATE-03: fractional years, months and days are refused as "invalid" (was DATE-07)', async () => {
       const body = `${tok('Dad', dad)} built the shed.`;
       for (const from of [{ year: 2001.5 }, { year: 2001, month: 1.5 }, { year: 2001, month: 2, day: 3.25 }]) {
         expect(await kind(ada.api.createStory(draft(ada.selfId, body, { occurred: { from } })))).toBe('invalid');
       }
     });
-    it.todo('US-DATE-08 (gap, UI only): the date defaults to today in the composer; nothing server-side to test');
+    it.todo('US-DATE-05 (gap, UI only): the date defaults to today in the composer; nothing server-side to test (was DATE-08)');
   });
 
   describe('seen by someone else', () => {
@@ -221,7 +221,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       await ada.api.grantManager(dad, hale.email);
     });
 
-    it('US-MENTION-05: the words stay as written, while each reader sees people by the name they use', async () => {
+    it('US-MENTION-03: the words stay as written, while each reader sees people by the name they use (was MENTION-05)', async () => {
       const mine = await ada.api.getStory(storyId);
       const theirs = await hale.api.getStory(storyId);
       expect(mine.body).toBe(body());
@@ -233,13 +233,13 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect((await ada.api.getStory(storyId)).people.find((p) => p.id === dad)?.displayName).toBe('Dad');
     });
 
-    it('US-STORY-05: a story shows who wrote it down and who last changed it, relative to the reader', async () => {
+    it('US-VERSION-06: a story shows who wrote it down and who last changed it, relative to the reader (was STORY-05)', async () => {
       await hale.api.editStory(storyId, draft(ada.selfId, `${body()} Twice.`, { title: 'Pancakes' }));
       expect(await ada.api.getStory(storyId)).toMatchObject({ createdByMe: true, createdByName: 'Ada', lastEditedByMe: false, lastEditorName: 'Hale' });
       expect(await hale.api.getStory(storyId)).toMatchObject({ createdByMe: false, createdByName: 'Ada', lastEditedByMe: true, lastEditorName: 'Hale' });
     });
 
-    it('US-STORY-06: a reader sees everyone in the story, but can only open the people they own or manage', async () => {
+    it('US-CONNECT-06: a reader sees everyone in the story, but can only open the people they own or manage (was STORY-06)', async () => {
       const people = (await hale.api.getStory(storyId)).people;
       expect(people).toEqual([
         // Hale has no nickname for Ada, so he sees her real name.
