@@ -19,7 +19,7 @@ name: Claim arrival
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -64,7 +64,7 @@ name: Claim arrival
 - tapOn: "OK"
 # The page lists Walter's stories oldest first; Fishing is further down.
 - scrollUntilVisible:
-    element: "Story: Fishing at the lake.*"
+    element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 30000
 - assertNotVisible: "This is your page now, Walter"

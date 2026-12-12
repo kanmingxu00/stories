@@ -14,7 +14,8 @@ function PersonRow({ profile }: { profile: ProfileSummary }) {
   const remembered = rememberedLine(profile);
   const subtitle = named && remembered ? `${named} · ${remembered}` : (named ?? remembered);
   return (
-    <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={title}>
+    // The label carries everything the row shows, since it replaces the children for VoiceOver (US-A11Y-02).
+    <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}>
       <View style={{ gap: 2 }}>
         <Text variant="heading">{title}</Text>
         {subtitle ? (

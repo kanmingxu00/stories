@@ -3,7 +3,7 @@
 # Run with: npm run e2e   (needs A_EMAIL, B_EMAIL from e2e/scripts/run.sh)
 appId: host.exp.Exponent
 name: Stories end to end
-# Feed cards are one accessibility element labelled "Story: <title>".
+# Feed cards are one accessibility element whose label starts "Story: <title>." (then date, teller, audience).
 ---
 - startRecording: e2e/artifacts/run
 
@@ -90,7 +90,7 @@ name: Stories end to end
     file: common/go.yaml
     env:
       ROUTE: /people
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - tapOn: "Write down a story Dad told"
 - runFlow:
     file: common/focus.yaml
@@ -161,13 +161,13 @@ name: Stories end to end
     visible: "Memories of the people in your life."
     timeout: 15000
 - extendedWaitUntil:
-    visible: "Story: Saturday biscuits"
+    visible: "Story: Saturday biscuits\\..*"
     timeout: 10000
 - runFlow:
     file: common/go.yaml
     env:
       ROUTE: /people
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "access-email"
@@ -190,7 +190,7 @@ name: Stories end to end
     env:
       EMAIL: ${B_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
 - runFlow:
     file: common/go.yaml
@@ -207,9 +207,9 @@ name: Stories end to end
 # Switch tabs by tapping: a deep link to "/" from another tab isn't always honoured.
 - tapOn: "Home"
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - tapOn:
     id: "edit-story"
 - runFlow:
@@ -239,9 +239,9 @@ name: Stories end to end
     env:
       EMAIL: ${A_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Fishing trip"
+    visible: "Story: Fishing trip\\..*"
     timeout: 15000
-- tapOn: "Story: Fishing trip"
+- tapOn: "Story: Fishing trip\\..*"
 - extendedWaitUntil:
     visible: ".*Last edited .* by Sam"
     timeout: 10000
@@ -264,7 +264,7 @@ name: Stories end to end
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 # A person's stories as a book (the PDF itself opens the system share sheet,
 # which we don't drive).
 - scrollUntilVisible:

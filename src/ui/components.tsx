@@ -165,6 +165,8 @@ export function Chip({
   onPress?: () => void;
 }) {
   const t = useTheme();
+  // A chip that does nothing is just a name, so it must not look tappable (D9).
+  if (!onPress && !selected) return <Text style={{ fontWeight: '600', paddingVertical: space.sm }}>{label}</Text>;
   return (
     <Pressable
       onPress={onPress}
@@ -271,7 +273,7 @@ export function Field({
 export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text variant="overline" muted>
+      <Text variant="overline" muted accessibilityRole="header">
         {title}
       </Text>
       {action}
