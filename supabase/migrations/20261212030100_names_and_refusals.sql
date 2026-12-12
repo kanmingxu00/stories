@@ -112,14 +112,17 @@ begin
       where o.profile_id = p_profile and o.from_account = me and app.offer_is_live(o)
     ) end,
     'lastOfferAnswer', case when app.role_for(me, p_profile) = 'owner' then (
+      -- Only if no other offer on this profile came at the same time or later.
       select jsonb_build_object('kind', o.kind, 'who', o.to_email, 'decidedAt', o.decided_at)
-      from (
-        select * from app.profile_offers
-        where profile_id = p_profile
-        order by created_at desc, id desc
-        limit 1
-      ) o
-      where o.from_account = me and o.status = 'declined' and o.decided_at > now() - interval '30 days'
+      from app.profile_offers o
+      where o.profile_id = p_profile
+        and o.from_account = me and o.status = 'declined' and o.decided_at > now() - interval '30 days'
+        and not exists (
+          select 1 from app.profile_offers x
+          where x.profile_id = p_profile and x.id <> o.id and x.created_at >= o.created_at
+        )
+      order by o.decided_at desc
+      limit 1
     ) end
   );
 end $$;
