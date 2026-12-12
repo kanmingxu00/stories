@@ -27,7 +27,7 @@ for flow in "$@"; do
   ./e2e/scripts/db.sh >/dev/null
   docker exec -i supabase_db_stories_e2e psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/seed.sql >/dev/null
   rm -rf "e2e/artifacts/flows/$name"
-  if "$MAESTRO" test "$flow" -e NEW_EMAIL="priya-$name-$(date +%s)@e2e.local" \
+  if "$MAESTRO" test "$flow" -e NEW_EMAIL="priya-$name-$(date +%s)@e2e.local" -e OFFER_EMAIL=walter@example.com \
       --test-output-dir "e2e/artifacts/flows/$name" >"e2e/artifacts/flows/$name.log" 2>&1; then
     echo "PASS $flow"
   else
