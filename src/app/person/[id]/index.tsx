@@ -51,6 +51,8 @@ function Person({ profile }: { profile: ProfileDetail }) {
   const [showOptions, setShowOptions] = useState(false);
   const withMe = filter === 'withMe' && !profile.isSelf && me.selfProfileId ? me.selfProfileId : undefined;
   const stories = useStories({ profileId: id, withProfileId: withMe, sort, direction: sort === 'occurred' ? 'asc' : 'desc' });
+  // What is applied stays visible once the options are folded away (FN-R2-03).
+  const applied = [withMe ? 'with you' : null, sort === 'created' ? 'sorted by when added' : null].filter(Boolean).join(', ');
 
   const heading = profile.isSelf ? 'You' : (profile.label ?? profile.name);
   const isOwner = profile.role === 'owner';
@@ -120,6 +122,21 @@ function Person({ profile }: { profile: ProfileDetail }) {
               ]}
             />
           </>
+        ) : applied ? (
+          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Text testID="story-options-summary" muted style={{ flexShrink: 1 }}>
+              Showing: {applied}
+            </Text>
+            <Button
+              kind="ghost"
+              small
+              label="Clear"
+              onPress={() => {
+                setFilter('all');
+                setSort('occurred');
+              }}
+            />
+          </Row>
         ) : null}
         <StoryList
           pages={stories.data?.pages}
