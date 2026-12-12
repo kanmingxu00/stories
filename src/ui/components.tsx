@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text as RNText,
   TextInput,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextInputProps,
@@ -147,7 +148,7 @@ export function Button({
         small && styles.buttonSmall,
         { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
       ]}>
-      <Text style={{ color: fg, fontWeight: '600', fontSize: small ? 14 : 16 }}>{label}</Text>
+      <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -167,17 +168,25 @@ export function Chip({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       style={[
         styles.chip,
         { backgroundColor: selected ? t.accent : t.accentSoft },
       ]}>
-      <Text variant="caption" style={{ color: selected ? t.accentText : t.mention, fontWeight: '600' }}>
-        {label}
-      </Text>
+      {/* Selection is shown by a check mark as well as colour (G2.5). */}
+      {selected ? (
+        <Text accessibilityElementsHidden importantForAccessibility="no" style={{ color: t.accentText, fontWeight: '600' }}>
+          ✓
+        </Text>
+      ) : null}
+      <Text style={{ color: selected ? t.accentText : t.mention, fontWeight: '600' }}>{label}</Text>
     </Pressable>
   );
 }
+
+/** Above this Dynamic Type scale a Segmented control lays its options out in a column. */
+export const SEGMENTED_STACK_FONT_SCALE = 1.35;
 
 export function Segmented<T extends string>({
   options,
@@ -191,11 +200,13 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   const t = useTheme();
+  // At the largest text sizes half-width options break words mid-way; stack them instead (G2.3).
+  const stacked = useWindowDimensions().fontScale > SEGMENTED_STACK_FONT_SCALE;
   return (
     <View
       accessibilityRole="tablist"
       accessibilityLabel={label}
-      style={[styles.segmented, { backgroundColor: t.surfaceSunken }]}>
+      style={[styles.segmented, stacked && styles.segmentedStacked, { backgroundColor: t.surfaceSunken }]}>
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -204,8 +215,8 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
-            style={[styles.segment, selected && { backgroundColor: t.surface }]}>
-            <Text variant="caption" style={{ fontWeight: selected ? '600' : '400' }}>
+            style={[styles.segment, stacked && styles.segmentStacked, selected && { backgroundColor: t.surface }]}>
+            <Text style={{ fontWeight: selected ? '600' : '400', textAlign: 'center' }}>
               {o.label}
             </Text>
           </Pressable>
@@ -298,22 +309,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonSmall: { minHeight: 36, paddingHorizontal: space.lg },
+  // 44 pt visible target (G2.1); hitSlop is only extra.
+  buttonSmall: { minHeight: 44, paddingHorizontal: space.lg },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
     paddingHorizontal: space.md,
-    paddingVertical: 6,
+    paddingVertical: space.sm,
     borderRadius: radius.pill,
-    minHeight: 30,
+    minHeight: 44,
     justifyContent: 'center',
   },
   segmented: { flexDirection: 'row', borderRadius: radius.md, padding: 3 },
+  segmentedStacked: { flexDirection: 'column', gap: 2 },
   segment: {
     flex: 1,
-    minHeight: 34,
+    minHeight: 44,
+    paddingHorizontal: space.xs,
+    paddingVertical: space.xs,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
   },
+  segmentStacked: { flex: 0, alignSelf: 'stretch' },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,

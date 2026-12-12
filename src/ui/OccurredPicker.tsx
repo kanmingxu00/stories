@@ -106,7 +106,7 @@ export function OccurredPicker({
       ) : null}
       <Row>
         <Chip
-          label={value.circa ? '✓ Around then' : 'Around then'}
+          label="Around then"
           selected={value.circa}
           onPress={() => onChange({ ...value, circa: !value.circa })}
         />
