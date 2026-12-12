@@ -178,7 +178,7 @@ function AccessCard({
 
   const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
     Alert.alert(
-      `Hand ${profile.name} to ${name}?`,
+      `Hand over ${profile.name}'s page to ${name}?`,
       `${name} becomes the owner and decides who else can manage this profile. You will lose access unless they add you back.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -202,7 +202,7 @@ function AccessCard({
           <Text>Manager: {who(m)}</Text>
           <Row>
             {isOwner ? (
-              <Button kind="ghost" small label="Make owner" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
+              <Button kind="ghost" small label="Hand over" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
             ) : null}
             {isOwner || m.id === meId ? (
               <Button
@@ -280,7 +280,7 @@ function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: strin
       <Button
         testID="give-profile"
         kind="secondary"
-        label={`Give ${heading} their profile`}
+        label={`Hand over ${heading}'s page`}
         onPress={() => router.push({ pathname: '/person/[id]/give', params: { id: profile.id } })}
       />
     );

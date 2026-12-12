@@ -286,7 +286,7 @@ name: Stories end to end
       id: "give-profile"
 - tapOn:
     id: "give-profile"
-- tapOn: "Someone else"
+- tapOn: "Someone to look after .*"
 - runFlow:
     file: common/focus.yaml
     env:
