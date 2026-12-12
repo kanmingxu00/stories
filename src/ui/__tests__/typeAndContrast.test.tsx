@@ -55,7 +55,9 @@ describe('US-A11Y-01: meaningful text is at least 15 pt and not in capitals', ()
         .split('\n')
         .forEach((line, i) => {
           // toUpperCase, textTransform uppercase, or a JSX text line of two or more capital words.
-          if (/toUpperCase\(|textTransform:\s*'uppercase'|^\s*[A-Z]{2,}(\s+[A-Z?']{2,})+\??\s*$/.test(line)) {
+          // Sentence case (only the first letter, `charAt(0).toUpperCase()`) is fine.
+          const unsentenced = line.replace(/charAt\(0\)\.toUpperCase\(\)/g, '');
+          if (/toUpperCase\(|textTransform:\s*'uppercase'|^\s*[A-Z]{2,}(\s+[A-Z?']{2,})+\??\s*$/.test(unsentenced)) {
             hits.push(`${path.relative(root, f)}:${i + 1}: ${line.trim()}`);
           }
         });

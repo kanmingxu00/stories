@@ -50,6 +50,7 @@ jest.mock('@/api/hooks', () => {
     useSetLabel: idle,
     useTransferOwnership: idle,
     useUpdateProfile: idle,
+    useSetRemembered: idle,
   };
 });
 

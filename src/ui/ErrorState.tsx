@@ -21,12 +21,18 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
  * A page this person can't open (deleted, unshared or never theirs). Keeps the
  * server's reason, never blames, and offers a way back (US-AUD-04, D8).
  */
-export function CantOpen({ body }: { body: string }) {
+export function CantOpen({ body, onRetry }: { body: string; onRetry?: () => void }) {
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <EmptyState
       title="We can't open this"
       body={body}
-      action={<Button kind="secondary" label="Back" onPress={() => router.back()} />}
+      action={
+        <View style={{ gap: space.sm }}>
+          {onRetry ? <Button label="Try again" onPress={onRetry} /> : null}
+          <Button kind="secondary" label="Back" onPress={back} />
+        </View>
+      }
     />
   );
 }

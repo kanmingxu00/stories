@@ -51,7 +51,13 @@ export default function BookScreen() {
   if (!profile.data || !all.data) {
     return (
       <Screen title="Book">
-        <CantOpen body={(profile.error ?? all.error)?.message ?? 'Try again.'} />
+        <CantOpen
+          body={(profile.error ?? all.error)?.message ?? 'Something went wrong.'}
+          onRetry={() => {
+            void profile.refetch();
+            void all.refetch();
+          }}
+        />
       </Screen>
     );
   }

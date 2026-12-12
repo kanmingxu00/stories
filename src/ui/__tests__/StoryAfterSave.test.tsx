@@ -37,6 +37,7 @@ jest.mock('@/api/hooks', () => {
 jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
+    ...jest.requireActual('@/ui/story'),
     StoryMeta: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };

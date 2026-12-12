@@ -11,7 +11,7 @@ import { StoryList } from '@/ui/story';
 import { WaitingList } from '@/ui/Waiting';
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), setParams: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 's1' }),
 }));

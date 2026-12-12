@@ -29,6 +29,7 @@ export default function HomeScreen() {
         isFetchingNextPage={stories.isFetchingNextPage}
         fetchNextPage={() => stories.fetchNextPage()}
         error={stories.error}
+        nextPageFailed={stories.isFetchNextPageError}
         refetch={() => stories.refetch()}
         empty={<StarterQuestion />}
       />

@@ -127,6 +127,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
           isFetchingNextPage={stories.isFetchingNextPage}
           fetchNextPage={() => stories.fetchNextPage()}
           error={stories.error}
+          nextPageFailed={stories.isFetchNextPageError}
           refetch={() => stories.refetch()}
           empty={<Text muted>No stories yet.</Text>}
         />

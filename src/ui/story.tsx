@@ -136,6 +136,7 @@ export function StoryList({
   fetchNextPage,
   empty,
   error,
+  nextPageFailed,
   refetch,
 }: {
   pages: { items: Story[] }[] | undefined;
@@ -145,6 +146,8 @@ export function StoryList({
   empty: React.ReactNode;
   /** The query's error: the first page or a later one failed to load (US-OFFLINE-01). */
   error?: Error | null;
+  /** Only "Load more" itself failed (React Query's isFetchNextPageError), not a background refresh. */
+  nextPageFailed?: boolean;
   refetch?: () => void;
 }) {
   const stories = pages?.flatMap((p) => p.items) ?? [];
@@ -156,7 +159,7 @@ export function StoryList({
       {stories.map((s) => (
         <StoryCard key={s.id} story={s} />
       ))}
-      {hasNextPage && error && !isFetchingNextPage ? (
+      {hasNextPage && (nextPageFailed ?? !!error) && !isFetchingNextPage ? (
         <LoadError what="more stories" onRetry={fetchNextPage} />
       ) : hasNextPage ? (
         <Button
