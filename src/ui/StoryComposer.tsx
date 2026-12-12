@@ -39,9 +39,12 @@ export function StoryComposer({
   submitLabel,
   focusBody = false,
   audience,
+  prompt,
   onCreatePerson,
   onSubmit,
 }: {
+  /** A question to answer, shown above the story; never put into the story itself. */
+  prompt?: string;
   initial: ComposerInitial;
   /** People the signed-in account owns or manages. */
   profiles: ProfileSummary[];
@@ -169,6 +172,11 @@ export function StoryComposer({
         <Text variant="overline" muted>
           Story
         </Text>
+        {prompt ? (
+          <Text testID="composer-prompt" muted style={{ fontStyle: 'italic' }}>
+            {prompt}
+          </Text>
+        ) : null}
         {/* Above the input so the keyboard never covers the suggestions. */}
         {active ? (
           <Card style={{ padding: space.sm, gap: 0 }}>

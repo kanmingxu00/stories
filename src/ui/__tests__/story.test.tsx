@@ -3,7 +3,8 @@ import { StyleSheet } from 'react-native';
 
 import type { LiveStory, StoryPerson } from '@/api/contract';
 import { Chip, SectionHeader } from '@/ui/components';
-import { MentionText, StoryCard, StoryPersonChip, storyCardLabel } from '@/ui/story';
+import { listAudience } from '@/domain/audience';
+import { MentionText, StoryCard, StoryList, StoryPersonChip, storyCardLabel } from '@/ui/story';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
@@ -67,17 +68,41 @@ describe('US-A11Y-02: a story card is read from its parts', () => {
   });
 });
 
-describe('US-HOME-04: every card says who can see it, in readable type', () => {
-  it('a co-owner card carries an audience line of at least 15 pt', async () => {
+describe('US-HOME-04: who can see the stories is said once per list, in readable type', () => {
+  const list = (items: LiveStory[]) => (
+    <StoryList pages={[{ items }]} hasNextPage={false} isFetchingNextPage={false} fetchNextPage={jest.fn()} empty={null} />
+  );
+
+  it('a co-owner card does not repeat the audience sentence (VC-R2-03, JOY-R2-01)', async () => {
     await render(<StoryCard story={story()} />);
-    const line = screen.getByText(/^Visible to the people in it/);
-    expect(flat(line).fontSize).toBeGreaterThanOrEqual(15);
+    expect(screen.queryByText(/Visible to|can see/)).toBeNull();
+    // VoiceOver still hears who can see it, in short.
+    expect(screen.getByRole('button', { name: /^Story: Fishing/ }).props.accessibilityLabel).toMatch(/Visible to the people in it/);
   });
 
-  it('a reader card says only "Shared with you", at least 15 pt', async () => {
+  it('the list states the default audience once, at least 15 pt', async () => {
+    await render(list([story({ id: 'a' }), story({ id: 'b', title: 'The flood' }), story({ id: 'c', title: 'Bread' })]));
+    const lines = screen.getAllByText(listAudience);
+    expect(lines).toHaveLength(1);
+    expect(flat(lines[0]).fontSize).toBeGreaterThanOrEqual(15);
+  });
+
+  it('the list line is never narrower than the server allows (G1.2)', () => {
+    expect(listAudience).toMatch(/people in/);
+    expect(listAudience).toMatch(/whoever looks after them/);
+    expect(listAudience).toMatch(/shared with/);
+  });
+
+  it('a shared-with-you card keeps its own cue, at least 15 pt', async () => {
     await render(<StoryCard story={story({ access: 'reader', canShare: false })} />);
     expect(flat(screen.getByText('Shared with you')).fontSize).toBeGreaterThanOrEqual(15);
     expect(screen.queryByText(/Visible to/)).toBeNull();
+  });
+
+  it('a list of only shared-with-you stories is not told the wider audience (decisions 2026-11-26)', async () => {
+    await render(list([story({ id: 'a', access: 'reader', canShare: false })]));
+    expect(screen.getByText('Shared with you')).toBeTruthy();
+    expect(screen.queryByText(listAudience)).toBeNull();
   });
 });
 
