@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
+import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { Button, Card, Screen, Text } from '@/ui/components';
+import { Button, Card, Row, Screen, Text } from '@/ui/components';
+import { space } from '@/ui/theme';
 import { WaitingList } from '@/ui/Waiting';
 
 export default function YouScreen() {
@@ -12,8 +14,8 @@ export default function YouScreen() {
   const { auth } = useApis();
   const profiles = useProfiles();
   const list = profiles.data ?? [];
-  const ownedOthers = list.filter((p) => p.role === 'owner' && !p.isSelf).length;
-  const managed = list.filter((p) => p.role === 'manager').length;
+  const owned = list.filter((p) => p.role === 'owner' && !p.isSelf);
+  const managed = list.filter((p) => p.role === 'manager');
 
   return (
     <Screen tab title="You">
@@ -26,12 +28,24 @@ export default function YouScreen() {
         ) : null}
       </Card>
 
-      <Card>
-        <Text variant="heading">People you look after</Text>
-        <Text muted>
-          {ownedOthers} you own · {managed} you help with
-        </Text>
-      </Card>
+      {owned.length + managed.length > 0 ? (
+        <Card>
+          <Text variant="heading">People you look after</Text>
+          {owned.map((p) => (
+            <BookRow key={p.id} profile={p} />
+          ))}
+          {managed.length > 0 ? (
+            <View style={{ gap: space.sm }}>
+              <Text variant="caption" muted>
+                You help with
+              </Text>
+              {managed.map((p) => (
+                <BookRow key={p.id} profile={p} />
+              ))}
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
 
       <Button
         testID="sign-out"
@@ -45,5 +59,21 @@ export default function YouScreen() {
         }
       />
     </Screen>
+  );
+}
+
+/** A person you look after, with their book one tap away. */
+function BookRow({ profile }: { profile: ProfileSummary }) {
+  return (
+    <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <Text style={{ flexShrink: 1 }}>{profile.label ?? profile.name}</Text>
+      <Button
+        testID={`you-book-${profile.id}`}
+        kind="secondary"
+        small
+        label="Make a book"
+        onPress={() => router.push(`/person/${profile.id}/book`)}
+      />
+    </Row>
   );
 }

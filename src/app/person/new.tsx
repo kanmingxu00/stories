@@ -13,8 +13,10 @@ export default function NewPersonScreen() {
   const save = async () => {
     const id = await create.mutateAsync({ name, label, bio }).catch(() => null);
     if (!id) return;
+    // Adding someone is almost always to write about them: open the composer
+    // with them already mentioned. Their page is one tap away from People.
     router.dismiss();
-    router.push(`/person/${id}`);
+    router.push({ pathname: '/create', params: { about: id } });
   };
 
   return (
