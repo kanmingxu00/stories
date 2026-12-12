@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Screen, SectionHeader, Text } from '@/ui/components';
+import { LoadError } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
 
 function PersonRow({ profile }: { profile: ProfileSummary }) {
@@ -39,6 +40,8 @@ export default function PeopleScreen() {
       <Button label="Add a person" onPress={() => router.push('/person/new')} />
       <Field label="Search" value={query} onChangeText={setQuery} placeholder="Name or relationship" />
       {profiles.isPending ? <ActivityIndicator /> : null}
+      {profiles.error && !profiles.data ? <LoadError what="people" onRetry={() => profiles.refetch()} /> : null}
+      {q && profiles.data && all.length === 0 ? <Text muted>No one matches “{query.trim()}”.</Text> : null}
       {owned.length > 0 ? (
         <View style={{ gap: space.sm }}>
           <SectionHeader title="Profiles you own" />

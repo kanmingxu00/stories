@@ -6,6 +6,7 @@ import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 
 import { Button, Card, Text } from './components';
+import { LoadError } from './ErrorState';
 import { space, useTheme } from './theme';
 
 /** Story body with mentions highlighted; ids in `openable` are tappable. */
@@ -96,14 +97,20 @@ export function StoryList({
   isFetchingNextPage,
   fetchNextPage,
   empty,
+  error,
+  refetch,
 }: {
   pages: { items: Story[] }[] | undefined;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
   empty: React.ReactNode;
+  /** The query's error: the first page or a later one failed to load (US-OFFLINE-01). */
+  error?: Error | null;
+  refetch?: () => void;
 }) {
   const stories = pages?.flatMap((p) => p.items) ?? [];
+  if (!pages && error && refetch) return <LoadError what="stories" onRetry={refetch} />;
   if (!pages) return <ActivityIndicator />;
   if (stories.length === 0) return <>{empty}</>;
   return (
@@ -111,14 +118,20 @@ export function StoryList({
       {stories.map((s) => (
         <StoryCard key={s.id} story={s} />
       ))}
-      {hasNextPage ? (
+      {hasNextPage && error && !isFetchingNextPage ? (
+        <LoadError what="more stories" onRetry={fetchNextPage} />
+      ) : hasNextPage ? (
         <Button
           kind="secondary"
           label={isFetchingNextPage ? 'Loading…' : 'Load more'}
           disabled={isFetchingNextPage}
           onPress={fetchNextPage}
         />
-      ) : null}
+      ) : (
+        <Text variant="caption" muted style={{ textAlign: 'center' }}>
+          That&apos;s every story for now.
+        </Text>
+      )}
     </>
   );
 }

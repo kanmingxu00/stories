@@ -11,6 +11,7 @@ import { keys, useProfile } from '@/api/hooks';
 import { bookHtml, storyHeading } from '@/domain/book';
 import { formatOccurred } from '@/domain/occurred';
 import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
+import { CantOpen } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
 
 /** Guard against a runaway loop; far more than one person's book needs today. */
@@ -50,7 +51,7 @@ export default function BookScreen() {
   if (!profile.data || !all.data) {
     return (
       <Screen title="Book">
-        <EmptyState title="Not available" body={(profile.error ?? all.error)?.message ?? 'Try again.'} />
+        <CantOpen body={(profile.error ?? all.error)?.message ?? 'Try again.'} />
       </Screen>
     );
   }

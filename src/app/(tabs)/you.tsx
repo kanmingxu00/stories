@@ -6,6 +6,7 @@ import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
+import { LoadError } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
 import { WaitingList } from '@/ui/Waiting';
 
@@ -28,6 +29,7 @@ export default function YouScreen() {
         ) : null}
       </Card>
 
+      {profiles.error && !profiles.data ? <LoadError what="people you look after" onRetry={() => profiles.refetch()} /> : null}
       {owned.length + managed.length > 0 ? (
         <Card>
           <Text variant="heading">People you look after</Text>

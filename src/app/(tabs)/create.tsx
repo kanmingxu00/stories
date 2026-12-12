@@ -5,6 +5,7 @@ import { ActivityIndicator } from 'react-native';
 import { useCreateProfile, useCreateStory, useProfiles } from '@/api/hooks';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import { Screen } from '@/ui/components';
+import { LoadError } from '@/ui/ErrorState';
 import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
 export default function CreateScreen() {
@@ -32,7 +33,7 @@ export default function CreateScreen() {
   if (!profiles.data) {
     return (
       <Screen tab title="New story">
-        <ActivityIndicator />
+        {profiles.error ? <LoadError what="people" onRetry={() => profiles.refetch()} /> : <ActivityIndicator />}
       </Screen>
     );
   }

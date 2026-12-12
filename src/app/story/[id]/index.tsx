@@ -16,6 +16,7 @@ import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Chip, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
+import { CantOpen } from '@/ui/ErrorState';
 import { MentionText, StoryMeta } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -35,7 +36,7 @@ export default function StoryScreen() {
   if (!story.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
+        <CantOpen body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
       </Screen>
     );
   }
