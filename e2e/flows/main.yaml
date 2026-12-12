@@ -109,6 +109,11 @@ name: Stories end to end
     timeout: 10000
 - runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
+    element:
+      id: "occurred-change"
+- tapOn:
+    id: "occurred-change"
+- scrollUntilVisible:
     element: "Decade"
 - tapOn: "Decade"
 - runFlow:
