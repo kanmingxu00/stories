@@ -15,25 +15,25 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     hollis = await signUp('Hollis', 'profiles');
   });
 
-  it('US-SELF-01: my own profile is marked as me and is not a ghost', async () => {
+  it('US-SELF-01: my own profile is marked as me and is not a ghost (was SELF-01)', async () => {
     const self = await odile.api.getProfile(odile.selfId);
     expect(self).toMatchObject({ name: 'Odile Tester', isSelf: true, isGhost: false, role: 'owner' });
     expect(self.owner).toEqual({ id: odile.accountId, displayName: 'Odile' });
   });
 
-  it('US-SELF-02: I can edit my own profile; my account name is separate', async () => {
+  it('US-SELF-02: I can edit my own profile; my account name is separate (was SELF-02)', async () => {
     await odile.api.updateProfile(odile.selfId, { name: '  Odile Q. Marsh ', bio: ' Keeps the family recipes. ' });
     expect(await odile.api.getProfile(odile.selfId)).toMatchObject({ name: 'Odile Q. Marsh', bio: 'Keeps the family recipes.' });
     expect((await odile.api.me())?.displayName).toBe('Odile');
   });
 
-  it('US-SELF-03: nobody else can see or edit my profile', async () => {
+  it('US-SELF-01: nobody else can see or edit my profile (was SELF-03)', async () => {
     expect(await kind(hollis.api.getProfile(odile.selfId))).toBe('not_found');
     expect(await kind(hollis.api.updateProfile(odile.selfId, { name: 'Hijacked', bio: '' }))).toBe('forbidden');
     expect((await odile.api.getProfile(odile.selfId)).name).toBe('Odile Q. Marsh');
   });
 
-  it('US-GHOST-01: I create a profile for someone with no login and become its owner', async () => {
+  it('US-GHOST-01: I create a profile for someone with no login and become its owner (was GHOST-01)', async () => {
     dad = await odile.api.createProfile({ name: ' Walter Marsh ', label: ' Dad ', bio: ' Fished every Sunday. ' });
     const detail = await odile.api.getProfile(dad);
     expect(detail).toMatchObject({
@@ -53,7 +53,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect(await odile.api.getProfile(plain)).toMatchObject({ name: 'June Marsh', label: null, bio: '' });
   });
 
-  it('US-GHOST-02: a ghost profile needs a name, and name, relationship and note have limits', async () => {
+  it('US-GHOST-01: a ghost profile needs a name, and name, relationship and note have limits (was GHOST-02)', async () => {
     const before = (await odile.api.listProfiles()).length;
     expect(await kind(odile.api.createProfile({ name: '' }))).toBe('invalid');
     expect(await kind(odile.api.createProfile({ name: '   ' }))).toBe('invalid');
@@ -66,7 +66,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect(await odile.api.getProfile(atLimits)).toMatchObject({ name: 'N'.repeat(80), label: 'L'.repeat(40) });
   });
 
-  it('US-GHOST-03: the owner edits a ghost profile; an unrelated account cannot', async () => {
+  it('US-GHOST-03: the owner edits a ghost profile; an unrelated account cannot (was GHOST-03)', async () => {
     await odile.api.updateProfile(dad, { name: 'Walter J. Marsh', bio: 'Fished every Sunday, caught little.' });
     expect(await odile.api.getProfile(dad)).toMatchObject({ name: 'Walter J. Marsh', bio: 'Fished every Sunday, caught little.' });
     expect(await kind(odile.api.updateProfile(dad, { name: ' ', bio: '' }))).toBe('invalid');
@@ -77,7 +77,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect((await odile.api.getProfile(dad)).name).toBe('Walter J. Marsh');
   });
 
-  it('US-GHOST-04: I choose what I call someone, and can change or clear it', async () => {
+  it('US-GHOST-04: I choose what I call someone, and can change or clear it (was GHOST-04)', async () => {
     await odile.api.setLabel(dad, ' Pop ');
     expect((await odile.api.getProfile(dad)).label).toBe('Pop');
     expect(await kind(odile.api.setLabel(dad, 'L'.repeat(41)))).toBe('invalid');
@@ -92,7 +92,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect(await refusal(hollis.api.setLabel(nobody(), 'Stranger'))).toEqual(hidden);
   });
 
-  it('US-GHOST-05: a profile shows who owns it and who helps manage it', async () => {
+  it('US-MANAGE-06: a profile shows who owns it and who helps manage it (was GHOST-05)', async () => {
     await odile.api.grantManager(dad, hollis.email);
     for (const viewer of [odile, hollis]) {
       const detail = await viewer.api.getProfile(dad);
@@ -102,12 +102,12 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect((await hollis.api.getProfile(dad)).role).toBe('manager');
   });
 
-  it('US-GHOST-06: a manager can edit the profile too', async () => {
+  it('US-MANAGE-02: a manager can edit the profile too (was GHOST-06)', async () => {
     await hollis.api.updateProfile(dad, { name: 'Walter Marsh', bio: 'Fished every Sunday.' });
     expect(await odile.api.getProfile(dad)).toMatchObject({ name: 'Walter Marsh', bio: 'Fished every Sunday.' });
   });
 
-  it('US-GHOST-07: what I call someone is private to my account', async () => {
+  it('US-PRIVACY-07: what I call someone is private to my account (was GHOST-07)', async () => {
     expect((await hollis.api.getProfile(dad)).label).toBeNull();
     await hollis.api.setLabel(dad, 'Uncle Walt');
     expect((await hollis.api.getProfile(dad)).label).toBe('Uncle Walt');
@@ -115,14 +115,14 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect((await hollis.api.listProfiles()).find((p) => p.id === dad)?.label).toBe('Uncle Walt');
   });
 
-  it('US-GHOST-08: a person added while writing can be mentioned straight away', async () => {
+  it('US-GHOST-05: a person added while writing can be mentioned straight away (was GHOST-08)', async () => {
     const ray = await odile.api.createProfile({ name: 'Ray Marsh', label: 'Uncle Ray' });
     const storyId = await odile.api.createStory(draft(odile.selfId, `${tok('Uncle Ray', ray)} taught me to whistle.`));
     expect((await odile.api.getStory(storyId)).people.map((p) => p.id).sort()).toEqual([odile.selfId, ray].sort());
     expect((await odile.api.getProfile(ray)).storyCount).toBe(1);
   });
 
-  it('US-PEOPLE-01: my people list starts with me, then everyone else by what I call them', async () => {
+  it('US-PEOPLE-01: my people list starts with me, then everyone else by what I call them (was PEOPLE-01)', async () => {
     const [anise, clove, basil] = await Promise.all(
       ['Zed Anise', 'Yan Clove', 'Xu Basil'].map((name) => odile.api.createProfile({ name, label: name.split(' ')[1] })),
     );
@@ -133,7 +133,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 
-  it('US-PEOPLE-02: the list tells profiles I own from ones I help manage, and holds nothing else', async () => {
+  it('US-SELF-05: the list tells profiles I own from ones I help manage, and holds nothing else (was PEOPLE-02)', async () => {
     const mine = await odile.api.listProfiles();
     expect(mine.every((p) => p.role === 'owner')).toBe(true);
     expect(mine.filter((p) => p.isSelf).map((p) => p.id)).toEqual([odile.selfId]);
@@ -145,7 +145,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
     ]);
   });
 
-  it('US-PEOPLE-03: each person shows how many stories involve them', async () => {
+  it('US-PEOPLE-03: each person shows how many stories involve them (was PEOPLE-03)', async () => {
     const before = (await odile.api.getProfile(dad)).storyCount;
     await odile.api.createStory(draft(odile.selfId, `${tok('Dad', dad)} hummed while he drove.`));
     await odile.api.createStory(draft(dad, `${tok('Odile', odile.selfId)} was born in a snowstorm.`));
@@ -154,8 +154,8 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
   });
 
   // Gaps in what is built today.
-  it.todo('US-PEOPLE-04 (gap, UI only): searching people by name or relationship is filtered on the device; there is no server search to test here');
-  it.todo('US-PEOPLE-05 (gap): the people list is not paginated (docs/architecture.md, known scale limits)');
-  it.todo('US-GHOST-09 (gap): there is no way to delete, archive or merge a ghost profile');
-  it.todo('US-PEOPLE-06 (gap): storyCount includes deleted stories — confirm that is intended');
+  it.todo('US-PEOPLE-02 (gap, UI only): searching people by name or relationship is filtered on the device; there is no server search to test here (was PEOPLE-04)');
+  it.todo('US-PEOPLE-08 (gap): the people list is not paginated (docs/architecture.md, known scale limits) (was PEOPLE-05)');
+  it.todo('US-GHOST-06 (gap): there is no way to delete, archive or merge a ghost profile (was GHOST-09)');
+  it.todo('US-PEOPLE-03 (gap): storyCount includes deleted stories — confirm that is intended (was PEOPLE-06)');
 });

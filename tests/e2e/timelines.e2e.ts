@@ -47,23 +47,23 @@ describe('FEED: timelines, sorting and pagination', () => {
     }
   });
 
-  it('US-FEED-01: home shows every story I can see, newest first', async () => {
+  it('US-HOME-01: home shows every story I can see, newest first (was FEED-01)', async () => {
     expect(titles(await list())).toEqual(['Move', 'Pancakes', 'Lake', 'Sixties', 'Wedding']);
   });
 
-  it("US-FEED-02: a person's timeline shows the stories they tell or are mentioned in", async () => {
+  it("US-MENTION-04: a person's timeline shows the stories they tell or are mentioned in (was FEED-02)", async () => {
     expect(titles(await list({ profileId: dad }))).toEqual(['Move', 'Pancakes', 'Lake', 'Sixties']);
     expect(titles(await list({ profileId: gran }))).toEqual(['Move', 'Sixties', 'Wedding']);
     expect(titles(await list({ profileId: tess.selfId }))).toEqual(['Move', 'Pancakes', 'Lake', 'Wedding']);
   });
 
-  it('US-FEED-03: a timeline can be narrowed to stories two people share', async () => {
+  it('US-BIO-02: a timeline can be narrowed to stories two people share (was FEED-03)', async () => {
     expect(titles(await list({ profileId: dad, withProfileId: tess.selfId }))).toEqual(['Move', 'Pancakes', 'Lake']);
     expect(titles(await list({ profileId: gran, withProfileId: dad }))).toEqual(['Move', 'Sixties']);
     expect(titles(await list({ profileId: gran, withProfileId: nobody() }))).toEqual([]);
   });
 
-  it('US-FEED-04: stories sort by when they were added or when they happened, either way round', async () => {
+  it('US-DATE-04: stories sort by when they were added or when they happened, either way round (was FEED-04)', async () => {
     const happened = ['Sixties', 'Wedding', 'Move', 'Pancakes', 'Lake']; // fuzzy dates sort by their earliest point
     expect(titles(await list({ sort: 'occurred', direction: 'asc' }))).toEqual(happened);
     expect(titles(await list({ sort: 'occurred', direction: 'desc' }))).toEqual([...happened].reverse());
@@ -71,7 +71,7 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(titles(await list({ profileId: dad, sort: 'occurred', direction: 'asc' }))).toEqual(['Sixties', 'Move', 'Pancakes', 'Lake']);
   });
 
-  it('US-FEED-05: long lists load a page at a time with no repeats and no gaps', async () => {
+  it('US-HOME-01: long lists load a page at a time with no repeats and no gaps (was FEED-05)', async () => {
     for (const sort of ['created', 'occurred'] as const) {
       for (const direction of ['asc', 'desc'] as const) {
         const whole = titles(await list({ sort, direction }));
@@ -84,7 +84,7 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(titles(filtered.flat())).toEqual(['Lake', 'Pancakes', 'Move']);
   });
 
-  it('US-FEED-06 / US-HOME-01: an exactly full last page has no next cursor, so "Load more" shows only when there is more', async () => {
+  it('US-HOME-01: an exactly full last page has no next cursor, so "Load more" shows only when there is more (was FEED-06)', async () => {
     const whole = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 5 });
     expect(whole.items).toHaveLength(5);
     expect(whole.nextCursor).toBeNull();
@@ -98,7 +98,7 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(titles([...first.items, ...last.items])).toEqual(titles(whole.items));
   });
 
-  it('US-FEED-07: unknown sort options are refused, and a timeline I cannot see looks like one that does not exist', async () => {
+  it('US-BIO-01: unknown sort options are refused, and a timeline I cannot see looks like one that does not exist (was FEED-07)', async () => {
     expect(await kind(tess.api.listStories({ sort: 'popular' as never, direction: 'desc' }))).toBe('invalid');
     expect(await kind(tess.api.listStories({ sort: 'created', direction: 'sideways' as never }))).toBe('invalid');
     expect(await refusal(tess.api.listStories({ profileId: nobody(), sort: 'created', direction: 'desc' }))).toEqual({
@@ -107,14 +107,14 @@ describe('FEED: timelines, sorting and pagination', () => {
     });
   });
 
-  it('US-FEED-08: an empty timeline is an empty page, not an error', async () => {
+  it('US-HOME-01: an empty timeline is an empty page, not an error (was FEED-08)', async () => {
     const quiet = await tess.api.createProfile({ name: 'Quiet Marsh' });
     expect(await tess.api.listStories({ profileId: quiet, sort: 'occurred', direction: 'asc' })).toEqual({ items: [], nextCursor: null });
   });
 
   // The tests below add stories of their own, each on a separate person's timeline.
 
-  it('US-FEED-09: stories dated the same still page in a stable order', async () => {
+  it('US-DATE-04: stories dated the same still page in a stable order (was FEED-09)', async () => {
     const twin = await tess.api.createProfile({ name: 'Twin Marsh' });
     const ids: string[] = [];
     for (const n of [1, 2, 3, 4]) {
@@ -128,7 +128,7 @@ describe('FEED: timelines, sorting and pagination', () => {
     }
   });
 
-  it('US-FEED-10: a deleted story stays in the list, marked deleted, for the people who can restore it', async () => {
+  it('US-DELETE-01: a deleted story stays in the list, marked deleted, for the people who can restore it (was FEED-10)', async () => {
     const pat = await tess.api.createProfile({ name: 'Pat Marsh' });
     const kept = await tess.api.createStory(draft(tess.selfId, `${tok('Pat', pat)} stayed.`, { title: 'Kept' }));
     const gone = await tess.api.createStory(draft(tess.selfId, `${tok('Pat', pat)} left.`, { title: 'Gone' }));
@@ -140,7 +140,7 @@ describe('FEED: timelines, sorting and pagination', () => {
     ]);
   });
 
-  it('US-FEED-11: a page never holds more than 50 stories, and always at least one', async () => {
+  it('US-HOME-01: a page never holds more than 50 stories, and always at least one (was FEED-11)', async () => {
     const crowd = await tess.api.createProfile({ name: 'Crowd Marsh' });
     for (let n = 0; n < 51; n++) {
       await tess.api.createStory(draft(tess.selfId, `${tok('Crowd', crowd)} ${n}`, { title: `Crowd ${n}` }));
@@ -156,6 +156,6 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect((await tess.api.listStories({ profileId: crowd, sort: 'created', direction: 'asc' })).items).toHaveLength(20);
   }, 120000);
 
-  it.todo('US-FEED-12 (gap): deleted stories cannot be filtered out of (or into) a list server-side');
-  it.todo('US-FEED-13 (gap): withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended');
+  it.todo('US-HOME-09 (gap): deleted stories cannot be filtered out of (or into) a list server-side (was FEED-12)');
+  it.todo('US-BIO-02 (gap): withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended (was FEED-13)');
 });
