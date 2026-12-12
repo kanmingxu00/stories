@@ -84,12 +84,18 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(titles(filtered.flat())).toEqual(['Lake', 'Pancakes', 'Move']);
   });
 
-  it('US-FEED-06: a page that happens to be exactly full is followed by an empty last page', async () => {
-    const first = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 5 });
-    expect(first.items).toHaveLength(5);
+  it('US-FEED-06 / US-HOME-01: an exactly full last page has no next cursor, so "Load more" shows only when there is more', async () => {
+    const whole = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 5 });
+    expect(whole.items).toHaveLength(5);
+    expect(whole.nextCursor).toBeNull();
+
+    const first = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 4 });
+    expect(first.items).toHaveLength(4);
     expect(first.nextCursor).toBeTruthy();
-    const second = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 5, cursor: first.nextCursor });
-    expect(second).toEqual({ items: [], nextCursor: null });
+    const last = await tess.api.listStories({ sort: 'created', direction: 'desc', limit: 1, cursor: first.nextCursor });
+    expect(last.items).toHaveLength(1);
+    expect(last.nextCursor).toBeNull();
+    expect(titles([...first.items, ...last.items])).toEqual(titles(whole.items));
   });
 
   it('US-FEED-07: unknown sort options are refused, and a timeline I cannot see looks like one that does not exist', async () => {

@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(42);
+select plan(48);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -151,6 +151,26 @@ select pg_temp.as_user('manager');
 select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'new owner owns');
 select lives_ok($$ select api.transfer_ownership(pg_temp.id('dad'), 'aaaaaaaa-0000-4000-8000-000000000001') $$, 'new owner can hand it back');
 reset role;
+
+-- An offer ends when the owner changes, and an ended offer can never be accepted.
+select pg_temp.as_user('owner');
+select set_config('t.offer', (api.offer_profile(pg_temp.id('grandma'), 'stranger@test.local', 'owner', true) ->> 'id'), true);
+select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000002');
+reset role;
+select is((select status from app.profile_offers where id = pg_temp.id('offer')), 'cancelled', 'a transfer ends the pending offer');
+select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('grandma') and action = 'profile.offer_cancelled'), 1,
+  'the ended offer is audited');
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('grandma')) -> 'pendingOffer', 'null'::jsonb, 'the new owner does not see the old owner''s offer');
+select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000001');
+reset role;
+select pg_temp.as_user('stranger');
+select is(jsonb_array_length(api.waiting() -> 'offers'), 0, 'an ended offer is not waiting for anyone');
+select throws_ok($$ select api.respond_offer(pg_temp.id('offer'), true) $$, '22023', 'This offer has ended.',
+  'an ended offer cannot be accepted, even after the profile returns to its sender');
+reset role;
+select is((select account_id from app.profile_access where profile_id = pg_temp.id('grandma') and role = 'owner'),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'ownership is unchanged by the refused accept');
 
 select * from finish();
 rollback;
