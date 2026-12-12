@@ -62,10 +62,11 @@ export const type = {
 
 /**
  * How far a text variant may grow with Dynamic Type. Big serif titles stop
- * before a long word ("granddaughter") must break mid-way; body and ui text
- * are not listed, so they scale fully (G2.3, D9).
+ * growing at about the size body text reaches at the largest setting (17 pt
+ * x ~3.1 = ~53 pt), so a title is never smaller than the text under it and
+ * long words in titles break less; body and ui text scale fully (G2.3, D9).
  */
-export const maxFontScale: Partial<Record<keyof typeof type, number>> = { display: 1.6, title: 1.8 };
+export const maxFontScale: Partial<Record<keyof typeof type, number>> = { display: 1.7, title: 2.4 };
 
 /** Above this Dynamic Type scale, side-by-side controls stack in a column (G2.3). */
 export const STACK_FONT_SCALE = 1.35;

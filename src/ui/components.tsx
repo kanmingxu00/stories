@@ -139,6 +139,8 @@ export function Button({
   testID?: string;
 }) {
   const t = useTheme();
+  // At large text a label can wrap to several lines; a pill would turn into a circle (G2.3).
+  const roomy = useStacked();
   // Disabled buttons of every kind are neutral, so the field to fill in stays the focal point (D9).
   const bg = disabled ? t.surfaceSunken : { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
   const fg = disabled ? t.textMuted : { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: t.accent }[kind];
@@ -154,6 +156,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         small && styles.buttonSmall,
+        roomy && { borderRadius: radius.lg },
         { backgroundColor: bg, borderColor: border, opacity: !disabled && pressed ? 0.8 : 1 },
       ]}>
       <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{label}</Text>

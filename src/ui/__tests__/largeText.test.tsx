@@ -181,13 +181,26 @@ describe('text that must not clip or split mid-word', () => {
         <Text>Plain text</Text>
       </>,
     );
-    for (const t of ['Mornings', 'Granddaughter']) {
+    // Capped, but never below the size body text reaches at the largest setting (~17 pt x 3.1).
+    const sizes = { Mornings: 32, Granddaughter: 22 } as const;
+    for (const [t, size] of Object.entries(sizes)) {
       const max = screen.getByText(t).props.maxFontSizeMultiplier as number;
-      expect(max).toBeGreaterThanOrEqual(1.6);
-      expect(max).toBeLessThanOrEqual(2);
+      expect(max).toBeLessThanOrEqual(2.5);
+      expect(size * max).toBeGreaterThanOrEqual(17 * 3.1);
     }
     for (const t of ['Body text', 'Plain text']) {
       expect(screen.getByText(t).props.maxFontSizeMultiplier).toBeUndefined();
     }
+  });
+});
+
+describe('buttons at large text', () => {
+  it('use rounded corners, not a pill, so a wrapped label stays inside the fill (G2.3)', async () => {
+    const rn = jest.requireActual('react-native');
+    const spy = jest.spyOn(rn, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3 });
+    await render(<Button testID="b" label="Let them help" onPress={() => {}} />);
+    const flat = rn.StyleSheet.flatten(screen.getByTestId('b').props.style);
+    expect(flat.borderRadius).toBeLessThan(100);
+    spy.mockRestore();
   });
 });
