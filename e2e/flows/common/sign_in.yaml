@@ -23,5 +23,4 @@ appId: host.exp.Exponent
     env:
       ID: code
 - inputText: ${output.code}
-- tapOn:
-    id: "verify-code"
+# The 6th digit signs in by itself (no tap on "verify-code").
