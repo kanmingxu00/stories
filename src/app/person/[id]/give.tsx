@@ -51,7 +51,7 @@ export default function GiveProfileScreen() {
       <View style={{ gap: space.sm }}>
         <Button testID="send-offer" label={offer.isPending ? 'Sending…' : 'Send'} onPress={send} disabled={!email.trim() || offer.isPending} />
         <Text variant="caption" muted style={{ textAlign: 'center' }}>
-          Nothing changes until they accept.
+          {"We don't send them anything, so let them know. Nothing changes until they sign in to Stories with this email and accept."}
         </Text>
       </View>
     </Screen>

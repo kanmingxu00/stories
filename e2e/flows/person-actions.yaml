@@ -1,0 +1,74 @@
+# Guard for TAP-05, TAP-12, FN-03, FN-09 (person page actions).
+# US-EXPORT-03 / US-CLAIM-06: Make a book and Give are reachable from Dad's
+# page with no scroll; sort and filter sit behind one control; the pending
+# offer card leads with the person and says nothing was sent.
+# Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
+# and Metro on :8082 as in stories-improve O2; run directly with
+#   ~/.maestro/bin/maestro test e2e/flows/person-actions.yaml -e OFFER_EMAIL=walter@example.com
+# Leaves no offer behind: it cancels the one it makes.
+appId: host.exp.Exponent
+name: Person page actions
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- tapOn: "Dad"
+- extendedWaitUntil:
+    visible: "Tell a story about Dad"
+    timeout: 15000
+
+# Both actions are on the first screen: tapOn with no scroll step before it.
+- assertVisible:
+    id: "make-book"
+- assertVisible:
+    id: "give-profile"
+# Sort and filter are folded away until asked for.
+- assertNotVisible: "When it happened"
+- tapOn:
+    id: "story-options"
+- assertVisible: "When it happened"
+- assertVisible: "With you"
+- tapOn:
+    id: "story-options"
+- assertNotVisible: "When it happened"
+
+# US-EXPORT-03: the book in one tap.
+- tapOn:
+    id: "make-book"
+- extendedWaitUntil:
+    visible:
+      id: "save-book"
+    timeout: 10000
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+
+# US-CLAIM-06: give in one tap, then the honest pending card.
+- tapOn:
+    id: "give-profile"
+- assertVisible: "We don't send them anything, so let them know.*"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: give-email
+- inputText: ${OFFER_EMAIL || 'walter@example.com'}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "send-offer"
+- extendedWaitUntil:
+    visible: "Offered to Dad"
+    timeout: 10000
+- assertVisible: "For .*@example.com"
+- assertVisible: "We don't send them anything.*"
+- assertNotVisible: ".*waiting for them to accept.*"
+- tapOn: "Cancel offer"
+- extendedWaitUntil:
+    visible:
+      id: "give-profile"
+    timeout: 10000
