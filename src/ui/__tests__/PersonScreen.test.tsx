@@ -119,6 +119,13 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
     expect(order('make-book', 'give-profile', 'story-card')).toEqual(['make-book', 'give-profile', 'story-card']);
   });
 
+  it('names the person without an account-status label (US-GHOST-01)', async () => {
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    expect(screen.getByText('Walter Rivera')).toBeOnTheScreen();
+    expect(screen.queryByText(/No account yet|Has an account/)).toBeNull();
+  });
+
   it('keeps sort and filter behind one control, defaults unchanged', async () => {
     mockProfile.current = dad();
     await render(<PersonScreen />);

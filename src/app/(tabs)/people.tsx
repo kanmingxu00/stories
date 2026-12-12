@@ -4,29 +4,22 @@ import { ActivityIndicator, View } from 'react-native';
 
 import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
-import { Button, Card, EmptyState, Field, Row, Screen, SectionHeader, Text } from '@/ui/components';
+import { Button, Card, EmptyState, Field, Screen, SectionHeader, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
 
 function PersonRow({ profile }: { profile: ProfileSummary }) {
   const title = profile.isSelf ? 'You' : (profile.label ?? profile.name);
-  const subtitle = [profile.label || profile.isSelf ? profile.name : null, profile.isGhost ? 'No account yet' : null]
-    .filter(Boolean)
-    .join(' · ');
+  const subtitle = profile.label || profile.isSelf ? profile.name : null;
   return (
     <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={title}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading">{title}</Text>
-          {subtitle ? (
-            <Text variant="caption" muted>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        <Text variant="caption" muted>
-          {profile.storyCount} {profile.storyCount === 1 ? 'story' : 'stories'}
-        </Text>
-      </Row>
+      <View style={{ gap: 2 }}>
+        <Text variant="heading">{title}</Text>
+        {subtitle ? (
+          <Text variant="caption" muted>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
     </Card>
   );
 }
@@ -63,7 +56,7 @@ export default function PeopleScreen() {
         </View>
       ) : null}
       {profiles.data && profiles.data.length <= 1 && !q ? (
-        <EmptyState title="Just you so far" body="Add the people whose stories you want to keep, even if they never sign up." />
+        <EmptyState title="Who would you like to write about?" body="Add the people whose stories you want to keep, even if they never sign up." />
       ) : null}
     </Screen>
   );

@@ -58,11 +58,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
       <Stack.Screen options={{ title: heading }} />
       <View style={{ gap: space.xs }}>
         <Text variant="display">{heading}</Text>
-        <Text muted>
-          {[heading !== profile.name ? profile.name : null, profile.isGhost ? 'No account yet' : 'Has an account']
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
+        {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
       </View>
 

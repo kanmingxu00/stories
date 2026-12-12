@@ -42,16 +42,15 @@ name: Stories end to end
 - runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "save-person"
+# Adding Dad lands straight in a story about him (ACT-13).
 - extendedWaitUntil:
-    visible: "Tell a story about Dad"
+    visible:
+      id: "story-title"
     timeout: 10000
-- extendedWaitUntil:
-    visible: "Walter Rivera · No account yet"
-    timeout: 10000
-- takeScreenshot: e2e/artifacts/03-dad-profile
+- assertVisible: "New story"
+- takeScreenshot: e2e/artifacts/03-composer-about-dad
 
 # --- A story about Dad: blocked until someone is mentioned -------------------
-- tapOn: "Tell a story about Dad"
 - runFlow:
     file: common/focus.yaml
     env:
