@@ -9,6 +9,7 @@ import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
+import { arrive, takePendingArrival } from '@/ui/arrival';
 import { Button, EmptyState, Screen } from '@/ui/components';
 import { modalOptions } from '@/ui/modal';
 import { useTheme } from '@/ui/theme';
@@ -35,6 +36,15 @@ function Navigator() {
 
   useEffect(() => {
     if (session.status !== 'loading') SplashScreen.hideAsync();
+  }, [session.status]);
+
+  // A claim made while signing up: open the claimed page once the signed-in screens exist (US-CLAIM-11).
+  useEffect(() => {
+    if (session.status !== 'ready') return;
+    const arrival = takePendingArrival();
+    if (!arrival) return;
+    // Wait a frame so the navigator has swapped the welcome screen for the app.
+    requestAnimationFrame(() => arrive(arrival));
   }, [session.status]);
 
   if (session.status === 'loading') return null;
