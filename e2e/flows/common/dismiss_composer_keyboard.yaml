@@ -6,6 +6,8 @@ appId: host.exp.Exponent
     element:
       id: "story-title"
     direction: UP
+    # At the largest text sizes the field is never 100% on screen.
+    visibilityPercentage: 30
 - runFlow:
     file: focus.yaml
     env:

@@ -46,6 +46,11 @@ name: Stories screens
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 05-ask-sent
+- scrollUntilVisible:
+    element:
+      id: "ask-done"
+    centerElement: true
+    timeout: 20000
 - tapOn:
     id: "ask-done"
 - waitForAnimationToEnd
@@ -71,6 +76,12 @@ name: Stories screens
     element: ".* waiting for you"
     visibilityPercentage: 30
     timeout: 60000
+    direction: UP
+# Bring it fully clear of the status bar: a tap there only scrolls to the top.
+- scrollUntilVisible:
+    element: ".* waiting for you"
+    centerElement: true
+    timeout: 20000
     direction: UP
 - tapOn: ".* waiting for you"
 - scrollUntilVisible:

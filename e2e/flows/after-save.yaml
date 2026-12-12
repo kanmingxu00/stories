@@ -19,7 +19,7 @@ name: After save next step
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - tapOn: "Write a story about Dad"
 - extendedWaitUntil:
     visible:
@@ -42,6 +42,7 @@ name: After save next step
     element:
       id: "submit-story"
     visibilityPercentage: 30
+    centerElement: true
     timeout: 60000
 - tapOn:
     id: "submit-story"

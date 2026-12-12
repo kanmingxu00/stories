@@ -305,7 +305,7 @@ name: Stories tour
     env:
       ROUTE: /people
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "access-email"
@@ -411,7 +411,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Manager: Rhea"
 - waitForAnimationToEnd
