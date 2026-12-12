@@ -2,6 +2,11 @@
 # sometimes swallowed by Expo Go, so tap again if the field isn't focused yet.
 appId: host.exp.Exponent
 ---
+# At large text sizes the field can be below the fold.
+- scrollUntilVisible:
+    element:
+      id: ${ID}
+    timeout: 10000
 - tapOn:
     id: ${ID}
 - runFlow:
