@@ -232,11 +232,11 @@ name: Stories tour
     timeout: 10000
 - tapOn: "History \\(2\\)"
 - extendedWaitUntil:
-    visible: "VERSION 1"
+    visible: "Version 1"
     timeout: 10000
 - tapOn: "Restore this version"
 - extendedWaitUntil:
-    visible: "VERSION 3 · CURRENT"
+    visible: "Version 3 · current"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording

@@ -149,7 +149,7 @@ export function WaitingList() {
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="overline" muted>
-        WAITING FOR YOU
+        Waiting for you
       </Text>
       {w.offers.map((o) => (
         <OfferCard key={o.id} offer={o} />

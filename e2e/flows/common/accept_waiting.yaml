@@ -6,7 +6,7 @@ appId: host.exp.Exponent
     timeout: 15000
 - tapOn: ".* waiting for you"
 - extendedWaitUntil:
-    visible: "WAITING FOR YOU"
+    visible: "Waiting for you"
     timeout: 10000
 - tapOn:
     id: ${BUTTON}
