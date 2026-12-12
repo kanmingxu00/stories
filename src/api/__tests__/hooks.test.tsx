@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import type { AuthApi, StoriesApi } from '@/api/contract';
-import { useDeleteStory, useEditStory, useUpdateProfile } from '@/api/hooks';
+import { useDeleteStory, useEditStory, useGrantManager, useRevokeManager, useUpdateProfile } from '@/api/hooks';
 
 // US-EXPORT-03: a story deleted, edited or renamed never lingers in a book that is already open.
 const clients: QueryClient[] = [];
@@ -20,6 +20,8 @@ function setup() {
     deleteStory: jest.fn(async () => undefined),
     editStory: jest.fn(async () => undefined),
     updateProfile: jest.fn(async () => undefined),
+    grantManager: jest.fn(async () => undefined),
+    revokeManager: jest.fn(async () => undefined),
   } as unknown as StoriesApi;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
@@ -29,8 +31,10 @@ function setup() {
   // The key the book screen uses.
   client.setQueryData(['book', 'walter'], []);
   client.setQueryData(['book', 'june'], []);
+  client.setQueryData(['story', 's1'], {});
   const invalidated = (id: string) => client.getQueryState(['book', id])?.isInvalidated;
-  return { wrapper, invalidated };
+  const storyInvalidated = () => client.getQueryState(['story', 's1'])?.isInvalidated;
+  return { wrapper, invalidated, storyInvalidated };
 }
 
 describe('book cache', () => {
@@ -54,5 +58,23 @@ describe('book cache', () => {
     const { result } = await renderHook(() => useUpdateProfile(), { wrapper });
     await act(() => result.current.mutateAsync({ id: 'walter', name: 'Walt Rivera', bio: '' }));
     expect(invalidated('walter')).toBe(true);
+  });
+});
+
+// FN-R2-07: a story says who else looks after the people in it, so adding or
+// removing a manager refreshes open stories too.
+describe('story cache after a change of manager', () => {
+  it('is invalidated when a manager is added', async () => {
+    const { wrapper, storyInvalidated } = setup();
+    const { result } = await renderHook(() => useGrantManager(), { wrapper });
+    await act(() => result.current.mutateAsync({ profileId: 'walter', email: 'sam@example.com' }));
+    expect(storyInvalidated()).toBe(true);
+  });
+
+  it('is invalidated when a manager is removed', async () => {
+    const { wrapper, storyInvalidated } = setup();
+    const { result } = await renderHook(() => useRevokeManager(), { wrapper });
+    await act(() => result.current.mutateAsync({ profileId: 'walter', accountId: 'acc-sam' }));
+    expect(storyInvalidated()).toBe(true);
   });
 });

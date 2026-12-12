@@ -2,7 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
-import type { AccountRef, ProfileDetail, StorySort } from '@/api/contract';
+import type { AccountRef, OfferAnswer, ProfileDetail, StorySort } from '@/api/contract';
 import {
   useGrantManager,
   useProfile,
@@ -16,7 +16,7 @@ import {
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
 import { RememberControl, rememberedLine } from '@/ui/Remembered';
-import { CantOpen } from '@/ui/ErrorState';
+import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { StoryList } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -36,7 +36,10 @@ export default function PersonScreen() {
   if (!profile.data) {
     return (
       <Screen>
-        <CantOpen body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
+        <CantOpen
+          body={profile.error?.message ?? "This person doesn't exist or you don't have access."}
+          onRetry={canRetry(profile.error) ? () => profile.refetch() : undefined}
+        />
       </Screen>
     );
   }
@@ -290,17 +293,28 @@ function DetailsEditor({ profile }: { profile: ProfileDetail }) {
   );
 }
 
+function refusedLine(answer: OfferAnswer, heading: string): string {
+  return answer.kind === 'claim'
+    ? `${answer.who} said they're not ${heading}.`
+    : `${answer.who} said no thanks to looking after ${heading}.`;
+}
+
 function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: string }) {
   const cancel = useCancelOffer();
   const offer = profile.pendingOffer;
   if (!offer) {
+    const answer = profile.lastOfferAnswer;
     return (
-      <Button
-        testID="give-profile"
-        kind="secondary"
-        label={`Hand over ${heading}'s page`}
-        onPress={() => router.push({ pathname: '/person/[id]/give', params: { id: profile.id } })}
-      />
+      <View style={{ gap: space.xs }}>
+        {/* A refusal is told to the sender in one plain line, never pressed (ACT-R2-01, G3). */}
+        {answer ? <Text muted>{refusedLine(answer, heading)}</Text> : null}
+        <Button
+          testID="give-profile"
+          kind="secondary"
+          label={`Hand over ${heading}'s page`}
+          onPress={() => router.push({ pathname: '/person/[id]/give', params: { id: profile.id } })}
+        />
+      </View>
     );
   }
   return (

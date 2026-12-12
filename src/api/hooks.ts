@@ -131,7 +131,8 @@ export function useGrantManager() {
   const { api } = useApis();
   return useInvalidating(
     ({ profileId, email }: { profileId: string; email: string }) => api.grantManager(profileId, email),
-    ({ profileId }) => [keys.profile(profileId)],
+    // Stories name who else looks after the people in them (lookedAfterBy).
+    ({ profileId }) => profileKeys(profileId),
   );
 }
 

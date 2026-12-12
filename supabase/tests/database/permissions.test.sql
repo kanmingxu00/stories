@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(64);
+select plan(80);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -210,6 +210,88 @@ select is(api.get_profile(pg_temp.id('ray')) -> 'passedYear', 'null'::jsonb, 'ta
 reset role;
 select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('ray')
   and action in ('profile.remembered', 'profile.remembered_cleared')), 2, 'setting and clearing are audited');
+
+-- ---------------------------------------------------------------------------
+-- FN-R2-01 / US-NOTIF-02: an answer names the person, with only the name the
+-- asker saw when asking. ACT-R2-01 / US-CLAIM-06: a refused offer is told
+-- only to the owner who sent it. FN-R2-06: marking someone remembered audits
+-- each request it closes.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.rosa', api.create_profile('Priya Rivera', 'Aunt Priya')::text, true);
+select set_config('t.lou', api.create_profile('Dev Rivera', 'Uncle Dev')::text, true);
+select api.grant_manager(pg_temp.id('rosa'), 'manager@test.local');
+select set_config('t.picnic', api.create_story(pg_temp.id('me'), 'Picnic',
+  pg_temp.tok('Aunt Priya', 'rosa') || ' and ' || pg_temp.tok('Uncle Dev', 'lou') || ' brought pie.', '{"from":{"year":1999}}')::text, true);
+select api.share_story(pg_temp.id('picnic'), 'stranger@test.local');
+reset role;
+
+select pg_temp.as_user('stranger');
+select set_config('t.rosareq', api.request_profile(pg_temp.id('rosa'), 'manage')::text, true);
+select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() -> 'myRequests') r
+  where r ->> 'id' = current_setting('t.rosareq')), 'Priya Rivera', 'the asker''s request carries the name they saw, not the owner''s own name for her');
+reset role;
+select pg_temp.as_user('manager');
+select is((select count(*)::int from jsonb_array_elements(api.waiting() -> 'myRequests') r
+  where r ->> 'id' = current_setting('t.rosareq')), 0, 'someone else''s request is not in my requests');
+reset role;
+select pg_temp.as_user('owner');
+select api.update_profile(pg_temp.id('rosa'), 'Priya Maria Rivera', '');
+select api.respond_request(pg_temp.id('rosareq'), false);
+reset role;
+select pg_temp.as_user('stranger');
+select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() -> 'myRequests') r
+  where r ->> 'id' = current_setting('t.rosareq')), 'Priya Rivera', 'a declined answer names her, and a later rename does not reach the asker');
+select is((select r ->> 'status' from jsonb_array_elements(api.waiting() -> 'myRequests') r
+  where r ->> 'id' = current_setting('t.rosareq')), 'declined', 'the asker sees the answer');
+reset role;
+
+-- A refused offer, told to its sender only.
+select pg_temp.as_user('owner');
+select set_config('t.rosaoffer', (api.offer_profile(pg_temp.id('rosa'), 'stranger@test.local', 'owner', true) ->> 'id'), true);
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer', 'null'::jsonb, 'nothing to tell while the offer is waiting');
+reset role;
+select pg_temp.as_user('stranger');
+select api.respond_offer(pg_temp.id('rosaoffer'), false);
+reset role;
+select pg_temp.as_user('owner');
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer' ->> 'who', 'stranger@test.local', 'the sender is told who said no thanks, by the email they used');
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer' ->> 'kind', 'owner', 'and to what');
+reset role;
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer', 'null'::jsonb, 'a manager is not told about the owner''s offer');
+reset role;
+select pg_temp.as_user('owner');
+select set_config('t.rosaoffer2', (api.offer_profile(pg_temp.id('rosa'), 'newbie@test.local', 'owner', true) ->> 'id'), true);
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer', 'null'::jsonb, 'a new offer clears the old answer');
+select api.cancel_offer(pg_temp.id('rosaoffer2'));
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer', 'null'::jsonb, 'a cancelled offer is not a refusal');
+reset role;
+update app.profile_offers set decided_at = now() - interval '31 days' where id = pg_temp.id('rosaoffer');
+update app.profile_offers set created_at = now() - interval '40 days' where id = pg_temp.id('rosaoffer2');
+update app.profile_offers set created_at = now() - interval '39 days' where id = pg_temp.id('rosaoffer');
+select pg_temp.as_user('owner');
+select is(api.get_profile(pg_temp.id('rosa')) -> 'lastOfferAnswer', 'null'::jsonb, 'a refusal is told for 30 days, then let go');
+reset role;
+
+-- Marking someone remembered closes "this is me" requests, each audited.
+select pg_temp.as_user('stranger');
+select set_config('t.loureq', api.request_profile(pg_temp.id('lou'), 'claim')::text, true);
+reset role;
+select pg_temp.as_user('owner');
+select api.set_remembered(pg_temp.id('lou'), true, null);
+reset role;
+select is((select status from app.profile_requests where id = pg_temp.id('loureq')), 'declined', 'marking closes the pending "this is me" request');
+select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('lou') and action = 'profile.request_declined'
+  and target_account_id = 'aaaaaaaa-0000-4000-8000-000000000003'), 1, 'each closed request is audited, naming the asker');
+select is((select actor_id from app.audit_events where profile_id = pg_temp.id('lou') and action = 'profile.request_declined'),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'by the owner who marked them');
+select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('lou') and action = 'profile.offer_cancelled'), 0,
+  'no offer audit when there was no offer to end');
+select pg_temp.as_user('stranger');
+select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() -> 'myRequests') r
+  where r ->> 'id' = current_setting('t.loureq')), 'Dev Rivera', 'the closed request still names him for the asker');
+reset role;
 
 select * from finish();
 rollback;
