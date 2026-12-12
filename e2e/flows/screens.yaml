@@ -74,7 +74,7 @@ name: Stories screens
     direction: UP
 - tapOn: ".* waiting for you"
 - scrollUntilVisible:
-    element: "WAITING FOR YOU"
+    element: "Waiting for you"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 12-you-waiting
@@ -157,7 +157,7 @@ name: Stories screens
     timeout: 60000
 - tapOn: "History \\(2\\)"
 - scrollUntilVisible:
-    element: "VERSION 1"
+    element: "Version 1"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 23-history

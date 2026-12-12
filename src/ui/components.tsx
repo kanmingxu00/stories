@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { screenBottomPadding } from './insets';
 import { radius, space, type, useTheme, type Palette } from './theme';
 
 type Variant = keyof typeof type;
@@ -76,7 +77,7 @@ export function Screen({
         contentContainerStyle={{
           paddingTop: tab ? insets.top + space.lg : space.lg,
           paddingHorizontal: space.lg,
-          paddingBottom: (tab ? 96 : insets.bottom) + space.xl,
+          paddingBottom: screenBottomPadding({ tab, safeBottom: insets.bottom }),
           gap: space.lg,
         }}>
         {title ? (
@@ -132,9 +133,10 @@ export function Button({
   testID?: string;
 }) {
   const t = useTheme();
-  const bg = { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
-  const fg = { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: t.accent }[kind];
-  const border = kind === 'secondary' ? t.border : 'transparent';
+  // Disabled buttons of every kind are neutral, so the field to fill in stays the focal point (D9).
+  const bg = disabled ? t.surfaceSunken : { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
+  const fg = disabled ? t.textMuted : { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: t.accent }[kind];
+  const border = disabled || kind === 'secondary' ? t.border : 'transparent';
   return (
     <Pressable
       testID={testID}
@@ -146,7 +148,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         small && styles.buttonSmall,
-        { backgroundColor: bg, borderColor: border, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        { backgroundColor: bg, borderColor: border, opacity: !disabled && pressed ? 0.8 : 1 },
       ]}>
       <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{label}</Text>
     </Pressable>
@@ -238,7 +240,7 @@ export function Field({
   return (
     <View style={{ gap: space.xs }}>
       <Text variant="overline" muted>
-        {label.toUpperCase()}
+        {label}
       </Text>
       <TextInput
         {...rest}
@@ -249,7 +251,7 @@ export function Field({
           multiline ? type.body : type.ui,
           styles.input,
           multiline && { minHeight: 180, textAlignVertical: 'top' },
-          { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.border },
+          { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.inputBorder },
           style as StyleProp<TextStyle>,
         ]}
       />
@@ -270,7 +272,7 @@ export function SectionHeader({ title, action }: { title: string; action?: React
   return (
     <View style={styles.sectionHeader}>
       <Text variant="overline" muted>
-        {title.toUpperCase()}
+        {title}
       </Text>
       {action}
     </View>
@@ -334,7 +336,7 @@ const styles = StyleSheet.create({
   },
   segmentStacked: { flex: 0, alignSelf: 'stretch' },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: space.md,
     paddingVertical: space.md,

@@ -77,7 +77,7 @@ export function OccurredPicker({
   return (
     <View style={{ gap: space.md }}>
       <Text variant="overline" muted>
-        WHEN DID IT HAPPEN?
+        When did it happen?
       </Text>
       <Segmented
         label="Date precision"

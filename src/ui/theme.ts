@@ -10,6 +10,8 @@ const light = {
   surface: '#FFFCF7',
   surfaceSunken: '#EFE6D8',
   border: '#E3D7C6',
+  /** Edge of a text field, its only outline: >= 3:1 on background and surface (G2.2). */
+  inputBorder: '#968676',
   text: '#2B231D',
   textMuted: '#6E6157',
   accent: '#A4492A',
@@ -26,6 +28,7 @@ const dark: typeof light = {
   surface: '#26201C',
   surfaceSunken: '#14110F',
   border: '#3A322C',
+  inputBorder: '#85776B',
   text: '#F3EAE0',
   textMuted: '#B3A598',
   accent: '#E08A64',
@@ -39,6 +42,8 @@ const dark: typeof light = {
 
 export type Palette = typeof light;
 
+export const palettes = { light, dark } as const;
+
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 18, pill: 999 } as const;
 
@@ -50,8 +55,9 @@ export const type = {
   heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
   body: { fontFamily: serif, fontSize: 17, lineHeight: 26 },
   ui: { fontSize: 16, lineHeight: 22 },
-  caption: { fontSize: 13, lineHeight: 18 },
-  overline: { fontSize: 12, lineHeight: 16, fontWeight: '600' as const, letterSpacing: 0.8 },
+  // Meaningful text is at least 15 pt (D9); labels are sentence case, never capitals.
+  caption: { fontSize: 15, lineHeight: 20 },
+  overline: { fontSize: 15, lineHeight: 20, fontWeight: '600' as const },
 };
 
 export function useTheme(): Palette {

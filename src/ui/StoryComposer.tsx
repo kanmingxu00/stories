@@ -149,7 +149,7 @@ export function StoryComposer({
     <View style={{ gap: space.xl }}>
       <View style={{ gap: space.sm }}>
         <Text variant="overline" muted>
-          WHO IS TELLING IT?
+          Who is telling it?
         </Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {tellers.map((id) => (
@@ -167,7 +167,7 @@ export function StoryComposer({
 
       <View style={{ gap: space.xs }}>
         <Text variant="overline" muted>
-          STORY
+          Story
         </Text>
         {/* Above the input so the keyboard never covers the suggestions. */}
         {active ? (
@@ -213,7 +213,7 @@ export function StoryComposer({
               textAlignVertical: 'top',
               color: t.text,
               backgroundColor: t.surface,
-              borderColor: t.border,
+              borderColor: t.inputBorder,
               borderWidth: 1,
               borderRadius: radius.md,
               padding: space.md,

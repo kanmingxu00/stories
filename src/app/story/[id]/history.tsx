@@ -33,7 +33,7 @@ export default function HistoryScreen() {
   return (
     <Screen subtitle="Every change is kept. Restoring copies an old version forward.">
       {versions.map((v) => {
-        const heading = `Version ${v.number}${v.id === currentId ? ' · current' : ''}`.toUpperCase();
+        const heading = `Version ${v.number}${v.id === currentId ? ' · current' : ''}`;
         if (v.kind === 'deleted') {
           return (
             <Card key={v.id}>
