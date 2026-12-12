@@ -26,6 +26,10 @@ export type ProfileSummary = {
   isGhost: boolean;
   isSelf: boolean;
   storyCount: number;
+  /** Marked by the owner as having passed away (decision 10). Remembered profiles can't be claimed. */
+  isRemembered?: boolean;
+  /** The year they died, if the owner gave one. */
+  passedYear?: number | null;
 };
 
 export type AccountRef = { id: string; displayName: string };
@@ -202,6 +206,10 @@ export interface StoriesApi {
   createProfile(input: { name: string; label?: string; bio?: string }): Promise<string>;
   updateProfile(id: string, input: { name: string; bio: string }): Promise<void>;
   setLabel(id: string, label: string): Promise<void>;
+  /** Owner only: mark someone as passed away (year optional), or take the marker off. */
+  setRemembered(profileId: string, remembered: boolean, year?: number | null): Promise<void>;
+  /** Whether someone you can see (in a story or your people) is remembered. */
+  isRemembered(profileId: string): Promise<boolean>;
   grantManager(profileId: string, email: string): Promise<void>;
   revokeManager(profileId: string, accountId: string): Promise<void>;
   transferOwnership(profileId: string, target: { accountId: string } | { email: string }): Promise<void>;

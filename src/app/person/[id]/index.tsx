@@ -15,6 +15,7 @@ import {
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { Button, Card, EmptyState, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { RememberControl, rememberedLine } from '@/ui/Remembered';
 import { StoryList } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -59,6 +60,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
       <View style={{ gap: space.xs }}>
         <Text variant="display">{heading}</Text>
         {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
+        {profile.isRemembered ? <Text muted>{rememberedLine(profile)}</Text> : null}
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
       </View>
 
@@ -74,7 +76,9 @@ function Person({ profile }: { profile: ProfileDetail }) {
           />
         ) : null}
         <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
-        {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}
+        {isOwner && !profile.isSelf && (!profile.isRemembered || profile.pendingOffer) ? (
+          <GiveCard profile={profile} heading={heading} />
+        ) : null}
       </View>
 
       <View style={{ gap: space.sm }}>
@@ -126,6 +130,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
       {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
       <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
       <DetailsEditor profile={profile} />
+      {isOwner && profile.isGhost && !profile.isSelf ? <RememberControl profile={profile} heading={heading} /> : null}
     </Screen>
   );
 }

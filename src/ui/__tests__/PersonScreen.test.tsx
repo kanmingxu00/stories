@@ -55,6 +55,7 @@ jest.mock('@/api/hooks', () => {
     useGrantManager: idle,
     useRevokeManager: idle,
     useSetLabel: idle,
+    useSetRemembered: idle,
     useTransferOwnership: idle,
     useUpdateProfile: idle,
   };
