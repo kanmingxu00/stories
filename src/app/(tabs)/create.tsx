@@ -54,7 +54,7 @@ export default function CreateScreen() {
   return (
     <Screen tab title="New story" subtitle="Write down a memory about someone.">
       <StoryComposer
-        key={seed.n}
+        key={`${seed.n}-${teller}-${about?.id ?? ''}`}
         initial={initial}
         profiles={list}
         submitLabel="Save story"

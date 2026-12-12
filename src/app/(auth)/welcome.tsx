@@ -25,6 +25,7 @@ export default function WelcomeScreen() {
   const [name, setName] = useState('');
   const [claim, setClaim] = useState<IncomingOffer | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [declineFailed, setDeclineFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -87,8 +88,9 @@ export default function WelcomeScreen() {
             label="Not me"
             onPress={() => {
               setSkipped((s) => [...s, offer.id]);
-              // If this fails the offer has usually ended already; either way it isn't asked again here.
-              respond.mutateAsync({ offerId: offer.id, accept: false }).catch(() => {});
+              setDeclineFailed(false);
+              // Hidden here either way; only say it's remembered once the server has it.
+              respond.mutateAsync({ offerId: offer.id, accept: false }).catch(() => setDeclineFailed(true));
             }}
           />
         </View>
@@ -98,7 +100,13 @@ export default function WelcomeScreen() {
 
   return (
     <Screen tab title="Welcome">
-      {skipped.length > 0 && !claim ? <Text muted>{"Got it. We won't ask you about this again."}</Text> : null}
+      {skipped.length > 0 && !claim ? (
+        <Text muted>
+          {declineFailed
+            ? "Got it. We couldn't save that just now, so you may be asked again later."
+            : "Got it. We won't ask you about this again."}
+        </Text>
+      ) : null}
       <Field
         testID="display-name"
         label="Your name"
