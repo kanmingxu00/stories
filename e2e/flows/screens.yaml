@@ -303,8 +303,7 @@ name: Stories screens
     env:
       ID: code
 - inputText: ${output.code}
-- tapOn:
-    id: "verify-code"
+# The 6th digit signs in by itself (no tap on "verify-code").
 - scrollUntilVisible:
     element:
       id: "claim-yes"

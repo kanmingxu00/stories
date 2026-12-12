@@ -35,15 +35,25 @@ export default function SignInScreen() {
     });
 
   // On success the session changes and the router moves on by itself.
-  const verify = () => run(() => auth.verifyCode(email, code));
+  const verify = (value = code) => run(() => auth.verifyCode(email, value));
 
+  // Sign in as soon as the 6th digit arrives (typed or from the iOS code
+  // suggestion); the Sign in button stays for a retry after an error.
+  const onCodeChange = (text: string) => {
+    const next = text.replace(/\D/g, '').slice(0, 6);
+    setCode(next);
+    if (next.length === 6 && next !== code && !busy) verify(next);
+  };
+
+  // The code step drops the tagline so the code field sits near the top at large text.
   return (
-    <Screen tab title="Stories" subtitle="Keep the stories of the people you love.">
+    <Screen tab title="Stories" subtitle={step === 'email' ? 'Keep the stories of the people you love.' : undefined}>
       {step === 'email' ? (
         <View style={{ gap: space.lg }}>
           <Field
             testID="email"
             label="Email"
+            autoFocus
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -61,15 +71,16 @@ export default function SignInScreen() {
           <Field
             testID="code"
             label="Code"
+            autoFocus
             value={code}
-            onChangeText={(c) => setCode(c.replace(/\D/g, '').slice(0, 6))}
+            onChangeText={onCodeChange}
             keyboardType="number-pad"
             textContentType="oneTimeCode"
             autoComplete="one-time-code"
             placeholder="123456"
-            onSubmitEditing={verify}
+            onSubmitEditing={() => verify()}
           />
-          <Button testID="verify-code" label={busy ? 'Checking…' : 'Sign in'} onPress={verify} disabled={busy || code.length !== 6} />
+          <Button testID="verify-code" label={busy ? 'Checking…' : 'Sign in'} onPress={() => verify()} disabled={busy || code.length !== 6} />
           <Button kind="ghost" label="Use a different email" onPress={() => { setStep('email'); setCode(''); }} />
         </View>
       )}
