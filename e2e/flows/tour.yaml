@@ -38,7 +38,8 @@ name: Stories tour
     env:
       NAME: Alex
 - extendedWaitUntil:
-    visible: "No stories yet"
+    visible:
+      id: "starter-question"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -105,7 +106,7 @@ name: Stories tour
 # --- 03 A story about Dad (it must mention someone) ------------------------
 - startRecording: e2e/artifacts/03-story-about-dad
 - tapOn: "Dad"
-- tapOn: "Tell a story about Dad"
+- tapOn: "Write a story about Dad"
 - runFlow:
     file: common/focus.yaml
     env:

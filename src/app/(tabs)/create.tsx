@@ -31,7 +31,7 @@ export default function CreateScreen() {
 
   if (!profiles.data) {
     return (
-      <Screen tab title="New story">
+      <Screen tab title="Write a story">
         <ActivityIndicator />
       </Screen>
     );
@@ -52,7 +52,7 @@ export default function CreateScreen() {
   };
 
   return (
-    <Screen tab title="New story" subtitle="Write down a memory about someone.">
+    <Screen tab title="Write a story" subtitle="Write down a memory about someone.">
       <StoryComposer
         key={`${seed.n}-${teller}-${about?.id ?? ''}`}
         initial={initial}
@@ -63,7 +63,7 @@ export default function CreateScreen() {
         onSubmit={async (draft) => {
           const id = await createStory.mutateAsync(draft);
           setSeed((s) => ({ n: s.n + 1 }));
-          router.push(`/story/${id}`);
+          router.push({ pathname: '/story/[id]', params: { id, saved: '1' } });
         }}
       />
     </Screen>

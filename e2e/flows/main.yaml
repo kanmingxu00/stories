@@ -19,7 +19,8 @@ name: Stories end to end
     env:
       NAME: Alex
 - extendedWaitUntil:
-    visible: "No stories yet"
+    visible:
+      id: "starter-question"
     timeout: 10000
 - takeScreenshot: e2e/artifacts/02-alex-empty-home
 
@@ -47,7 +48,7 @@ name: Stories end to end
     visible:
       id: "story-title"
     timeout: 10000
-- assertVisible: "New story"
+- assertVisible: "Write a story"
 - takeScreenshot: e2e/artifacts/03-composer-about-dad
 
 # --- A story about Dad: blocked until someone is mentioned -------------------
@@ -146,7 +147,8 @@ name: Stories end to end
     env:
       NAME: Sam
 - extendedWaitUntil:
-    visible: "No stories yet"
+    visible:
+      id: "starter-question"
     timeout: 10000
 - assertNotVisible: "Fishing at the lake"
 - takeScreenshot: e2e/artifacts/07-sam-sees-nothing

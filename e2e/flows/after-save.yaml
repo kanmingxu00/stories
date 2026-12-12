@@ -1,0 +1,93 @@
+# Guard for JOY-05, ACT-06, VC-22 (after-save next step).
+# US-COMPOSE-01: right after "Save story" the story screen says where it went
+# ("Saved to Dad's stories.") and the line stays put (no timer).
+# US-HOME-05 / US-PROMPT-02: the next step names Dad and opens the composer
+# already about him. Opened later from Home, the story shows no saved line.
+# Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
+# and Metro on :8082 as in stories-improve O2; run directly with
+#   ~/.maestro/bin/maestro test e2e/flows/after-save.yaml
+# Leaves only a deleted story behind: it deletes the one it writes.
+appId: host.exp.Exponent
+name: After save next step
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- tapOn: "Dad"
+- tapOn: "Write a story about Dad"
+- extendedWaitUntil:
+    visible:
+      id: "story-title"
+    timeout: 10000
+- assertVisible: "Write a story"
+- assertVisible: "About:"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "Whistling on the porch"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "taught me to whistle on the porch."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "submit-story"
+
+# The acknowledgement, naming Dad, on the first screen.
+- extendedWaitUntil:
+    visible: "Saved to Dad's stories."
+    timeout: 15000
+- assertVisible:
+    id: "write-another"
+# It stays: no timed dismissal. (A 6 s wait for text that never appears.)
+- extendedWaitUntil:
+    visible: "This text is never on screen"
+    timeout: 6000
+    optional: true
+- assertVisible: "Saved to Dad's stories."
+
+# The next step opens the composer already about Dad.
+- tapOn: "Write another story about Dad"
+- extendedWaitUntil:
+    visible:
+      id: "story-title"
+    timeout: 10000
+- assertVisible: "Write a story"
+- assertVisible: "About:"
+- assertVisible: "Dad"
+
+# Opened later from Home there is no saved line. Then clean up.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Whistling on the porch"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Whistling on the porch"
+- extendedWaitUntil:
+    visible:
+      id: "edit-story"
+    timeout: 15000
+- assertNotVisible: "Saved to Dad's stories."
+- scrollUntilVisible:
+    element: "Delete"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Delete"
+- tapOn: "Delete story"
+- waitForAnimationToEnd

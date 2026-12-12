@@ -29,7 +29,7 @@ name: People and You
 - assertNotVisible: "[0-9]+ stor(y|ies)"
 - tapOn: "Dad"
 - extendedWaitUntil:
-    visible: "Tell a story about Dad"
+    visible: "Write a story about Dad"
     timeout: 15000
 - assertVisible: "Walter Rivera"
 - assertNotVisible: ".*No account yet.*"
@@ -104,9 +104,9 @@ name: People and You
     visible:
       id: "story-title"
     timeout: 10000
-- assertVisible: "New story"
+- assertVisible: "Write a story"
 - assertVisible: "About:"
-- assertNotVisible: "Tell a story about Grandma"
+- assertNotVisible: "Write a story about Grandma"
 
 # You now names her.
 - runFlow:

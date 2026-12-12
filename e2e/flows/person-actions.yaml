@@ -20,7 +20,7 @@ name: Person page actions
       TAB: People
 - tapOn: "Dad"
 - extendedWaitUntil:
-    visible: "Tell a story about Dad"
+    visible: "Write a story about Dad"
     timeout: 15000
 
 # Both actions are on the first screen: tapOn with no scroll step before it.

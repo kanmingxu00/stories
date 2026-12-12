@@ -64,7 +64,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
 
       <View style={{ gap: space.sm }}>
         {!profile.isSelf ? (
-          <Button label={`Tell a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
+          <Button label={`Write a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
         ) : null}
         {profile.isGhost && !profile.isSelf ? (
           <Button
@@ -176,6 +176,10 @@ function AccessCard({
     }
   };
 
+  const addManager = async () => {
+    if (email.trim() && (await attempt(() => grant.mutateAsync({ profileId: profile.id, email })))) setEmail('');
+  };
+
   const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
     Alert.alert(
       `Hand ${profile.name} to ${name}?`,
@@ -228,15 +232,16 @@ function AccessCard({
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="sam@example.com"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={addManager}
           />
           <Row style={{ flexWrap: 'wrap' }}>
             <Button
               small
               label="Add as manager"
               disabled={!email.trim()}
-              onPress={async () => {
-                if (await attempt(() => grant.mutateAsync({ profileId: profile.id, email }))) setEmail('');
-              }}
+              onPress={addManager}
             />
           </Row>
         </View>
