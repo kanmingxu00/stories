@@ -6,6 +6,7 @@ import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdra
 
 import { arrive } from './arrival';
 import { Button, Card, Row, Text } from './components';
+import { LoadError } from './ErrorState';
 import { space } from './theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -145,6 +146,7 @@ export function WaitingList() {
   const answers = (w?.myRequests ?? [])
     .map((r) => ({ id: r.id, text: answerText(r, nameOf(r.profileId)) }))
     .filter((a): a is { id: string; text: string } => a.text !== null);
+  if (!w && waiting.error) return <LoadError what="what's waiting for you" onRetry={() => waiting.refetch()} />;
   if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
   return (
     <View style={{ gap: space.sm }}>

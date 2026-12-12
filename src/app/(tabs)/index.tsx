@@ -28,6 +28,8 @@ export default function HomeScreen() {
         hasNextPage={stories.hasNextPage}
         isFetchingNextPage={stories.isFetchingNextPage}
         fetchNextPage={() => stories.fetchNextPage()}
+        error={stories.error}
+        refetch={() => stories.refetch()}
         empty={
           <EmptyState
             title="No stories yet"

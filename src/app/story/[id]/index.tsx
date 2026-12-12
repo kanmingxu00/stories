@@ -17,6 +17,7 @@ import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } 
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
+import { CantOpen } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -35,7 +36,7 @@ export default function StoryScreen() {
   if (!story.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
+        <CantOpen body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
       </Screen>
     );
   }

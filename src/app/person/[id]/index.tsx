@@ -14,8 +14,9 @@ import {
   useUpdateProfile,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { Button, Card, EmptyState, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
 import { RememberControl, rememberedLine } from '@/ui/Remembered';
+import { CantOpen } from '@/ui/ErrorState';
 import { StoryList } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -35,7 +36,7 @@ export default function PersonScreen() {
   if (!profile.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
+        <CantOpen body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
       </Screen>
     );
   }
@@ -125,6 +126,8 @@ function Person({ profile }: { profile: ProfileDetail }) {
           hasNextPage={stories.hasNextPage}
           isFetchingNextPage={stories.isFetchingNextPage}
           fetchNextPage={() => stories.fetchNextPage()}
+          error={stories.error}
+          refetch={() => stories.refetch()}
           empty={<Text muted>No stories yet.</Text>}
         />
       </View>
