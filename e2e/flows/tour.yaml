@@ -127,6 +127,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -159,10 +160,12 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "occurred-change"
+    centerElement: true
 - tapOn:
     id: "occurred-change"
 - scrollUntilVisible:
     element: "Decade"
+    centerElement: true
 - tapOn: "Decade"
 - runFlow:
     file: common/focus.yaml
@@ -174,6 +177,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -226,6 +230,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -253,6 +258,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "share-email"
+    centerElement: true
 - runFlow:
     file: common/focus.yaml
     env:
@@ -287,6 +293,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "leave-story"
+    centerElement: true
 - waitForAnimationToEnd
 - stopRecording
 - runFlow: common/sign_out.yaml
@@ -309,6 +316,7 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "access-email"
+    centerElement: true
 - runFlow:
     file: common/focus.yaml
     env:
@@ -351,6 +359,7 @@ name: Stories tour
 - tapOn: "Story: Saturday biscuits\\..*"
 - scrollUntilVisible:
     element: "Delete"
+    centerElement: true
 - tapOn: "Delete"
 - tapOn: "Delete story"
 - extendedWaitUntil:
@@ -414,6 +423,7 @@ name: Stories tour
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Manager: Rhea"
+    centerElement: true
 - waitForAnimationToEnd
 - stopRecording
 
@@ -423,6 +433,7 @@ name: Stories tour
     element:
       id: "give-profile"
     direction: UP
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - runFlow:
@@ -430,9 +441,8 @@ name: Stories tour
     env:
       ID: give-email
 - inputText: ${D_EMAIL}
-- runFlow: common/dismiss_keyboard.yaml
-- tapOn:
-    id: "send-offer"
+# Return sends the offer (TAP-R2-01).
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Offered to .*"
     timeout: 10000

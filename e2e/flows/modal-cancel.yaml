@@ -25,6 +25,7 @@ name: Modal sheets close with Cancel
     element: "Add a person"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Add a person"
 - extendedWaitUntil:
     visible:
@@ -41,12 +42,14 @@ name: Modal sheets close with Cancel
     element: "Dad(, .*)?"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - extendedWaitUntil:
@@ -69,12 +72,14 @@ name: Modal sheets close with Cancel
     element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "edit-story"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "edit-story"
 - extendedWaitUntil:
@@ -100,11 +105,13 @@ name: Modal sheets close with Cancel
     element: "Story: Saturday mornings in the kitchen\\..*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
     element: "Ask about June Rivera"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 # The chip and the sheet title share the words "Ask about June Rivera"; the
 # sheet is recognised by its Cancel button.
 - tapOn: "Ask about June Rivera"
@@ -125,12 +132,14 @@ name: Modal sheets close with Cancel
       id: "send-ask"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "send-ask"
 - scrollUntilVisible:
     element: "Sent.*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 # Wait well past the old 800 ms auto-dismiss (this step is expected to time
 # out; the assertion below is the check).
 - extendedWaitUntil:

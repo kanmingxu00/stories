@@ -25,6 +25,7 @@ name: Claim arrival
       id: "give-profile"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - runFlow:
@@ -32,9 +33,8 @@ name: Claim arrival
     env:
       ID: give-email
 - inputText: ${OFFER_EMAIL}
-- runFlow: common/dismiss_keyboard.yaml
-- tapOn:
-    id: "send-offer"
+# Return sends the offer (TAP-R2-01).
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Offered to .*"
     timeout: 10000
@@ -67,4 +67,5 @@ name: Claim arrival
     element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 30000
+    centerElement: true
 - assertNotVisible: "This is your page now, Walter"

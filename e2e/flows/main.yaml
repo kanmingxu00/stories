@@ -76,6 +76,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -111,10 +112,12 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "occurred-change"
+    centerElement: true
 - tapOn:
     id: "occurred-change"
 - scrollUntilVisible:
     element: "Decade"
+    centerElement: true
 - tapOn: "Decade"
 - runFlow:
     file: common/focus.yaml
@@ -126,6 +129,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -173,6 +177,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "access-email"
+    centerElement: true
 - runFlow:
     file: common/focus.yaml
     env:
@@ -224,6 +229,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "submit-story"
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -249,6 +255,7 @@ name: Stories end to end
     timeout: 10000
 - scrollUntilVisible:
     element: "Delete"
+    centerElement: true
 - tapOn: "Delete"
 - tapOn: "Delete story"
 - extendedWaitUntil:
@@ -272,6 +279,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "make-book"
+    centerElement: true
 - tapOn:
     id: "make-book"
 - extendedWaitUntil:
@@ -286,6 +294,7 @@ name: Stories end to end
 - scrollUntilVisible:
     element:
       id: "give-profile"
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - tapOn: "Someone to look after .*"
@@ -294,9 +303,8 @@ name: Stories end to end
     env:
       ID: give-email
 - inputText: ${B_EMAIL}
-- runFlow: common/dismiss_keyboard.yaml
-- tapOn:
-    id: "send-offer"
+# Return sends the offer (TAP-R2-01).
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Offer(ed)? to .*"
     timeout: 10000
