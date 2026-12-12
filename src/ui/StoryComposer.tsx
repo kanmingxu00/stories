@@ -163,7 +163,14 @@ export function StoryComposer({
         ) : null}
       </View>
 
-      <Field testID="story-title" label="Title (optional)" value={title} onChangeText={setTitle} placeholder="The summer of the flood" />
+      <Field
+        testID="story-title"
+        label="Title (optional)"
+        value={title}
+        onChangeText={setTitle}
+        placeholder="The summer of the flood"
+        inputAccessoryViewID={keyboardBarId}
+      />
 
       <View style={{ gap: space.xs }}>
         <Text variant="overline" muted>

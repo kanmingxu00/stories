@@ -6,7 +6,7 @@ import { useSetRemembered } from '@/api/hooks';
 import { Button, Card, Field, Row, Text } from '@/ui/components';
 
 /**
- * The passed-away marker (decision 10, US-MEMORIAL-01/-03). A remembered
+ * Remembering someone who has died (decision 10, US-MEMORIAL-01/-03). A remembered
  * profile shows "Remembered" (with the year if known) where a living person
  * would show nothing, and is never offered to anyone to claim. Only the owner
  * sets or clears it; the server enforces that (api.set_remembered).
@@ -43,11 +43,11 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
           testID="clear-remembered"
           kind="ghost"
           small
-          label="Remove the passed-away marker"
+          label="Undo remembered"
           onPress={() =>
-            Alert.alert(`Remove the marker for ${heading}?`, `${heading} won't be shown as remembered any more. Their stories stay as they are.`, [
+            Alert.alert(`Undo remembered for ${heading}?`, `${heading} won't be shown as remembered any more. Their stories stay as they are.`, [
               { text: 'Cancel', style: 'cancel' },
-              { text: 'Remove marker', onPress: () => save(false) },
+              { text: 'Undo remembered', onPress: () => save(false) },
             ])
           }
         />
@@ -57,7 +57,7 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
   }
 
   if (!open) {
-    return <Button testID="mark-remembered" kind="ghost" small label="Mark as passed away" onPress={() => setOpen(true)} />;
+    return <Button testID="mark-remembered" kind="ghost" small label="Mark as remembered" onPress={() => setOpen(true)} />;
   }
 
   const confirm = () => {

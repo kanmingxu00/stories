@@ -208,11 +208,14 @@ export function Segmented<T extends string>({
   value,
   onChange,
   label,
+  disabled,
 }: {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  /** Read-only, e.g. once the choice has been sent. */
+  disabled?: boolean;
 }) {
   const t = useTheme();
   // At the largest text sizes half-width options break words mid-way; stack them instead (G2.3).
@@ -221,15 +224,16 @@ export function Segmented<T extends string>({
     <View
       accessibilityRole="tablist"
       accessibilityLabel={label}
-      style={[styles.segmented, stacked && styles.segmentedStacked, { backgroundColor: t.surfaceSunken }]}>
+      style={[styles.segmented, stacked && styles.segmentedStacked, { backgroundColor: t.surfaceSunken }, disabled && { opacity: 0.6 }]}>
       {options.map((o) => {
         const selected = o.value === value;
         return (
           <Pressable
             key={o.value}
             onPress={() => onChange(o.value)}
+            disabled={disabled}
             accessibilityRole="tab"
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled }}
             style={[styles.segment, stacked && styles.segmentStacked, selected && { backgroundColor: t.surface }]}>
             <Text style={{ fontWeight: selected ? '600' : '400', textAlign: 'center' }}>
               {o.label}

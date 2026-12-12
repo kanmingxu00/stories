@@ -19,6 +19,7 @@ export default function GiveProfileScreen() {
 
   const name = profile.data ? (profile.data.label ?? profile.data.name) : '';
   const send = async () => {
+    if (!email.trim() || offer.isPending) return;
     await offer.mutateAsync({ profileId: id, email, kind, keepMe }).then(() => router.back(), () => {});
   };
 
@@ -43,6 +44,8 @@ export default function GiveProfileScreen() {
         autoComplete="email"
         keyboardType="email-address"
         placeholder="name@example.com"
+        returnKeyType="send"
+        onSubmitEditing={send}
       />
       <Row style={{ justifyContent: 'space-between' }}>
         <Text>Keep me as a manager</Text>

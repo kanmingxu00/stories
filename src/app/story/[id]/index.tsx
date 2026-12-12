@@ -72,8 +72,8 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
         onPress={() => restore.mutateAsync({ storyId: story.id, versionId: story.currentVersionId }).catch(fail)}
       />
       <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />
-      <Button
-        kind="danger"
+      <DangerLink
+        testID="purge-story"
         label="Delete permanently"
         disabled={!story.canPurge}
         onPress={() =>
@@ -263,15 +263,17 @@ function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnTy
  * A quiet text-only destructive action, so Delete never outweighs the story or
  * the main action. TODO: move into Button as a 'ghost danger' kind (components.tsx).
  */
-function DangerLink({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+function DangerLink({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       hitSlop={6}
       style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-      <Text color="danger" style={{ fontWeight: '600' }}>
+      <Text color={disabled ? 'textMuted' : 'danger'} style={{ fontWeight: '600' }}>
         {label}
       </Text>
     </Pressable>

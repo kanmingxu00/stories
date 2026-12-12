@@ -43,6 +43,8 @@ export default function CreateScreen() {
   const teller = list.find((p) => p.id === seed.teller)?.id ?? self?.id ?? null;
   const about = list.find((p) => p.id === seed.about && !p.isSelf);
   const aboutName = about ? (about.label ?? about.name) : null;
+  // Opened about someone, or to write down a story someone else told: start typing straight away.
+  const toldBySomeoneElse = teller != null && teller === seed.teller && teller !== self?.id;
 
   const initial: ComposerInitial = {
     tellerProfileId: teller,
@@ -59,7 +61,7 @@ export default function CreateScreen() {
         initial={initial}
         profiles={list}
         submitLabel="Save story"
-        focusBody={!!about}
+        focusBody={!!about || toldBySomeoneElse}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
         onSubmit={async (draft) => {
           const id = await createStory.mutateAsync(draft);

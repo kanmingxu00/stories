@@ -148,7 +148,7 @@ describe('US-MEMORIAL-01: the owner marks someone as passed away, after confirmi
     await fireEvent.press(screen.getByTestId('clear-remembered'));
     expect(mockSetRemembered).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0][2] ?? [];
-    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Remove marker']);
+    expect(buttons.map((b) => b.text)).toEqual(['Cancel', 'Undo remembered']);
     await buttons[1].onPress?.();
     expect(mockSetRemembered).toHaveBeenCalledWith({ profileId: JUNE_ID, remembered: false });
     alert.mockRestore();
