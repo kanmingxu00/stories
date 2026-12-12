@@ -14,6 +14,14 @@ export function audienceSentence(names: string[]): string {
   return names.length ? `${base}, including ${list(names)}.` : `${base}.`;
 }
 
+/**
+ * Said once above a list of stories the viewer can change (VC-R2-03, JOY-R2-01),
+ * instead of under every card. The list does not carry each story's readers,
+ * so it names every group the server lets read one and is never narrower (G1.2).
+ */
+export const listAudience =
+  "The people in each story, and whoever looks after them, can see it. So can anyone it's shared with.";
+
 export const shareHint = 'They, and whoever looks after them, can read it but not change or delete it.';
 
 /** `sharedByName`: who actually shared it (story_audience.added_by), not who wrote it. */

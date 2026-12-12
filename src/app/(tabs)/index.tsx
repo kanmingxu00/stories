@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { StorySort } from '@/api/contract';
 import { useStories } from '@/api/hooks';
 import { Screen, Segmented } from '@/ui/components';
-import { StarterQuestion } from '@/ui/NextStory';
+import { NextStep, StarterQuestion } from '@/ui/NextStory';
 import { StoryList } from '@/ui/story';
 import { WaitingBanner } from '@/ui/Waiting';
 
@@ -23,6 +23,7 @@ export default function HomeScreen() {
           { value: 'occurred', label: 'When it happened' },
         ]}
       />
+      {stories.data?.pages.some((p) => p.items.length > 0) ? <NextStep /> : null}
       <StoryList
         pages={stories.data?.pages}
         hasNextPage={stories.hasNextPage}

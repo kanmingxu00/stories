@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
 import type { LiveStory, Story, StoryPerson } from '@/api/contract';
+import { listAudience } from '@/domain/audience';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
 
@@ -56,9 +57,10 @@ export function StoryMeta({ story }: { story: LiveStory }) {
 }
 
 /**
- * Who can see a story, on cards a co-owner sees. The list does not carry the
- * audience, so this names every group the server lets read it and is never
- * narrower (G1.2). Readers are not told the audience (decisions.md, 2026-11-26).
+ * Who can see a story, in a co-owner card's VoiceOver name. The list does not
+ * carry the audience, so this names every group the server lets read it and is
+ * never narrower (G1.2). On screen it is said once per list (listAudience), not
+ * under every card. Readers are not told the audience (decisions.md, 2026-11-26).
  */
 export const cardAudience = "Visible to the people in it, anyone it's shared with, and whoever looks after them.";
 
@@ -119,11 +121,6 @@ export function StoryCard({ story }: { story: Story }) {
           Edited
         </Text>
       ) : null}
-      {story.access !== 'reader' ? (
-        <Text variant="ui" muted>
-          {cardAudience}
-        </Text>
-      ) : null}
     </Card>
   );
 }
@@ -154,8 +151,15 @@ export function StoryList({
   if (!pages && error && refetch) return <LoadError what="stories" onRetry={refetch} />;
   if (!pages) return <ActivityIndicator />;
   if (stories.length === 0) return <>{empty}</>;
+  // Readers are only told "Shared with you", so the wider rule shows only over stories you can change.
+  const canChangeAny = stories.some((s) => s.access !== 'reader');
   return (
     <>
+      {canChangeAny ? (
+        <Text testID="list-audience" variant="ui" muted>
+          {listAudience}
+        </Text>
+      ) : null}
       {stories.map((s) => (
         <StoryCard key={s.id} story={s} />
       ))}

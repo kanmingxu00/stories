@@ -6,6 +6,7 @@ import HomeScreen from '@/app/(tabs)/index';
 
 const mockPush = jest.fn();
 const mockProfiles: { current: ProfileSummary[] } = { current: [] };
+const mockItems: { current: unknown[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
@@ -17,7 +18,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('@/api/hooks', () => ({
   useStories: () => ({
-    data: { pages: [{ items: [] }] },
+    data: { pages: [{ items: mockItems.current }] },
     hasNextPage: false,
     isFetchingNextPage: false,
     fetchNextPage: jest.fn(),
@@ -48,7 +49,10 @@ const person = (over: Partial<ProfileSummary>): ProfileSummary => ({
 const self = person({ id: 'me', name: 'Alex Rivera', isSelf: true });
 const dad = person({ id: 'dad', name: 'Walter Rivera', label: 'Dad' });
 
-beforeEach(() => mockPush.mockReset());
+beforeEach(() => {
+  mockPush.mockReset();
+  mockItems.current = [];
+});
 
 describe('Home with no stories', () => {
   it('US-HOME-05 asks a starter question instead of a deficit label', async () => {
@@ -57,7 +61,7 @@ describe('Home with no stories', () => {
     expect(screen.queryByText('No stories yet')).toBeNull();
     expect(screen.getByText('What is one thing you remember about a parent or grandparent?')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Write a story' }));
-    expect(mockPush).toHaveBeenCalledWith('/create');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { prompt: 'starter' } });
   });
 
   it('US-HOME-05 / US-PROMPT-02 names a person you look after and opens the composer about them', async () => {
@@ -66,6 +70,29 @@ describe('Home with no stories', () => {
     expect(screen.queryByText('No stories yet')).toBeNull();
     expect(screen.getByText('What did Dad teach you?')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Write a story about Dad' }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'dad' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'dad', prompt: 'starter' } });
+  });
+});
+
+describe('Home with stories', () => {
+  const grandma = person({ id: 'june', name: 'June Rivera', label: 'Grandma', storyCount: 1 });
+
+  it('US-HOME-05 / ACT-06 offers one named next step, with no numbers or urgency', async () => {
+    mockItems.current = [{ id: 's1' }];
+    mockProfiles.current = [self, { ...dad, storyCount: 4 }, grandma];
+    await render(<HomeScreen />);
+    const next = screen.getByTestId('home-next-step');
+    expect(screen.getAllByRole('button', { name: /^Write a story about/ })).toHaveLength(1);
+    const btn = screen.getByRole('button', { name: 'Write a story about Grandma' });
+    expect(next).toHaveTextContent(/^[^0-9]*$/);
+    await fireEvent.press(btn);
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'june' } });
+  });
+
+  it('shows no next step when there is nobody else yet', async () => {
+    mockItems.current = [{ id: 's1' }];
+    mockProfiles.current = [self];
+    await render(<HomeScreen />);
+    expect(screen.queryByTestId('home-next-step')).toBeNull();
   });
 });

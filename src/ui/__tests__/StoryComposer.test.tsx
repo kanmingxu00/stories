@@ -43,6 +43,17 @@ async function type(text: string) {
 }
 
 describe('StoryComposer', () => {
+  it('US-PROMPT-02 shows a starter question above the story without putting it in the story', async () => {
+    await setup({ prompt: 'What did Dad teach you?' });
+    expect(screen.getByTestId('composer-prompt')).toHaveTextContent('What did Dad teach you?');
+    expect(screen.getByTestId('story-body').props.value).toBe('');
+  });
+
+  it('shows no prompt line without one', async () => {
+    await setup();
+    expect(screen.queryByTestId('composer-prompt')).toBeNull();
+  });
+
   it('blocks saving until another person is mentioned', async () => {
     const { onSubmit } = await setup();
     await type('We went fishing with ');
