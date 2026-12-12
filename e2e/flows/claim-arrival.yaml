@@ -62,7 +62,9 @@ name: Claim arrival
     timeout: 15000
 - assertVisible: "Alex stays on to help."
 - tapOn: "OK"
-- extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
-    timeout: 15000
+# The page lists Walter's stories oldest first; Fishing is further down.
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake.*"
+    visibilityPercentage: 30
+    timeout: 30000
 - assertNotVisible: "This is your page now, Walter"
