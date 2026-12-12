@@ -60,6 +60,16 @@ export const type = {
   overline: { fontSize: 15, lineHeight: 20, fontWeight: '600' as const },
 };
 
+/**
+ * How far a text variant may grow with Dynamic Type. Big serif titles stop
+ * before a long word ("granddaughter") must break mid-way; body and ui text
+ * are not listed, so they scale fully (G2.3, D9).
+ */
+export const maxFontScale: Partial<Record<keyof typeof type, number>> = { display: 1.6, title: 1.8 };
+
+/** Above this Dynamic Type scale, side-by-side controls stack in a column (G2.3). */
+export const STACK_FONT_SCALE = 1.35;
+
 export function useTheme(): Palette {
   return useColorScheme() === 'dark' ? dark : light;
 }

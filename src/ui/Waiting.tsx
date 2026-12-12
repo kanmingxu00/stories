@@ -88,7 +88,7 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
       <Text variant="heading">{title}</Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
       <Text muted>{offerMeaning(offer)}</Text>
-      <Row>
+      <Row stack testID={`offer-actions-${offer.profileName}`}>
         <Button
           testID={`accept-offer-${offer.profileName}`}
           small
@@ -115,7 +115,7 @@ function RequestCard({ request }: { request: IncomingRequest }) {
     <Card>
       <Text variant="heading">{title}</Text>
       {request.note ? <Text muted>“{request.note}”</Text> : null}
-      <Row>
+      <Row stack testID={`request-actions-${request.fromName}`}>
         <Button
           testID={`approve-request-${request.fromName}`}
           small
@@ -160,8 +160,8 @@ export function WaitingList() {
         <RequestCard key={r.id} request={r} />
       ))}
       {mine.map((r) => (
-        <Row key={r.id} style={{ justifyContent: 'space-between' }}>
-          <Text muted>You asked{r.kind === 'claim' ? ' for your profile' : ' to help'} · waiting</Text>
+        <Row key={r.id} stack style={{ justifyContent: 'space-between' }}>
+          <Text muted style={{ flexShrink: 1 }}>You asked{r.kind === 'claim' ? ' for your profile' : ' to help'} · waiting</Text>
           <Button small kind="ghost" label="Withdraw" onPress={() => withdraw.mutateAsync(r.id).catch(fail)} />
         </Row>
       ))}

@@ -15,7 +15,7 @@ import {
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
+import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
 import { CantOpen } from '@/ui/ErrorState';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
@@ -223,29 +223,35 @@ function SharingCard({ story }: { story: LiveStory }) {
 }
 
 function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnType<typeof useDeleteStory> }) {
+  // At the largest text sizes Edit and History stack, so "History" never splits mid-word (G2.3).
+  const half = useStacked() ? null : { flex: 1 };
   return (
     <>
+      {/* Edit and History come first, so they are not a long scroll below sharing (TAP-R2-02). */}
+      <Row stack testID="story-actions">
+        <View style={half}>
+          <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
+        </View>
+        <View style={half}>
+          <Button
+            testID="story-history"
+            kind="secondary"
+            label={`History (${story.versionCount})`}
+            onPress={() => router.push(`/story/${story.id}/history`)}
+          />
+        </View>
+      </Row>
       <SharingCard story={story} />
-      <View style={{ gap: space.sm }}>
-        <Row style={{ flexWrap: 'wrap' }}>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
-          </View>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
-          </View>
-        </Row>
-        <DangerLink
-          testID="delete-story"
-          label="Delete"
-          onPress={() =>
-            Alert.alert('Delete this story?', deleteWarning, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
-            ])
-          }
-        />
-      </View>
+      <DangerLink
+        testID="delete-story"
+        label="Delete"
+        onPress={() =>
+          Alert.alert('Delete this story?', deleteWarning, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+          ])
+        }
+      />
     </>
   );
 }

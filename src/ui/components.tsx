@@ -17,7 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { screenBottomPadding } from './insets';
-import { radius, space, type, useTheme, type Palette } from './theme';
+import { maxFontScale, radius, space, STACK_FONT_SCALE, type, useTheme, type Palette } from './theme';
 
 type Variant = keyof typeof type;
 
@@ -30,7 +30,13 @@ export function Text({
 }: TextProps & { variant?: Variant; muted?: boolean; color?: keyof Palette }) {
   const t = useTheme();
   const c = color ? t[color] : muted ? t.textMuted : t.text;
-  return <RNText {...rest} style={[type[variant], { color: c }, style]} />;
+  return (
+    <RNText
+      {...rest}
+      maxFontSizeMultiplier={rest.maxFontSizeMultiplier ?? maxFontScale[variant]}
+      style={[type[variant], { color: c }, style]}
+    />
+  );
 }
 
 /**
@@ -190,7 +196,12 @@ export function Chip({
 }
 
 /** Above this Dynamic Type scale a Segmented control lays its options out in a column. */
-export const SEGMENTED_STACK_FONT_SCALE = 1.35;
+export const SEGMENTED_STACK_FONT_SCALE = STACK_FONT_SCALE;
+
+/** True at the largest text sizes, where side-by-side controls should stack (G2.3). */
+export function useStacked(): boolean {
+  return useWindowDimensions().fontScale > STACK_FONT_SCALE;
+}
 
 export function Segmented<T extends string>({
   options,
@@ -205,7 +216,7 @@ export function Segmented<T extends string>({
 }) {
   const t = useTheme();
   // At the largest text sizes half-width options break words mid-way; stack them instead (G2.3).
-  const stacked = useWindowDimensions().fontScale > SEGMENTED_STACK_FONT_SCALE;
+  const stacked = useStacked();
   return (
     <View
       accessibilityRole="tablist"
@@ -270,9 +281,11 @@ export function Field({
   );
 }
 
-export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
+export function SectionHeader({ title, action, testID }: { title: string; action?: ReactNode; testID?: string }) {
+  // At the largest text sizes the action drops below the title instead of being clipped (G2.3).
+  const stacked = useStacked();
   return (
-    <View style={styles.sectionHeader}>
+    <View testID={testID} style={[styles.sectionHeader, stacked && styles.sectionHeaderStacked]}>
       <Text variant="overline" muted accessibilityRole="header">
         {title}
       </Text>
@@ -294,8 +307,29 @@ export function EmptyState({ title, body, action }: { title: string; body: strin
   );
 }
 
-export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, style]}>{children}</View>;
+/**
+ * Children side by side. With `stack`, they move into a full-width column at
+ * the largest text sizes so no button is pushed off screen (G2.3).
+ */
+export function Row({
+  children,
+  style,
+  stack,
+  testID,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  stack?: boolean;
+  testID?: string;
+}) {
+  const stacked = useStacked() && stack;
+  return (
+    <View
+      testID={testID}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: space.sm }, style, stacked && styles.rowStacked]}>
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -344,6 +378,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionHeaderStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: space.xs },
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', flexWrap: 'nowrap' },
   empty: {
     alignItems: 'center',
     gap: space.md,

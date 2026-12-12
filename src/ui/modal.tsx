@@ -15,7 +15,10 @@ export function CancelButton() {
       accessibilityLabel="Cancel"
       hitSlop={6}
       style={({ pressed }) => [styles.cancel, { opacity: pressed ? 0.6 : 1 }]}>
-      <Text style={{ color: t.accent, fontSize: 17 }}>Cancel</Text>
+      {/* The header has a fixed height, so the label stops growing before it clips (G2.3). */}
+      <Text maxFontSizeMultiplier={1.5} style={{ color: t.accent, fontSize: 17 }}>
+        Cancel
+      </Text>
     </Pressable>
   );
 }
