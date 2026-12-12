@@ -10,16 +10,16 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | File | Catalogue areas | Real | Todo |
 |---|---|---|---|
 | `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 12 | 3 |
-| `profiles.e2e.ts` | GHOST, MANAGE, PEOPLE, PRIVACY, SELF | 14 | 4 |
+| `profiles.e2e.ts` | GHOST, MANAGE, MEMORIAL, PEOPLE, PRIVACY, SELF | 16 | 4 |
 | `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MENTION, VERSION | 20 | 1 |
 | `timelines.e2e.ts` | BIO, DATE, DELETE, HOME, MENTION | 11 | 2 |
 | `history.e2e.ts` | COMPOSE, MENTION, OFFLINE, VERSION | 10 | 3 |
 | `deletion.e2e.ts` | DELETE | 8 | 2 |
 | `access.e2e.ts` | CLAIM, MANAGE, NOTIF, PRIVACY, SELF | 17 | 3 |
-| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, PRIVACY | 12 | 0 |
+| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, PRIVACY | 14 | 0 |
 | `isolation.e2e.ts` | AUD, DELETE, GHOST, MENTION, OPS, PRIVACY | 10 | 2 |
 | `sharing.e2e.ts` | AUD, DELETE, GHOST, HOME, MENTION | 12 | 0 |
-| **Total** | | **126** | **20** |
+| **Total** | | **130** | **20** |
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
@@ -56,6 +56,8 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-PEOPLE-08 | the people list is not paginated (docs/architecture.md, known scale limits) | `profiles.e2e.ts` | todo — gap | PEOPLE-05 |
 | US-GHOST-06 | there is no way to delete, archive or merge a ghost profile | `profiles.e2e.ts` | todo — gap | GHOST-09 |
 | US-PEOPLE-03 | storyCount includes deleted stories — confirm that is intended | `profiles.e2e.ts` | todo — gap | PEOPLE-06 |
+| US-MEMORIAL-01 | only the owner can set or clear the marker; managers and others cannot | `profiles.e2e.ts` | real | — |
+| US-MEMORIAL-01 | a remembered profile cannot be claimed, and someone reading about her can tell | `profiles.e2e.ts` | real | — |
 | US-COMPOSE-01 | I write a story as myself about someone | `composing.e2e.ts` | real | STORY-01 |
 | US-COMPOSE-03 | I write down a story in someone else's voice | `composing.e2e.ts` | real | STORY-02 |
 | US-COMPOSE-04 | a title is optional but the story needs words, within limits | `composing.e2e.ts` | real | STORY-03 |
