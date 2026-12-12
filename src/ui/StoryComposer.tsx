@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
+import { useId, useMemo, useState } from 'react';
+import { InputAccessoryView, ScrollView, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
 
 import type { ProfileSummary, StoryDraft } from '@/api/contract';
+import { audienceSentence } from '@/domain/audience';
 import { validateDraft } from '@/domain/draft';
 import {
   activeMentionQuery,
@@ -36,6 +37,8 @@ export function StoryComposer({
   profiles,
   knownNames = {},
   submitLabel,
+  focusBody = false,
+  audience,
   onCreatePerson,
   onSubmit,
 }: {
@@ -45,6 +48,10 @@ export function StoryComposer({
   /** Names for people already in the story that the account can't manage. */
   knownNames?: Record<string, string>;
   submitLabel: string;
+  /** Put the cursor in the story on open (the screen opened it about someone). */
+  focusBody?: boolean;
+  /** Who can see it once saved; defaults to the rule for a new story. Never narrower than the server allows. */
+  audience?: string;
   onCreatePerson: (name: string) => Promise<string>;
   /** Resolves on success; rejects with an Error whose message is shown. */
   onSubmit: (draft: StoryDraft) => Promise<void>;
@@ -59,6 +66,8 @@ export function StoryComposer({
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
+  const keyboardBarId = `composer-save-${useId()}`;
 
   const self = profiles.find((p) => p.isSelf);
   const body = serialize(plain, mentions);
@@ -186,6 +195,8 @@ export function StoryComposer({
           testID="story-body"
           accessibilityLabel="Story"
           multiline
+          autoFocus={focusBody}
+          inputAccessoryViewID={keyboardBarId}
           value={plain}
           onChangeText={(text) => {
             setPlain(text);
@@ -229,6 +240,7 @@ export function StoryComposer({
 
       <OccurredPicker value={occurred} onChange={setOccurred} />
 
+      <Text testID="composer-audience">{audience ?? audienceSentence([])}</Text>
       {submitError ? (
         <Text color="danger" accessibilityLiveRegion="polite">
           {submitError}
@@ -240,6 +252,29 @@ export function StoryComposer({
           {errors.teller ?? errors.mentions ?? errors.body ?? errors.occurred ?? errors.title}
         </Text>
       ) : null}
+
+      {/* Save rides on the keyboard while typing, so it is never hidden or a scroll away (iOS). */}
+      <InputAccessoryView nativeID={keyboardBarId}>
+        <View
+          testID="composer-keyboard-bar"
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            paddingHorizontal: space.lg,
+            paddingVertical: space.sm,
+            backgroundColor: t.surface,
+            borderTopColor: t.border,
+            borderTopWidth: 1,
+          }}>
+          <Button
+            testID="submit-story-keyboard"
+            small
+            label={busy ? 'Saving…' : submitLabel}
+            onPress={submit}
+            disabled={!valid || busy}
+          />
+        </View>
+      </InputAccessoryView>
     </View>
   );
 }

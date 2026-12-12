@@ -58,6 +58,7 @@ export default function CreateScreen() {
         initial={initial}
         profiles={list}
         submitLabel="Save story"
+        focusBody={!!about}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
         onSubmit={async (draft) => {
           const id = await createStory.mutateAsync(draft);

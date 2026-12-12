@@ -154,6 +154,11 @@ name: Stories tour
 - tapOn: "Grandma · June Rivera"
 - runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
+    element:
+      id: "occurred-change"
+- tapOn:
+    id: "occurred-change"
+- scrollUntilVisible:
     element: "Decade"
 - tapOn: "Decade"
 - runFlow:

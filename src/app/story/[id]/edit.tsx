@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 
 import { useCreateProfile, useEditStory, useProfiles, useStory } from '@/api/hooks';
+import { audienceSentence } from '@/domain/audience';
 import { deserialize } from '@/domain/mentions';
 import { EmptyState, Screen } from '@/ui/components';
 import { StoryComposer } from '@/ui/StoryComposer';
@@ -38,6 +39,7 @@ export default function EditStoryScreen() {
         profiles={profiles.data}
         knownNames={knownNames}
         submitLabel="Save changes"
+        audience={`${audienceSentence(s.lookedAfterBy ?? [])} Anyone it has been shared with can still read it.`}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
         onSubmit={async (draft) => {
           await edit.mutateAsync({ id, draft });

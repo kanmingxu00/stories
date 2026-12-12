@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
 
 import type { ProfileSummary, StoryDraft } from '@/api/contract';
+import { audienceSentence } from '@/domain/audience';
 import { StoryComposer } from '@/ui/StoryComposer';
 
 const profile = (over: Partial<ProfileSummary>): ProfileSummary => ({
@@ -18,7 +20,7 @@ const profile = (over: Partial<ProfileSummary>): ProfileSummary => ({
 const ME = profile({ id: '00000000-0000-4000-8000-000000000001', name: 'Alex Rivera', isSelf: true, isGhost: false });
 const DAD = profile({ id: '00000000-0000-4000-8000-000000000002', name: 'Walter Rivera', label: 'Dad' });
 
-async function setup() {
+async function setup(extra: Partial<ComponentProps<typeof StoryComposer>> = {}) {
   const onSubmit = jest.fn(async (_draft: StoryDraft) => {});
   const onCreatePerson = jest.fn(async (_name: string) => '00000000-0000-4000-8000-000000000099');
   await render(
@@ -28,6 +30,7 @@ async function setup() {
       submitLabel="Save story"
       onCreatePerson={onCreatePerson}
       onSubmit={onSubmit}
+      {...extra}
     />,
   );
   return { onSubmit, onCreatePerson };
@@ -81,5 +84,78 @@ describe('StoryComposer', () => {
     await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
     await fireEvent.press(screen.getByTestId('submit-story'));
     expect(await screen.findByText("You've mentioned someone you don't have access to.")).toBeOnTheScreen();
+  });
+
+  it('US-COMPOSE-05 Save is on the keyboard bar while typing the story', async () => {
+    const { onSubmit } = await setup();
+    const body = screen.getByTestId('story-body');
+    const barId = body.props.inputAccessoryViewID;
+    expect(typeof barId).toBe('string');
+    expect(barId.length).toBeGreaterThan(0);
+    const bar = screen.getByTestId('composer-keyboard-bar');
+    // The bar lives inside the accessory view the story input points at.
+    let host = bar.parent;
+    while (host && host.props.nativeID !== barId) host = host.parent;
+    expect(host).toBeTruthy();
+    const keyboardSave = within(bar).getByTestId('submit-story-keyboard');
+    expect(keyboardSave).toBeDisabled();
+
+    await type('Fishing with @Da');
+    await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
+    expect(screen.getByTestId('submit-story-keyboard')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('submit-story-keyboard'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+
+  it('US-COMPOSE-05 Save comes right after the story, before any date controls', async () => {
+    await setup();
+    expect(screen.queryByText('Exact day')).toBeNull();
+    expect(screen.queryByTestId('occurred-year')).toBeNull();
+    expect(screen.getByTestId('submit-story')).toBeOnTheScreen();
+  });
+
+  it('US-COMPOSE-06 focuses the story when it opens about someone', async () => {
+    await setup({
+      initial: {
+        tellerProfileId: ME.id,
+        title: '',
+        plain: '@Dad ',
+        mentions: [{ profileId: DAD.id, display: 'Dad' }],
+        occurred: { from: { year: 2001 } },
+      },
+      focusBody: true,
+    });
+    expect(screen.getByTestId('story-body').props.autoFocus).toBe(true);
+  });
+
+  it('US-COMPOSE-06 does not grab focus on a plain Create', async () => {
+    await setup();
+    expect(screen.getByTestId('story-body').props.autoFocus).toBeFalsy();
+  });
+
+  it('US-DATE-01 the date starts as one line and Change opens the choices', async () => {
+    await setup();
+    expect(screen.getByText('When: 2001')).toBeOnTheScreen();
+    expect(screen.queryByText('Decade')).toBeNull();
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(screen.getByText('Decade')).toBeOnTheScreen();
+    expect(screen.getByTestId('occurred-year')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Decade'));
+    expect(screen.getByText(/2000s/)).toBeOnTheScreen();
+  });
+
+  it('US-AUD-07 says who can see it, just above Save', async () => {
+    await setup();
+    const sentence = screen.getByTestId('composer-audience');
+    expect(sentence).toHaveTextContent(audienceSentence([]));
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('composer-audience')).toBeGreaterThan(-1);
+    expect(json.indexOf('composer-audience')).toBeLessThan(json.indexOf('"submit-story"'));
+    expect(json.indexOf('occurred-change')).toBeLessThan(json.indexOf('composer-audience'));
+  });
+
+  it('US-AUD-07 uses the audience the screen knows when editing', async () => {
+    await setup({ audience: 'Shown to the people in it.' });
+    expect(screen.getByTestId('composer-audience')).toHaveTextContent('Shown to the people in it.');
   });
 });
