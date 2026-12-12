@@ -20,7 +20,7 @@ const REFUSE = 'No thanks';
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
     ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
-    : `${offer.fromName} wants you to look after ${offer.profileName}`;
+    : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
 
 /**
  * What saying yes means (US-CONSENT-05): the page becomes yours, and whether
