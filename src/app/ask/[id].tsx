@@ -14,7 +14,7 @@ export default function AskScreen() {
   const who = name ?? 'them';
 
   return (
-    <Screen title={who}>
+    <Screen title={`Ask about ${who}`} subtitle="Whoever looks after this profile will see your request and can say yes or no.">
       <Segmented
         label="What you're asking"
         value={kind}
@@ -33,13 +33,16 @@ export default function AskScreen() {
       />
       {ask.error ? <Text color="danger">{ask.error.message}</Text> : null}
       {ask.isSuccess ? (
-        <Text>Sent. You’ll see their answer under You.</Text>
+        <>
+          <Text>Sent. You’ll see their answer under You.</Text>
+          <Button testID="ask-done" label="Done" onPress={() => router.back()} />
+        </>
       ) : (
         <Button
           testID="send-ask"
-          label={ask.isPending ? 'Sending…' : 'Ask'}
+          label={ask.isPending ? 'Sending…' : 'Send request'}
           disabled={ask.isPending}
-          onPress={() => ask.mutateAsync({ profileId: id, kind, note }).then(() => setTimeout(() => router.back(), 800), () => {})}
+          onPress={() => ask.mutateAsync({ profileId: id, kind, note }).catch(() => {})}
         />
       )}
     </Screen>

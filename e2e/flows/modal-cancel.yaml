@@ -1,0 +1,145 @@
+# Guard flow: every sheet closes with one tap on a worded Cancel (no swipe),
+# and the "Sent" confirmation after an ask stays until Done is tapped.
+# US-A11Y-02, US-A11Y-03 (Cancel on add person, give, edit story, ask)
+# US-A11Y-07 (no timed dismissal)
+# Needs the seeded fictional Rivera family (supabase/seed.sql) on a fresh
+# seed: it sends one ask (Sam about June), the same one screens.yaml sends.
+# Run against the e2e stack (see stories-improve O6.5):
+#   ~/.maestro/bin/maestro test e2e/flows/modal-cancel.yaml
+appId: host.exp.Exponent
+name: Modal sheets close with Cancel
+---
+- runFlow: common/open_app.yaml
+
+# --- Alex: add person, give, edit story --------------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+# Add a person
+- scrollUntilVisible:
+    element: "Add a person"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Add a person"
+- extendedWaitUntil:
+    visible:
+      id: "save-person"
+    timeout: 15000
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "save-person"
+    timeout: 10000
+# Give Dad his profile
+- scrollUntilVisible:
+    element: "Dad"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "give-profile"
+- extendedWaitUntil:
+    visible:
+      id: "send-offer"
+    timeout: 15000
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "send-offer"
+    timeout: 10000
+- assertVisible:
+    id: "give-profile"
+# Edit a story
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Story: Fishing at the lake"
+- scrollUntilVisible:
+    element:
+      id: "edit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "edit-story"
+- extendedWaitUntil:
+    visible:
+      id: "story-body"
+    timeout: 15000
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    visible:
+      id: "edit-story"
+    timeout: 10000
+- assertNotVisible:
+    id: "story-body"
+- runFlow: common/sign_out.yaml
+
+# --- Sam: ask about June -----------------------------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: sam@example.com
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Story: Saturday mornings in the kitchen"
+- scrollUntilVisible:
+    element: "June Rivera"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "June Rivera"
+- extendedWaitUntil:
+    visible: "Ask about June Rivera"
+    timeout: 15000
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    notVisible: "Ask about June Rivera"
+    timeout: 10000
+# Ask again and send; the confirmation must not close by itself.
+- tapOn: "June Rivera"
+- scrollUntilVisible:
+    element:
+      id: "send-ask"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "send-ask"
+- scrollUntilVisible:
+    element: "Sent.*"
+    visibilityPercentage: 30
+    timeout: 60000
+# Wait well past the old 800 ms auto-dismiss (this step is expected to time
+# out; the assertion below is the check).
+- extendedWaitUntil:
+    notVisible: "Sent.*"
+    timeout: 3000
+    optional: true
+- assertVisible: "Sent.*"
+- assertVisible:
+    id: "ask-done"
+- tapOn:
+    id: "ask-done"
+- extendedWaitUntil:
+    notVisible: "Sent.*"
+    timeout: 10000
+- assertVisible: "June Rivera"
+- runFlow: common/sign_out.yaml
