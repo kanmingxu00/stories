@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 
 import type { DeletedStory, LiveStory } from '@/api/contract';
 import {
@@ -13,6 +13,7 @@ import {
   useUnshareStory,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
+import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Chip, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
 import { MentionText, StoryMeta } from '@/ui/story';
@@ -71,10 +72,10 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
         label="Delete permanently"
         disabled={!story.canPurge}
         onPress={() =>
-          Alert.alert('Delete permanently?', 'This erases the story and every version of it for everyone. It cannot be undone.', [
+          Alert.alert('Delete permanently?', purgeWarning, [
             { text: 'Cancel', style: 'cancel' },
             {
-              text: 'Delete forever',
+              text: 'Delete permanently',
               style: 'destructive',
               onPress: () => purge.mutateAsync(story.id).then(() => router.back(), fail),
             },
@@ -134,9 +135,7 @@ function ReaderNote({ story }: { story: LiveStory }) {
   return (
     <Card>
       <Text variant="heading">Shared with you</Text>
-      <Text muted>
-        {story.createdByName ?? 'Someone'} shared this with you. You can read it; only the people in it can change it.
-      </Text>
+      <Text muted>{readerNote(story.sharedByName ?? null)}</Text>
       <Button
         testID="leave-story"
         kind="secondary"
@@ -158,15 +157,25 @@ function SharingCard({ story }: { story: LiveStory }) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const members = audience.data ?? [];
+  const typed = email.trim().length > 0;
   return (
     <Card>
-      <Text variant="heading">Shared with</Text>
-      {members.length === 0 ? <Text muted>Only the people in this story can see it.</Text> : null}
+      <Text variant="heading">Who can see it</Text>
+      <Text muted>{audienceSentence(story.lookedAfterBy ?? [])}</Text>
+      {audience.isError ? (
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Text color="danger" style={{ flexShrink: 1 }}>
+            {"Couldn't load who else it's shared with."}
+          </Text>
+          <Button kind="secondary" small label="Try again" onPress={() => audience.refetch()} />
+        </Row>
+      ) : null}
+      {members.length > 0 ? <Text muted>Also shared with:</Text> : null}
       {members.map((m) => (
         <Row key={m.profileId} style={{ justifyContent: 'space-between' }}>
-          <Text>{m.displayName}</Text>
+          <Text style={{ flexShrink: 1 }}>{m.displayName}</Text>
           <Button
-            kind="ghost"
+            kind="secondary"
             small
             label="Remove"
             onPress={() => unshare.mutateAsync({ storyId: story.id, profileId: m.profileId }).catch(fail)}
@@ -183,14 +192,15 @@ function SharingCard({ story }: { story: LiveStory }) {
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="cousin@example.com"
-            hint="They can read it, but not change or delete it."
+            hint={shareHint}
             error={error ?? undefined}
           />
           <Button
             testID="share-story"
+            kind={typed ? 'primary' : 'secondary'}
             small
             label="Share"
-            disabled={!email.trim()}
+            disabled={!typed}
             onPress={() =>
               share.mutateAsync({ storyId: story.id, email: email.trim() }).then(
                 () => {
@@ -212,23 +222,44 @@ function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnTy
     <>
       <SharingCard story={story} />
       <View style={{ gap: space.sm }}>
-        <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
-        <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
-        <Button
-          kind="danger"
+        <Row style={{ flexWrap: 'wrap' }}>
+          <View style={{ flexGrow: 1, flexBasis: 140 }}>
+            <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
+          </View>
+          <View style={{ flexGrow: 1, flexBasis: 140 }}>
+            <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
+          </View>
+        </Row>
+        <DangerLink
+          testID="delete-story"
           label="Delete"
           onPress={() =>
-            Alert.alert(
-              'Delete this story?',
-              'Everyone will see that it was deleted. Owners and managers of the people in it can restore it from history.',
-              [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
-              ],
-            )
+            Alert.alert('Delete this story?', deleteWarning, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+            ])
           }
         />
       </View>
     </>
+  );
+}
+
+/**
+ * A quiet text-only destructive action, so Delete never outweighs the story or
+ * the main action. TODO: move into Button as a 'ghost danger' kind (components.tsx).
+ */
+function DangerLink({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      hitSlop={6}
+      style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Text color="danger" style={{ fontWeight: '600' }}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
