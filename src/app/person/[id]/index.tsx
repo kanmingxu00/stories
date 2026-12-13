@@ -14,7 +14,9 @@ import {
   useUpdateProfile,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { arrivalFromParams, type ArrivalParams } from '@/ui/arrival';
+import { Avatar } from '@/ui/Avatar';
+import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text, useStacked } from '@/ui/components';
 import { RememberControl, rememberedLine } from '@/ui/Remembered';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { StoryList } from '@/ui/story';
@@ -46,44 +48,87 @@ export default function PersonScreen() {
   return <Person profile={profile.data} />;
 }
 
+/** "you, Sam Rivera and June Rivera" */
+function names(list: string[]): string {
+  return list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+}
+
+/**
+ * Who looks after this page, in one warm line for the header (TAP-05). The
+ * full list, with its controls, stays in "Who looks after this profile".
+ */
+function lookedAfterLine(profile: ProfileDetail, meId: string): string | null {
+  const people = [profile.owner, ...profile.managers].filter((a): a is AccountRef => !!a);
+  const unique = people.filter((a, i) => people.findIndex((b) => b.id === a.id) === i);
+  if (profile.isSelf) {
+    const helpers = unique.filter((a) => a.id !== meId).map((a) => a.displayName);
+    if (helpers.length === 0) return null;
+    return `${names(helpers)} ${helpers.length === 1 ? 'helps' : 'help'} look after your page`;
+  }
+  if (unique.length === 0) return null;
+  const mine = unique.filter((a) => a.id === meId).map(() => 'you');
+  return `Looked after by ${names([...mine, ...unique.filter((a) => a.id !== meId).map((a) => a.displayName)])}`;
+}
+
 function Person({ profile }: { profile: ProfileDetail }) {
   const me = useMeOrThrow();
+  const params = useLocalSearchParams<ArrivalParams>();
   const id = profile.id;
-  const [sort, setSort] = useState<StorySort>('occurred');
+  // Newest first, like any profile; "When it happened" (oldest first) is one tap away (RD-06).
+  const [sort, setSort] = useState<StorySort>('created');
   const [filter, setFilter] = useState<Filter>('all');
   const [showOptions, setShowOptions] = useState(false);
   const withMe = filter === 'withMe' && !profile.isSelf && me.selfProfileId ? me.selfProfileId : undefined;
   const stories = useStories({ profileId: id, withProfileId: withMe, sort, direction: sort === 'occurred' ? 'asc' : 'desc' });
   // What is applied stays visible once the options are folded away (FN-R2-03).
-  const applied = [withMe ? 'with you' : null, sort === 'created' ? 'sorted by when added' : null].filter(Boolean).join(', ');
+  const applied = [withMe ? 'with you' : null, sort === 'occurred' ? 'when it happened, oldest first' : null].filter(Boolean).join(', ');
 
   const heading = profile.isSelf ? 'You' : (profile.label ?? profile.name);
   const isOwner = profile.role === 'owner';
+  const roles = lookedAfterLine(profile, me.id);
+  const remembered = rememberedLine(profile);
+  const stacked = useStacked();
 
   return (
     <Screen onRefresh={() => stories.refetch()}>
       <Stack.Screen options={{ title: heading }} />
-      <View style={{ gap: space.xs }}>
-        <Text variant="display" accessibilityRole="header">
-          {heading}
-        </Text>
-        {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
-        {profile.isRemembered ? <Text muted>{rememberedLine(profile)}</Text> : null}
+      <ArrivalNote params={params} />
+      <View testID="profile-header" style={{ gap: space.sm }}>
+        <Row stack style={{ gap: space.md, alignItems: stacked ? 'flex-start' : 'center' }}>
+          <View testID="profile-avatar">
+            <Avatar name={profile.name} size={80} />
+          </View>
+          <View style={{ gap: space.xs, flexShrink: 1 }}>
+            <Text variant="display" accessibilityRole="header">
+              {heading}
+            </Text>
+            {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
+            {remembered ? <Text muted>{remembered}</Text> : null}
+          </View>
+        </Row>
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
+        {roles ? (
+          <Text testID="profile-roles" muted>
+            {roles}
+          </Text>
+        ) : null}
       </View>
 
       <View style={{ gap: space.sm }}>
-        {!profile.isSelf ? (
-          <Button label={`Write a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
-        ) : null}
-        {profile.isGhost && !profile.isSelf ? (
-          <Button
-            kind="secondary"
-            label={`Write down a story ${heading} told`}
-            onPress={() => router.push({ pathname: '/create', params: { teller: id } })}
-          />
-        ) : null}
-        <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
+        <Row stack testID="profile-actions" style={{ flexWrap: 'wrap' }}>
+          {!profile.isSelf ? (
+            <Button small label={`Write a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
+          ) : null}
+          {profile.isGhost && !profile.isSelf ? (
+            <Button
+              small
+              kind="secondary"
+              label={`Write down a story ${heading} told`}
+              onPress={() => router.push({ pathname: '/create', params: { teller: id } })}
+            />
+          ) : null}
+          <Button testID="make-book" small kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
+        </Row>
         {isOwner && !profile.isSelf && (!profile.isRemembered || profile.pendingOffer) ? (
           <GiveCard profile={profile} heading={heading} />
         ) : null}
@@ -116,12 +161,12 @@ function Person({ profile }: { profile: ProfileDetail }) {
               />
             ) : null}
             <Segmented
-              label="Sort"
+              label="Order"
               value={sort}
               onChange={setSort}
               options={[
+                { value: 'created', label: 'Newest' },
                 { value: 'occurred', label: 'When it happened' },
-                { value: 'created', label: 'When added' },
               ]}
             />
           </>
@@ -136,7 +181,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
               label="Clear"
               onPress={() => {
                 setFilter('all');
-                setSort('occurred');
+                setSort('created');
               }}
             />
           </Row>
@@ -158,6 +203,24 @@ function Person({ profile }: { profile: ProfileDetail }) {
       <DetailsEditor profile={profile} />
       {isOwner && profile.isGhost && !profile.isSelf ? <RememberControl profile={profile} heading={heading} /> : null}
     </Screen>
+  );
+}
+
+/** After "That's me": said once, inline, at the top of the page (US-CLAIM-11, JOY-R2-04). */
+function ArrivalNote({ params }: { params: ArrivalParams }) {
+  const [seen, setSeen] = useState(false);
+  const arrival = arrivalFromParams(params);
+  if (!arrival || seen) return null;
+  return (
+    <Card>
+      <Text variant="heading" accessibilityRole="header">
+        {arrival.title}
+      </Text>
+      {arrival.body ? <Text>{arrival.body}</Text> : null}
+      <Row>
+        <Button testID="arrival-ok" small label="Got it" onPress={() => setSeen(true)} />
+      </Row>
+    </Card>
   );
 }
 
