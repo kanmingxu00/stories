@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 import type { ProfileSummary, Story } from '@/api/contract';
 import TabsLayout from '@/app/(tabs)/_layout';
 import SearchScreen from '@/app/(tabs)/people';
+import { listAudience } from '@/domain/audience';
 
 /**
  * RD-03 / RD-04: the People tab is now Search. An empty query lists your
@@ -14,6 +15,8 @@ import SearchScreen from '@/app/(tabs)/people';
 const mockProfiles: { current: ProfileSummary[] } = { current: [] };
 const mockStories: { current: Story[] } = { current: [] };
 const mockSearch = jest.fn();
+const mockProfilesRefetch = jest.fn();
+const mockSearchRefetch = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
 
 jest.mock('expo-router', () => ({
@@ -36,11 +39,11 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 jest.mock('@/api/hooks', () => ({
-  useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: jest.fn() }),
+  useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: mockProfilesRefetch }),
   useSearchStories: (query: string) => {
     mockSearch(query);
     const on = query.trim().length >= 2;
-    return { data: on ? mockStories.current : undefined, isPending: false, isFetching: false, error: null, refetch: jest.fn() };
+    return { data: on ? mockStories.current : undefined, isPending: false, isFetching: false, error: null, refetch: mockSearchRefetch };
   },
 }));
 
@@ -142,5 +145,63 @@ describe('Search tab (RD-03)', () => {
     expect(screen.getByText('People')).toBeOnTheScreen();
     expect(screen.queryByText('Stories')).toBeNull();
     expect(screen.queryByText(/No stories match/)).toBeNull();
+  });
+
+  it('US-PEOPLE-02: names itself Search (VC-R4-17)', async () => {
+    await render(<SearchScreen />);
+    expect(screen.getByRole('header', { name: 'Search' })).toBeOnTheScreen();
+  });
+
+  it('US-PEOPLE-02: pull to refresh refetches the story results too (FN-R4-09)', async () => {
+    mockStories.current = [lake];
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-field'), 'lake');
+    await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
+    // The Screen's ScrollView carries the RefreshControl; find it in the host tree.
+    type Node = { props: Record<string, unknown>; children: (Node | string)[] };
+    const withRefresh = (n: Node): Node | null =>
+      n.props.refreshControl ? n : (n.children.filter((c): c is Node => typeof c !== 'string').map(withRefresh).find(Boolean) ?? null);
+    const scroll = withRefresh(screen.root as unknown as Node);
+    const refresh = (scroll?.props.refreshControl as { props: { onRefresh: () => Promise<void> } }).props.onRefresh;
+    await act(async () => {
+      await refresh();
+    });
+    expect(mockProfilesRefetch).toHaveBeenCalled();
+    expect(mockSearchRefetch).toHaveBeenCalled();
+  });
+
+  it('US-PEOPLE-02: says once who can see the stories you can change (VC-R4-04)', async () => {
+    mockStories.current = [{ ...lake, access: 'coowner', body: 'We swam every morning.' } as unknown as Story];
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-field'), 'lake');
+    await waitFor(() => expect(screen.getByText(listAudience)).toBeOnTheScreen());
+  });
+
+  it('US-PEOPLE-02: no wider audience line over stories only shared with you', async () => {
+    mockStories.current = [{ ...lake, access: 'reader', body: 'We swam every morning.' } as unknown as Story];
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-field'), 'swam');
+    await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
+    expect(screen.queryByText(listAudience)).toBeNull();
+  });
+
+  it('US-PEOPLE-02: shows the matching words when they are deep in the story (VC-R4-16)', async () => {
+    const opening = 'Every summer we drove north with the windows down and the radio on. '.repeat(3);
+    const body = `${opening}Then @[Uncle Ray](p:p-ray) found the old canoe under the porch.`;
+    mockStories.current = [{ ...lake, access: 'coowner', body } as unknown as Story];
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-field'), 'canoe');
+    const excerpt = await screen.findByTestId('search-excerpt');
+    expect(excerpt).toHaveTextContent(/Uncle Ray found the old canoe under the porch/);
+    expect(excerpt).not.toHaveTextContent(/@\[/);
+    expect(screen.getByText('canoe')).toBeOnTheScreen();
+  });
+
+  it('US-PEOPLE-02: no excerpt when the match already shows at the top of the card', async () => {
+    mockStories.current = [{ ...lake, access: 'coowner', body: 'The canoe was green.' } as unknown as Story];
+    await render(<SearchScreen />);
+    await fireEvent.changeText(screen.getByTestId('search-field'), 'canoe');
+    await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
+    expect(screen.queryByTestId('search-excerpt')).toBeNull();
   });
 });
