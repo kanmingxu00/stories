@@ -25,6 +25,10 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Saved = { token: string; savedAt: number };
 
+/** Screens that say an invite is waiting, told when one is kept or taken. */
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((l) => l());
+
 /** This launch's copy: undefined until read from the device. */
 let pending: Saved | null | undefined;
 /** Reads and takes run one at a time, so a token is never taken twice. */
@@ -54,6 +58,7 @@ async function load(): Promise<Saved | null> {
 
 async function clear() {
   pending = null;
+  notify();
   try {
     await (await storage()).removeItem(KEY);
   } catch {
@@ -67,14 +72,35 @@ export const inviteUrl = (token: string) => `stories://invite/${token}`;
 /**
  * The message sent with the link. No story text or title (G1.8), and no claim
  * about who wrote it: anyone on the teller's side can send one (FN-R4-08).
+ * A stories:// link opens nothing without the app, so it also says how to get
+ * in and gives the short code to type after signing up (ACT-R4-01, owner
+ * decision 2026-12-13). No web address until there is a real one.
  */
-export const inviteMessage = (token: string) => `Here's a story for you in Stories: ${inviteUrl(token)}`;
+export const inviteMessage = (token: string, code: string) =>
+  `Here's a story for you in Stories. If you have the app, open this link: ${inviteUrl(token)}. ` +
+  `If not, get Stories, sign up, and type this code: ${code}.`;
+
+/** A typed invite code without case, dashes or spaces (the server does the same). */
+export const normaliseInviteCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Codes are 8 characters; shorter input can't be one. */
+export const INVITE_CODE_LENGTH = 8;
+
+/** A code typed before the name step waits beside links, marked so it is accepted as a code. */
+const CODE_PREFIX = 'code:';
+
+/** Keep a typed code on the device until the account is ready (like a link). */
+export function rememberInviteCode(code: string): Promise<void> {
+  const c = normaliseInviteCode(code);
+  return c ? rememberInvite(CODE_PREFIX + c) : Promise.resolve();
+}
 
 export function rememberInvite(token: string): Promise<void> {
   const t = token.trim();
   if (!t) return Promise.resolve();
   return serial(async () => {
     pending = { token: t, savedAt: Date.now() };
+    notify();
     try {
       await (await storage()).setItem(KEY, JSON.stringify(pending));
     } catch {
@@ -106,10 +132,13 @@ export async function acceptPendingInvite(
   accept: (token: string) => Promise<string>,
   open: (storyId: string) => void,
   fail: (message: string) => void,
+  acceptCode?: (code: string) => Promise<string>,
 ): Promise<boolean> {
   const token = await takePendingInvite();
   if (!token) return false;
-  accept(token).then(open, (e: Error) => fail(e.message));
+  const code = token.startsWith(CODE_PREFIX) ? token.slice(CODE_PREFIX.length) : null;
+  const call = code !== null && acceptCode ? acceptCode(code) : accept(token);
+  call.then(open, (e: Error) => fail(e.message));
   return true;
 }
 
@@ -118,9 +147,15 @@ export function useInviteWaiting(): boolean {
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     let live = true;
-    peekPendingInvite().then((t) => live && setWaiting(!!t), () => {});
+    const check = () => {
+      peekPendingInvite().then((t) => live && setWaiting(!!t), () => {});
+    };
+    check();
+    // A code typed on its own screen comes back to this one already waiting.
+    listeners.add(check);
     return () => {
       live = false;
+      listeners.delete(check);
     };
   }, []);
   return waiting;

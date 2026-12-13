@@ -42,9 +42,9 @@ export function InviteLinks({ storyId }: { storyId: string }) {
   const send = () =>
     invite
       .mutateAsync(storyId)
-      .then((token) => {
+      .then(({ token, code }) => {
         void invites.refetch();
-        return Share.share({ message: inviteMessage(token) });
+        return Share.share({ message: inviteMessage(token, code) });
       })
       .catch(fail);
   const cancel = (id: string) =>

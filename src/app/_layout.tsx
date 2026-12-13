@@ -8,7 +8,7 @@ import { Alert, useColorScheme } from 'react-native';
 import { ApiProvider, useApis } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
-import { useAcceptStoryInvite, useCancelAccountClosure } from '@/api/hooks';
+import { useAcceptStoryInvite, useAcceptStoryInviteCode, useCancelAccountClosure } from '@/api/hooks';
 import { acceptPendingInvite } from '@/auth/pendingInvite';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { arrive, takePendingArrival } from '@/ui/arrival';
@@ -51,6 +51,8 @@ function Navigator() {
 
   // An invite link opened before signing up: accept it once the account is ready (ACT-02).
   const acceptInvite = useAcceptStoryInvite().mutateAsync;
+  // Or a code typed before the name step (ACT-R4-01).
+  const acceptInviteCode = useAcceptStoryInviteCode().mutateAsync;
   useEffect(() => {
     if (session.status !== 'ready') return;
     // Taken from the device once, before the call, so it is never accepted twice.
@@ -58,8 +60,9 @@ function Navigator() {
       acceptInvite,
       (storyId) => requestAnimationFrame(() => router.push(`/story/${storyId}`)),
       (message) => Alert.alert("Couldn't open the invite", message),
+      acceptInviteCode,
     );
-  }, [session.status, acceptInvite]);
+  }, [session.status, acceptInvite, acceptInviteCode]);
 
   if (session.status === 'loading') return null;
   if (session.status === 'error') {
@@ -95,6 +98,10 @@ function Navigator() {
         }}>
         {/* Open in every state: it keeps the token and sends a signed-out person to sign in. */}
         <Stack.Screen name="invite/[token]" options={{ headerShown: false }} />
+        {/* Typing an invite code: before the name step (welcome) and after (Home). */}
+        <Stack.Protected guard={session.status === 'needsOnboarding' || session.status === 'ready'}>
+          <Stack.Screen name="invite/code" options={modalOptions('')} />
+        </Stack.Protected>
         <Stack.Protected guard={session.status === 'signedOut'}>
           <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
         </Stack.Protected>

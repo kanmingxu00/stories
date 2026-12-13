@@ -124,6 +124,13 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     listMemories: (storyId) => call('list_memories', { p_story: storyId }),
     createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
     acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
+    createStoryInviteWithCode: (storyId) => call('create_story_invite_with_code', { p_story: storyId }),
+    // A refused code comes back as data, so the server can count the try (ACT-R4-01).
+    acceptStoryInviteCode: async (code) => {
+      const r = await call<{ storyId?: string; refused?: string }>('accept_story_invite_code', { p_code: code });
+      if (!r.storyId) throw new ApiError('invalid', r.refused ?? 'Something went wrong. Please try again.');
+      return r.storyId;
+    },
     listConnections: () => call('list_connections'),
     storyInvites: (storyId) => call('story_invites', { p_story: storyId }),
     revokeStoryInvite: (inviteId) => call('revoke_story_invite', { p_invite: inviteId }),

@@ -91,7 +91,7 @@ const TOKEN = 'a'.repeat(64);
 
 beforeEach(async () => {
   mockReplace.mockReset();
-  mockCreate.mockReset().mockResolvedValue(TOKEN);
+  mockCreate.mockReset().mockResolvedValue({ token: TOKEN, code: 'K7QM-3XTP' });
   mockAccept.mockReset();
   await takePendingInvite();
 });
@@ -105,7 +105,11 @@ describe('Invite with a link', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith('s1');
     const { message } = share.mock.calls[0][0] as { message: string };
-    expect(message).toBe(`Here's a story for you in Stories: stories://invite/${TOKEN}`);
+    // ACT-R4-01: also how to get in without the app, with the code to type.
+    expect(message).toBe(
+      `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
+        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
+    );
     expect(message).not.toContain('kite');
     expect(message).not.toContain('Dad');
     share.mockRestore();
