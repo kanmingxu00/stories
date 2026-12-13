@@ -1,0 +1,114 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+
+import WelcomeScreen from '@/app/(auth)/welcome';
+import type { IncomingOffer, Me, Waiting } from '@/api/contract';
+import { takePendingArrival } from '@/ui/arrival';
+
+const DAD = '00000000-0000-4000-8000-000000000002';
+
+const mockApi = {
+  completeOnboarding: jest.fn(async (displayName: string, _full?: string, _claim?: string): Promise<Me> => ({
+    id: 'acct',
+    displayName,
+    selfProfileId: DAD,
+    email: 'walter@example.com',
+  })),
+};
+const mockRespond = jest.fn(async (_args: { offerId: string; accept: boolean }) => {});
+let mockWaiting: Waiting;
+
+jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi, auth: { signOut: jest.fn() } }) }));
+jest.mock('@/api/hooks', () => ({
+  ...jest.requireActual('@/api/hooks'),
+  useWaiting: () => ({ data: mockWaiting, isPending: false }),
+  useRespondOffer: () => ({ mutateAsync: mockRespond }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const offer = (over: Partial<IncomingOffer> = {}): IncomingOffer => ({
+  id: 'o1',
+  kind: 'claim',
+  profileId: DAD,
+  profileName: 'Walter Rivera',
+  fromName: 'Alex',
+  keepSender: true,
+  storyCount: 6,
+  expiresAt: '2027-01-01T00:00:00Z',
+  ...over,
+});
+
+async function renderWelcome() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <WelcomeScreen />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  mockApi.completeOnboarding.mockClear();
+  mockRespond.mockReset().mockResolvedValue(undefined);
+  mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
+  takePendingArrival();
+});
+
+describe('WelcomeScreen claim card', () => {
+  // US-CONSENT-05 (ACT-08, JOY-06): says the page becomes theirs and whether the sender stays; no count.
+  it('US-CONSENT-05: says the page becomes theirs and that the sender stays on, with no story count', async () => {
+    await renderWelcome();
+    expect(screen.getByText('Alex has been keeping stories about Walter Rivera')).toBeOnTheScreen();
+    expect(screen.getByText(/this page becomes yours to look after/i)).toBeOnTheScreen();
+    expect(screen.getByText(/Alex stays on to help/)).toBeOnTheScreen();
+    expect(screen.queryByText(/\d/)).toBeNull();
+    expect(screen.queryByText(/so far/)).toBeNull();
+  });
+
+  it('US-CONSENT-05: says when the sender steps away', async () => {
+    mockWaiting = { offers: [offer({ keepSender: false })], requests: [], myRequests: [] };
+    await renderWelcome();
+    expect(screen.queryByText(/stays on to help/)).toBeNull();
+    expect(screen.getByText(/Alex won't look after it any more/)).toBeOnTheScreen();
+  });
+
+  // US-MANAGE-08 (G3.9): "Not me" is never the visually weaker choice.
+  it('gives "Not me" the same weight as "That\'s me"', async () => {
+    await renderWelcome();
+    const weight = (id: string) => {
+      const { backgroundColor, borderColor, paddingVertical, minHeight } = StyleSheet.flatten(screen.getByTestId(id).props.style);
+      return { backgroundColor, borderColor, paddingVertical, minHeight };
+    };
+    expect(weight('claim-no')).toEqual(weight('claim-yes'));
+  });
+
+  // US-CLAIM-06 (JOY-01): "Not me" is a refusal and is recorded, not just hidden for this session.
+  it('US-CLAIM-06: "Not me" declines the offer on the server and says so', async () => {
+    await renderWelcome();
+    await fireEvent.press(screen.getByTestId('claim-no'));
+    await waitFor(() => expect(mockRespond).toHaveBeenCalledWith({ offerId: 'o1', accept: false }));
+    expect(screen.getByTestId('display-name')).toBeOnTheScreen();
+    expect(screen.getByText(/won't ask you about this again/)).toBeOnTheScreen();
+  });
+
+  // US-CLAIM-11 (ACT-09, JOY-09): after a claim, arrive on the claimed page.
+  it('US-CLAIM-11: a claim leads to the claimed profile with one acknowledgement', async () => {
+    await renderWelcome();
+    await fireEvent.press(screen.getByTestId('claim-yes'));
+    await fireEvent.press(screen.getByTestId('finish-onboarding'));
+    await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalledWith('Walter', undefined, 'o1'));
+    expect(takePendingArrival()).toEqual({ profileId: DAD, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+  });
+
+  it('no arrival is queued without a claim', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await renderWelcome();
+    await fireEvent.changeText(screen.getByTestId('display-name'), 'Priya');
+    await fireEvent.press(screen.getByTestId('finish-onboarding'));
+    await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalled());
+    expect(takePendingArrival()).toBeNull();
+  });
+});

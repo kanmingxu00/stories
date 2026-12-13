@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { formatOccurred, MONTH_NAMES, precisionOf, validateOccurred, type Precision } from '@/domain/occurred';
 import type { OccurredDate } from '@/domain/types';
 
-import { Chip, Field, Row, Segmented, Text } from './components';
+import { Button, Chip, Field, Row, Segmented, Text } from './components';
 import { space } from './theme';
 
 const PRECISIONS: { value: Precision; label: string }[] = [
@@ -31,7 +31,12 @@ function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
   }
 }
 
-/** When did it happen? Fuzzy by design; defaults to today. */
+/**
+ * When did it happen? Fuzzy by design; defaults to today. Starts as one line
+ * ("When: 12 Dec 2026 · Change") so the date never stands between the story
+ * and Save; the full choices open on Change, or by themselves if the date is
+ * invalid.
+ */
 export function OccurredPicker({
   value,
   onChange,
@@ -43,6 +48,16 @@ export function OccurredPicker({
   const [yearText, setYearText] = useState(String(value.from.year));
   const [dayText, setDayText] = useState(value.from.day ? String(value.from.day) : '');
   const error = validateOccurred(value);
+  const [open, setOpen] = useState(false);
+
+  if (!open && !error) {
+    return (
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <Text style={{ flexShrink: 1 }}>When: {formatOccurred(value)}</Text>
+        <Button testID="occurred-change" kind="ghost" small label="Change" onPress={() => setOpen(true)} />
+      </Row>
+    );
+  }
 
   const setYear = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, 4);

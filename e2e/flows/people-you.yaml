@@ -1,0 +1,121 @@
+# Guard for ACT-11, JOY-11, JOY-13, TAP-06, ACT-13 (People and You copy).
+# US-GHOST-01 / US-HOME-05: no deficit labels ("No account yet", "Just you so
+# far") and no per-person story tally on People or a person's page.
+# US-MANAGE-06 / US-EXPORT-03: You names the people you look after, each with
+# Make a book one tap away.
+# US-GHOST-01: Add a person lands in a story about them.
+# Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad,
+# Grandma, Uncle Ray) and Metro on :8082 as in stories-improve O2. Part 2 signs
+# up a new account, so pass an unused email:
+#   ~/.maestro/bin/maestro test e2e/flows/people-you.yaml -e NEW_EMAIL=priya+$(date +%s)@example.com
+appId: host.exp.Exponent
+name: People and You
+---
+- runFlow: common/open_app.yaml
+
+# --- Part 1: Alex, with people already added ---------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- extendedWaitUntil:
+    visible: "(.*, )?Walter Rivera"
+    timeout: 15000
+- assertNotVisible: ".*No account yet.*"
+- assertNotVisible: "[0-9]+ stor(y|ies)"
+- tapOn: "Dad(, .*)?"
+- extendedWaitUntil:
+    visible: "Tell a story about Dad"
+    timeout: 15000
+- assertVisible: ".*Walter Rivera.*"
+- assertNotVisible: ".*No account yet.*"
+- assertNotVisible: ".*Has an account.*"
+
+# You: names, not counts, and a book in one tap.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- extendedWaitUntil:
+    visible: "People you look after"
+    timeout: 10000
+- assertVisible: "Dad"
+- assertVisible: "Grandma"
+- assertVisible: "Uncle Ray"
+- assertNotVisible: ".*you own.*"
+- assertNotVisible: ".*you help with.*"
+- tapOn:
+    text: "Make a book"
+    rightOf: "Dad"
+- extendedWaitUntil:
+    visible:
+      id: "save-book"
+    timeout: 10000
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+- runFlow: common/sign_out.yaml
+
+# --- Part 2: a new account, alone so far -------------------------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${NEW_EMAIL}
+- runFlow:
+    file: common/onboard.yaml
+    env:
+      NAME: Priya
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- assertNotVisible: "People you look after"
+- assertNotVisible: ".*you own.*"
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- extendedWaitUntil:
+    visible: "Who would you like to write about?"
+    timeout: 10000
+- assertNotVisible: "Just you so far"
+- assertNotVisible: "[0-9]+ stor(y|ies)"
+
+# Add a person: straight into a story about them, no stop on their page.
+- tapOn: "Add a person"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-name
+- inputText: "June Rivera"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: person-label
+- inputText: "Grandma"
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "save-person"
+- extendedWaitUntil:
+    visible:
+      id: "story-title"
+    timeout: 10000
+- assertVisible: "New story"
+- assertVisible: "About:"
+- assertNotVisible: "Tell a story about Grandma"
+
+# You now names her.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- extendedWaitUntil:
+    visible: "People you look after"
+    timeout: 10000
+- assertVisible: "Grandma"
+- assertVisible: "Make a book"
+- runFlow: common/sign_out.yaml

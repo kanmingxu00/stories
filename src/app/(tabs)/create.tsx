@@ -54,10 +54,11 @@ export default function CreateScreen() {
   return (
     <Screen tab title="New story" subtitle="Write down a memory about someone.">
       <StoryComposer
-        key={seed.n}
+        key={`${seed.n}-${teller}-${about?.id ?? ''}`}
         initial={initial}
         profiles={list}
         submitLabel="Save story"
+        focusBody={!!about}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
         onSubmit={async (draft) => {
           const id = await createStory.mutateAsync(draft);

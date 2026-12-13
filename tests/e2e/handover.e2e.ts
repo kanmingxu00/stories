@@ -110,6 +110,29 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(coat.body).toContain('Aunt Iris');
     });
 
+    it('US-OFFER-04 / US-CLAIM-06: "Not me" before setting up is remembered; the offer stays out of waiting and cannot come back', async () => {
+      const uncle = await alma.api.createProfile({ name: 'Ray Hale (not me)' });
+      const email = emailFor('Notme', 'handover');
+      const sent = await alma.api.offerProfile(uncle, email, 'claim', true);
+
+      const newcomer = await signIn(email);
+      expect(await newcomer.api.me()).toBeNull();
+      expect((await newcomer.api.waiting()).offers.map((o) => o.id)).toEqual([sent.id]);
+      // Declining needs no finished account; accepting still does.
+      expect(await refusal(newcomer.api.respondOffer(sent.id, true))).toEqual({
+        kind: 'forbidden',
+        message: 'Finish setting up your account first.',
+      });
+      await newcomer.api.respondOffer(sent.id, false);
+      expect((await newcomer.api.waiting()).offers).toEqual([]);
+
+      await newcomer.api.completeOnboarding('Newcomer');
+      expect((await newcomer.api.waiting()).offers).toEqual([]);
+      expect(await refusal(newcomer.api.respondOffer(sent.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+      expect(await kind(newcomer.api.getProfile(uncle))).toBe('not_found');
+      expect((await alma.api.getProfile(uncle))).toMatchObject({ role: 'owner', pendingOffer: null });
+    });
+
     it('US-OFFER-05: only the owner offers, never their own profile, never to their own email, and only to an email', async () => {
       const pet = await alma.api.createProfile({ name: 'Biscuit' });
       expect(await kind(bea.api.offerProfile(pet, cole.email, 'owner', true))).toBe('forbidden');

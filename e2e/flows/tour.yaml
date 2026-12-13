@@ -65,7 +65,8 @@ name: Stories tour
 - tapOn:
     id: "save-person"
 - extendedWaitUntil:
-    visible: "Tell a story about Dad"
+    visible:
+      id: "story-title"
     timeout: 10000
 - runFlow:
     file: common/tab.yaml
@@ -87,7 +88,8 @@ name: Stories tour
 - tapOn:
     id: "save-person"
 - extendedWaitUntil:
-    visible: "Tell a story about Grandma"
+    visible:
+      id: "story-title"
     timeout: 10000
 - runFlow:
     file: common/tab.yaml
@@ -153,6 +155,11 @@ name: Stories tour
 - inputText: "Every Saturday @Gra"
 - tapOn: "Grandma · June Rivera"
 - runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "occurred-change"
+- tapOn:
+    id: "occurred-change"
 - scrollUntilVisible:
     element: "Decade"
 - tapOn: "Decade"
@@ -434,16 +441,24 @@ name: Stories tour
     env:
       EMAIL: ${D_EMAIL}
 - extendedWaitUntil:
-    visible: "Alex added you as Walter Rivera"
+    visible: "Alex has been keeping stories about Walter Rivera"
     timeout: 15000
 - waitForAnimationToEnd
 - tapOn:
     id: "claim-yes"
 - tapOn:
     id: "finish-onboarding"
+# US-CLAIM-11: he arrives on his own page, told once that it is his now.
+- extendedWaitUntil:
+    visible: "This is your page now, Walter"
+    timeout: 15000
+- tapOn: "OK"
 - extendedWaitUntil:
     visible: "Story: Fishing at the lake"
     timeout: 15000
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
 - runFlow:
     file: common/tab.yaml
     env:

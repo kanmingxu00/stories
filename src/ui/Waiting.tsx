@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
 import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
 
+import { arrive } from './arrival';
 import { Button, Card, Row, Text } from './components';
 import { space } from './theme';
 
@@ -18,8 +19,19 @@ const REFUSE = 'No thanks';
 
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
-    ? `${offer.fromName} says ${offer.profileName} is you`
+    ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
     : `${offer.fromName} wants you to look after ${offer.profileName}`;
+
+/**
+ * What saying yes means (US-CONSENT-05): the page becomes yours, and whether
+ * the sender stays on. Never a count of stories (G3).
+ */
+export function offerMeaning(offer: IncomingOffer): string {
+  const yours =
+    offer.kind === 'claim' ? 'If it is, this page becomes yours to look after.' : 'If you say yes, this page is yours to look after.';
+  const sender = offer.keepSender ? `${offer.fromName} stays on to help.` : `${offer.fromName} won't look after it any more.`;
+  return `${yours} ${sender}`;
+}
 
 const requestTitle = (request: IncomingRequest) =>
   request.kind === 'claim'
@@ -59,25 +71,29 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
 function OfferCard({ offer }: { offer: IncomingOffer }) {
   const respond = useRespondOffer();
   const title = offerTitle(offer);
-  const detail = [
-    `${offer.storyCount} ${offer.storyCount === 1 ? 'story' : 'stories'}`,
-    offer.keepSender ? `${offer.fromName} stays on to help` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const accept = async () => {
+    await respond.mutateAsync({ offerId: offer.id, accept: true });
+    if (offer.kind === 'claim') {
+      arrive({
+        profileId: offer.profileId,
+        firstName: offer.profileName.trim().split(/\s+/)[0],
+        fromName: offer.fromName,
+        keepSender: offer.keepSender,
+      });
+    }
+  };
   return (
     <Card>
       <Text variant="heading">{title}</Text>
-      <Text variant="caption" muted>
-        {detail}
-      </Text>
+      {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
+      <Text muted>{offerMeaning(offer)}</Text>
       <Row>
         <Button
           testID={`accept-offer-${offer.profileName}`}
           small
           kind="secondary"
           label={offer.kind === 'claim' ? "That's me" : 'Accept'}
-          onPress={() => respond.mutateAsync({ offerId: offer.id, accept: true }).catch(fail)}
+          onPress={() => accept().catch(fail)}
         />
         <Button
           testID={`decline-offer-${offer.profileName}`}
