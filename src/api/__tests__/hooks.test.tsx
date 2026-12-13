@@ -4,7 +4,14 @@ import type { ReactNode } from 'react';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import type { AuthApi, StoriesApi } from '@/api/contract';
-import { useDeleteStory, useEditStory, useGrantManager, useRevokeManager, useUpdateProfile } from '@/api/hooks';
+import {
+  useDeleteStory,
+  useEditStory,
+  useGrantManager,
+  useRevokeManager,
+  useShareStory,
+  useUpdateProfile,
+} from '@/api/hooks';
 
 // US-EXPORT-03: a story deleted, edited or renamed never lingers in a book that is already open.
 const clients: QueryClient[] = [];
@@ -22,6 +29,7 @@ function setup() {
     updateProfile: jest.fn(async () => undefined),
     grantManager: jest.fn(async () => undefined),
     revokeManager: jest.fn(async () => undefined),
+    shareStory: jest.fn(async () => undefined),
   } as unknown as StoriesApi;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
@@ -91,5 +99,22 @@ describe('story cache after a change of manager', () => {
     const { result } = await renderHook(() => useRevokeManager(), { wrapper });
     await act(() => result.current.mutateAsync({ profileId: 'walter', accountId: 'acc-sam' }));
     expect(storyInvalidated()).toBe(true);
+  });
+});
+
+// FN-R4-05 (US-MEMORY-02): sharing a story again can bring a reader's memory
+// back under it, so sharing refreshes the story, its Memories list and the lists.
+describe('sharing a story', () => {
+  it('US-MEMORY-02: invalidates the story, its memories and the story lists', async () => {
+    const { wrapper, client, storyInvalidated } = setup();
+    client.setQueryData(['story', 's1', 'memories'], []);
+    client.setQueryData(['stories'], { pages: [], pageParams: [] });
+    client.setQueryData(['audience', 's1'], []);
+    const { result } = await renderHook(() => useShareStory(), { wrapper });
+    await act(() => result.current.mutateAsync({ storyId: 's1', email: 'sam@example.com' }));
+    expect(storyInvalidated()).toBe(true);
+    expect(client.getQueryState(['story', 's1', 'memories'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['stories'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['audience', 's1'])?.isInvalidated).toBe(true);
   });
 });

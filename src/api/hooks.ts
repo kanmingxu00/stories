@@ -202,7 +202,8 @@ export function useShareStory() {
   const { api } = useApis();
   return useInvalidating(
     ({ storyId, email }: { storyId: string; email: string }) => api.shareStory(storyId, email),
-    ({ storyId }) => [keys.audience(storyId)],
+    // Sharing again can bring a reader's memory back under the story (FN-R4-05).
+    ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories()],
   );
 }
 
