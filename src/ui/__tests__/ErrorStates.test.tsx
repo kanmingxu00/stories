@@ -10,6 +10,10 @@ import HistoryScreen from '@/app/story/[id]/history';
 import { StoryList } from '@/ui/story';
 import { WaitingList } from '@/ui/Waiting';
 
+// Waiting keeps put-aside offers on the device (TAP-R4-07).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), setParams: jest.fn() },
   Stack: { Screen: () => null },

@@ -1,20 +1,36 @@
 import { router } from 'expo-router';
 
 /**
- * Arriving on your own page after saying "That's me" (US-CLAIM-11): open the
- * claimed profile and say once, plainly, that it is yours now and whether the
- * person who kept it stays on to help. No count of stories. The page says it
+ * Arriving on a page after saying yes to it: your own page after "That's me"
+ * (US-CLAIM-11), or one you now look after or help look after (US-MANAGE-08).
+ * Open the profile and say once, plainly, what changed and whether the person
+ * who kept it stays on to help. No count of stories. The page says it
  * inline at the top, dismissed with "Got it" (JOY-R2-04). The words travel in
  * app memory, never in the link, so a crafted stories:// link cannot make a
  * page claim to be yours.
  */
-export type Arrival = { profileId: string; firstName: string; fromName: string; keepSender: boolean };
+export type Arrival = {
+  profileId: string;
+  firstName: string;
+  fromName: string;
+  keepSender: boolean;
+  /**
+   * What saying yes made you (JOY-R4-06): the person themselves after "That's
+   * me" (the default), the one who looks after the page after a hand-over, or
+   * a helper. A helper is never told the page is theirs.
+   */
+  role?: 'self' | 'owner' | 'manager';
+};
 
 export function arrivalTitle(a: Arrival): string {
+  const page = a.firstName ? `${a.firstName}'s page` : 'this page';
+  if (a.role === 'owner') return `You look after ${page} now`;
+  if (a.role === 'manager') return `You help look after ${page} now`;
   return a.firstName ? `This is your page now, ${a.firstName}` : 'This is your page now';
 }
 
 export function arrivalBody(a: Arrival): string | undefined {
+  if (a.role === 'manager') return undefined;
   return a.keepSender && a.fromName ? `${a.fromName} stays on to help.` : undefined;
 }
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import type { IncomingOffer, IncomingRequest, MyRequest, ProfileSummary, Waiting } from '@/api/contract';
@@ -7,6 +8,10 @@ import { WaitingBanner, WaitingList } from '@/ui/Waiting';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/ui/arrival', () => ({ arrive: jest.fn() }));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/auth/SessionProvider', () => ({ useMeOrThrow: () => ({ id: 'acc-june', selfProfileId: 'me' }) }));
 
 let mockWaiting: Waiting | undefined;
 let mockProfiles: ProfileSummary[] = [];
@@ -171,12 +176,25 @@ describe('OfferCard', () => {
     );
   });
 
-  it('accepting a "look after them" offer stays where it is', async () => {
+  // JOY-R4-06: a hand-over said yes to is acknowledged once, on the page.
+  it('US-MANAGE-08 accepting a hand-over arrives on the page with a one-time line', async () => {
     mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
     await render(<WaitingList />);
     await fireEvent.press(screen.getByTestId('accept-offer-June Rivera'));
     await waitFor(() => expect(mockRespondOffer).toHaveBeenCalled());
-    expect(arrive).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, firstName: 'June', fromName: 'Sam Rivera', keepSender: false, role: 'owner' }),
+    );
+  });
+
+  // VC-R4-13: the button uses the words of the sentence above it ("If you say yes").
+  it('US-CONSENT-05 the yes button says yes, as the sentence above it does', async () => {
+    mockWaiting = { offers: [offer(), offer({ id: 'o2', kind: 'manager', profileName: 'Ray Rivera' })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.getAllByText(/If you say yes/)).toHaveLength(2);
+    expect(screen.queryByText('Accept')).toBeNull();
+    expect(screen.getByTestId('accept-offer-June Rivera')).toHaveTextContent(/^Yes, /);
+    expect(screen.getByTestId('accept-offer-Ray Rivera')).toHaveTextContent(/^Yes, /);
   });
 });
 
@@ -198,5 +216,14 @@ describe('WaitingBanner', () => {
     await render(<WaitingBanner />);
     expect(screen.getByText('Sam Rivera and Priya asked you something')).toBeOnTheScreen();
     expect(screen.queryByText(/\d|things? (is|are) waiting/)).toBeNull();
+  });
+
+  // VC-R4-09 (D9): the banner says in words what tapping it does.
+  it('US-NOTIF-02 has a visible action label and still opens You', async () => {
+    mockWaiting = { offers: [], requests: [request({ fromName: 'Sam Rivera' })], myRequests: [] };
+    await render(<WaitingBanner />);
+    expect(screen.getByText("See what's waiting")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Sam Rivera asks to help look after June Rivera/ }));
+    expect(router.push).toHaveBeenCalledWith('/you');
   });
 });

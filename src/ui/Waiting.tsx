@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
 import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
 import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
+import { useMeOrThrow } from '@/auth/SessionProvider';
 
 import { arrive } from './arrival';
 import { Button, Card, Row, Text } from './components';
@@ -20,31 +22,59 @@ export function waitingCount(w: Waiting | undefined): number {
 const REFUSE = 'No thanks';
 
 /**
- * Offers put aside with "Not now", for as long as the app is open. Nothing is
- * sent: the sender is never told a "not now" as a no (ux/F3).
+ * Offers put aside with "Not now", kept per account on this device (TAP-R4-07),
+ * as About you keeps its "Got it". Nothing is sent: the sender is never told a
+ * "not now" as a no (ux/F3). The offer itself still expires on the server.
  */
-let notNow: ReadonlySet<string> = new Set();
-const notNowListeners = new Set<() => void>();
-function putAside(offerId: string) {
-  notNow = new Set(notNow).add(offerId);
-  notNowListeners.forEach((l) => l());
+const ASIDE_KEEP = 100;
+const asideKey = (accountId: string) => `stories.waiting.notNow.${accountId}`;
+const NONE: ReadonlySet<string> = new Set();
+const aside = new Map<string, ReadonlySet<string>>();
+const loaded = new Set<string>();
+const asideListeners = new Set<() => void>();
+const asideChanged = () => asideListeners.forEach((l) => l());
+
+function loadAside(accountId: string) {
+  if (loaded.has(accountId)) return;
+  loaded.add(accountId);
+  AsyncStorage.getItem(asideKey(accountId))
+    .then((raw) => {
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    })
+    .catch(() => [] as string[])
+    .then((ids) => {
+      if (ids.length === 0) return;
+      aside.set(accountId, new Set([...(aside.get(accountId) ?? []), ...ids]));
+      asideChanged();
+    });
 }
-function useNotNow(): ReadonlySet<string> {
+
+function putAside(accountId: string, offerId: string) {
+  const ids = [offerId, ...[...(aside.get(accountId) ?? [])].filter((x) => x !== offerId)].slice(0, ASIDE_KEEP);
+  aside.set(accountId, new Set(ids));
+  asideChanged();
+  AsyncStorage.setItem(asideKey(accountId), JSON.stringify(ids)).catch(() => {});
+}
+
+function useNotNow(accountId: string): ReadonlySet<string> {
+  useEffect(() => loadAside(accountId), [accountId]);
   return useSyncExternalStore(
     (l) => {
-      notNowListeners.add(l);
-      return () => notNowListeners.delete(l);
+      asideListeners.add(l);
+      return () => asideListeners.delete(l);
     },
-    () => notNow,
+    () => aside.get(accountId) ?? NONE,
   );
 }
 /** What's waiting, without the offers put aside for now. */
 function useShownWaiting() {
   const waiting = useWaiting();
-  const aside = useNotNow();
+  const accountId = useMeOrThrow().id;
+  const notNow = useNotNow(accountId);
   const w = waiting.data;
-  const shown = w && aside.size > 0 ? { ...w, offers: w.offers.filter((o) => !aside.has(o.id)) } : w;
-  return { waiting, w: shown };
+  const shown = w && notNow.size > 0 ? { ...w, offers: w.offers.filter((o) => !notNow.has(o.id)) } : w;
+  return { waiting, w: shown, putAside: (offerId: string) => putAside(accountId, offerId) };
 }
 
 const offerTitle = (offer: IncomingOffer) =>
@@ -112,21 +142,25 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
   return null;
 }
 
-function OfferCard({ offer }: { offer: IncomingOffer }) {
+/** The yes button, in the words of the sentence above it ("If you say yes", VC-R4-13). */
+const acceptLabel = (offer: IncomingOffer) =>
+  offer.kind === 'claim' ? "That's me" : offer.kind === 'manager' ? "Yes, I'll help" : "Yes, I'll look after it";
+
+function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => void }) {
   const respond = useRespondOffer();
   const title = offerTitle(offer);
   // Saying yes would be refused: merging two pages is not built (ACT-12, G4).
   const cantJoin = offer.kind === 'claim' && !!offer.selfHasStories;
   const accept = async () => {
     await respond.mutateAsync({ offerId: offer.id, accept: true });
-    if (offer.kind === 'claim') {
-      arrive({
-        profileId: offer.profileId,
-        firstName: offer.profileName.trim().split(/\s+/)[0],
-        fromName: offer.fromName,
-        keepSender: offer.keepSender,
-      });
-    }
+    // Every yes is acknowledged once, on the page (US-CLAIM-11, JOY-R4-06).
+    arrive({
+      profileId: offer.profileId,
+      firstName: offer.profileName.trim().split(/\s+/)[0],
+      fromName: offer.fromName,
+      keepSender: offer.keepSender,
+      ...(offer.kind === 'claim' ? {} : { role: offer.kind }),
+    });
   };
   return (
     <Card>
@@ -139,22 +173,25 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
             testID={`accept-offer-${offer.profileName}`}
             small
             kind="secondary"
-            label={offer.kind === 'claim' ? "That's me" : 'Accept'}
+            label={acceptLabel(offer)}
             onPress={() => accept().catch(fail)}
           />
         )}
         {cantJoin ? (
           // They can't say yes yet, so "Not now" puts it aside without answering (ux/F3).
-          <Button testID={`not-now-offer-${offer.profileName}`} small kind="secondary" label="Not now" onPress={() => putAside(offer.id)} />
+          // It answers nobody, so it looks quieter than the answers (VC-R4-08).
+          <Button testID={`not-now-offer-${offer.profileName}`} small kind="ghost" label="Not now" onPress={onNotNow} />
         ) : null}
         <Button
           testID={`decline-offer-${offer.profileName}`}
           small
           kind="secondary"
-          label={cantJoin ? 'Not me' : REFUSE}
+          // "Is that you?" is answered "Not me", as on Welcome (JOY-R4-05).
+          label={offer.kind === 'claim' ? 'Not me' : REFUSE}
           onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)}
         />
       </Row>
+      {cantJoin ? <Text muted>{`Not me tells ${offer.fromName}. Not now tells nobody.`}</Text> : null}
     </Card>
   );
 }
@@ -188,7 +225,7 @@ function RequestCard({ request }: { request: IncomingRequest }) {
 
 /** Everything waiting on me, my own pending asks, and recent answers to them. Renders nothing when empty. */
 export function WaitingList() {
-  const { waiting, w } = useShownWaiting();
+  const { waiting, w, putAside: setAside } = useShownWaiting();
   const profiles = useProfiles();
   const withdraw = useWithdrawRequest();
   const mine = w?.myRequests.filter((r) => r.status === 'pending') ?? [];
@@ -205,7 +242,7 @@ export function WaitingList() {
         Waiting for you
       </Text>
       {w.offers.map((o) => (
-        <OfferCard key={o.id} offer={o} />
+        <OfferCard key={o.id} offer={o} onNotNow={() => setAside(o.id)} />
       ))}
       {w.requests.map((r) => (
         <RequestCard key={r.id} request={r} />
@@ -231,6 +268,10 @@ export function WaitingBanner() {
   return (
     <Card onPress={() => router.push('/you')} accessibilityLabel={`${summary}, waiting for you`}>
       <Text variant="heading">{summary}</Text>
+      {/* The whole card opens You; this says so in words (VC-R4-09, D9). */}
+      <Text color="accent" style={{ fontWeight: '600', marginTop: space.xs }}>
+        {"See what's waiting"}
+      </Text>
     </Card>
   );
 }
