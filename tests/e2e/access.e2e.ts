@@ -94,7 +94,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
     });
 
     it('US-MANAGE-08: letting someone help who was also asked ends the ask, so they are not shown as still waiting (consent/CR-2)', async () => {
-      const aunt = await oona.api.createProfile({ name: 'Ray Marsh', label: 'Uncle Ray' });
+      const aunt = await oona.api.createProfile({ name: 'Ray Rivera', label: 'Uncle Ray' });
       const id = await oona.api.createStory(draft(oona.selfId, `${tok('Uncle Ray', aunt)} sang.`, { title: 'Singing' }));
       await oona.api.shareStory(id, stig.email);
       await oona.api.grantManager(aunt, stig.email);
@@ -108,6 +108,9 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       // Stepping down doesn't bring the old ask back to life.
       await stig.api.revokeManager(aunt, stig.accountId);
       expect((await stig.api.waiting()).offers).toEqual([]);
+      // Leave Oona's feed as the later hand-over tests expect it.
+      await oona.api.deleteStory(id);
+      await oona.api.purgeStory(id);
     });
 
     it('US-MANAGE-02: a manager can tell stories as the profile and work on its stories, within the people they manage (was MGR-04)', async () => {
