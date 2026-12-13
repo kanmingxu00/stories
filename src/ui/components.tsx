@@ -130,6 +130,7 @@ export function Button({
   disabled,
   small,
   testID,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -137,6 +138,8 @@ export function Button({
   disabled?: boolean;
   small?: boolean;
   testID?: string;
+  /** When the label alone doesn't say what it acts on (a list of rows). */
+  accessibilityLabel?: string;
 }) {
   const t = useTheme();
   // At large text a label can wrap to several lines; a pill would turn into a circle (G2.3).
@@ -151,6 +154,7 @@ export function Button({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
       hitSlop={6}
       style={({ pressed }) => [

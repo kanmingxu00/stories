@@ -232,7 +232,8 @@ export type StoryInvites = { open: OpenInvite[]; joined: InviteJoin[] };
 export type PageNeedingHome = { profileId: string; name: string; isSelf: boolean; offerPending: boolean };
 export type AccountClosure = { needsHome: PageNeedingHome[] };
 
-export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
+/** 'closing': refused because the account is set to close (the app then shows the closing screen). */
+export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown' | 'closing';
 
 export class ApiError extends Error {
   constructor(
@@ -341,10 +342,13 @@ export interface StoriesApi {
 
   /** Closing my account: the pages I look after alone, which need a home first. */
   accountClosure(): Promise<AccountClosure>;
-  /** Start closing (refused while a page needs a home). Returns when it closes. */
-  requestAccountClosure(): Promise<{ closesAfter: string }>;
+  /**
+   * Start closing (refused while a page needs a home). Returns when it closes.
+   * With eraseOwnPage, my own page needs no home: it is erased when the closure finishes.
+   */
+  requestAccountClosure(eraseOwnPage?: boolean): Promise<{ closesAfter: string }>;
   /** Keep my account during the 14 days. */
   cancelAccountClosure(): Promise<void>;
-  /** Erase a page I alone look after, and its stories no one else can see. */
+  /** Erase a page I alone look after, and its stories no one else can see. Never my own page. */
   erasePage(profileId: string): Promise<void>;
 }

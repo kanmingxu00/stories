@@ -172,7 +172,7 @@ export function useGrantManager() {
   return useInvalidating(
     ({ profileId, email }: { profileId: string; email: string }) => api.grantManager(profileId, email),
     // Stories name who else looks after the people in them (lookedAfterBy).
-    ({ profileId }) => profileKeys(profileId),
+    ({ profileId }) => [...profileKeys(profileId), accountClosureKey],
   );
 }
 
@@ -189,7 +189,7 @@ export function useTransferOwnership() {
   return useInvalidating(
     ({ profileId, target }: { profileId: string; target: { accountId: string } | { email: string } }) =>
       api.transferOwnership(profileId, target),
-    ({ profileId }) => profileKeys(profileId),
+    ({ profileId }) => [...profileKeys(profileId), accountClosureKey],
   );
 }
 
@@ -227,7 +227,7 @@ export function useOfferProfile() {
   return useInvalidating(
     ({ profileId, email, kind, keepMe }: { profileId: string; email: string; kind: OfferKind; keepMe: boolean }) =>
       api.offerProfile(profileId, email, kind, keepMe),
-    ({ profileId }) => [keys.profile(profileId)],
+    ({ profileId }) => [keys.profile(profileId), accountClosureKey],
   );
 }
 
@@ -235,7 +235,7 @@ export function useCancelOffer() {
   const { api } = useApis();
   return useInvalidating(
     ({ offerId }: { offerId: string; profileId: string }) => api.cancelOffer(offerId),
-    ({ profileId }) => [keys.profile(profileId)],
+    ({ profileId }) => [keys.profile(profileId), accountClosureKey],
   );
 }
 
@@ -333,22 +333,34 @@ export function useRevokeStoryInvite(storyId: string) {
   return useInvalidating((inviteId: string) => api.revokeStoryInvite(inviteId), () => [[...keys.story(storyId), 'invites']]);
 }
 
+/** Pages that need a home before my account can close (close-account). Handing a page on refreshes it. */
+const accountClosureKey = ['account-closure'] as const;
+
 /** Pages I look after alone, which need a home before my account can close. */
 export function useAccountClosure() {
   const { api } = useApis();
-  return useQuery({ queryKey: ['account-closure'], queryFn: () => api.accountClosure() });
+  return useQuery({ queryKey: accountClosureKey, queryFn: () => api.accountClosure() });
 }
 
-/** Start closing my account. Refreshing me moves the app to the closing screen. */
+/**
+ * Start closing my account (true: my own page is erased when it closes).
+ * Refreshing me moves the app to the closing screen. A refusal means a page
+ * still needs a home, so the list is fetched again to name it.
+ */
 export function useRequestAccountClosure() {
   const { api } = useApis();
-  return useInvalidating((_: void) => api.requestAccountClosure(), () => [keys.me]);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (eraseOwnPage: boolean) => api.requestAccountClosure(eraseOwnPage),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
+    onError: () => client.invalidateQueries({ queryKey: accountClosureKey }),
+  });
 }
 
-/** Keep my account during the 14 days. */
+/** Keep my account during the 14 days. What was waiting ended, so that refreshes too. */
 export function useCancelAccountClosure() {
   const { api } = useApis();
-  return useInvalidating((_: void) => api.cancelAccountClosure(), () => [keys.me]);
+  return useInvalidating((_: void) => api.cancelAccountClosure(), () => [keys.me, keys.waiting, keys.profiles, ['profile']]);
 }
 
 /** Erase a page I alone look after (from the close screen). */
@@ -356,6 +368,6 @@ export function useErasePage() {
   const { api } = useApis();
   return useInvalidating(
     (profileId: string) => api.erasePage(profileId),
-    () => [['account-closure'], keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
+    () => [accountClosureKey, keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
   );
 }
