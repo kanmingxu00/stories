@@ -55,7 +55,7 @@ function names(list: string[]): string {
 
 /**
  * Who looks after this page, in one warm line for the header (TAP-05). The
- * full list, with its controls, stays in "Who looks after this profile".
+ * full list, with its controls, stays in "Who looks after this page".
  */
 function lookedAfterLine(profile: ProfileDetail, meId: string): string | null {
   const people = [profile.owner, ...profile.managers].filter((a): a is AccountRef => !!a);
@@ -312,7 +312,7 @@ function AccessCard({
   return (
     <Card>
       <Text variant="heading" accessibilityRole="header">
-        Who looks after this profile
+        Who looks after this page
       </Text>
       <Text muted>{ownerLine(profile.owner, meId)}</Text>
       {profile.managers.map((m) => (
