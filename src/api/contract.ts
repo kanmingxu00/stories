@@ -179,6 +179,11 @@ export type StoryDraft = {
   /** Serialized body with mention tokens. */
   body: string;
   occurred: OccurredDate;
+  /**
+   * Add this as a memory to that story (ACT-04). Its people are the original's
+   * people, whatever it mentions, and it can't be shared further (server rule).
+   */
+  replyTo?: string;
 };
 
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
@@ -251,4 +256,7 @@ export interface StoriesApi {
   /** Stop sharing with a reader (or, as a reader, leave). */
   unshareStory(storyId: string, profileId: string): Promise<void>;
   storyAudience(storyId: string): Promise<AudienceMember[]>;
+
+  /** Memories added to a story that the caller can read, oldest first (ACT-04). */
+  listMemories(storyId: string): Promise<Story[]>;
 }

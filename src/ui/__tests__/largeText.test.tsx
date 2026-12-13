@@ -47,6 +47,7 @@ jest.mock('@/api/hooks', () => {
     useWithdrawRequest: idle,
     useStory: () => ({ isPending: false, data: mockStory, error: null }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useShareStory: idle,
     useDeleteStory: idle,
     usePurgeStory: idle,

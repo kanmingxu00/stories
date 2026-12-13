@@ -250,3 +250,69 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     });
   });
 });
+
+/**
+ * ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". The rule implemented:
+ * anyone who can read a story may add a memory to it; the memory is seen by the
+ * original story's people (and whoever tells it) only, not by someone the
+ * original was merely shared with as a reader; and it is never shared further.
+ */
+describe('US-MEMORY: adding your memory to a story', () => {
+  let priya: User;
+  let june: User;
+  let dev: User;
+  let sam: User;
+  let grandpa: string;
+  let original: string;
+  let memory: string;
+
+  beforeAll(async () => {
+    priya = await signUp('Priya', 'memories');
+    june = await signUp('June', 'memories');
+    dev = await signUp('Dev', 'memories');
+    sam = await signUp('Sam', 'memories');
+    grandpa = await priya.api.createProfile({ name: 'Ray Rivera', label: 'Grandpa' });
+    // June helps look after Grandpa, so she is one of the story's people.
+    await priya.api.grantManager(grandpa, june.email);
+    original = await priya.api.createStory(draft(priya.selfId, `${tok('Grandpa', grandpa)} built the porch swing.`, { title: 'Porch swing' }));
+    // Dev and Sam can only read it.
+    await priya.api.shareStory(original, dev.email);
+    await priya.api.shareStory(original, sam.email);
+  });
+
+  it("US-MEMORY-01: a reader adds a memory, and the original's people see it under the story", async () => {
+    memory = await dev.api.createStory({ ...draft(dev.selfId, 'I sat on it every summer.'), replyTo: original });
+    for (const u of [priya, june, dev]) {
+      expect((await u.api.listMemories(original)).map((m) => m.id)).toEqual([memory]);
+      expect(await kind(u.api.getStory(memory))).toBe('ok');
+    }
+  });
+
+  it("US-MEMORY-02: a memory's people are the original's people plus its teller, whatever it mentions", async () => {
+    const want = (await priya.api.getStory(original)).people.map((p) => p.id);
+    const got = (await priya.api.getStory(memory)).people.map((p) => p.id);
+    expect(new Set(got)).toEqual(new Set([...want, dev.selfId]));
+  });
+
+  it('US-MEMORY-02: someone the original was only shared with as a reader, and who is not in its people, does not see the memory', async () => {
+    expect(await sam.api.listMemories(original)).toEqual([]);
+    expect(await kind(sam.api.getStory(memory))).toBe('not_found');
+    expect(await visibleTitles(sam.api)).toEqual(['Porch swing']);
+  });
+
+  it('US-MEMORY-02: a memory is never shared further', async () => {
+    expect(await refusal(dev.api.shareStory(memory, sam.email))).toEqual({
+      kind: 'invalid',
+      message: "A memory stays with the people in the story it was added to, so it can't be shared further.",
+    });
+    expect(await kind(sam.api.getStory(memory))).toBe('not_found');
+  });
+
+  it("US-MEMORY-01: someone who can't read a story can't add to it, and learns nothing about it", async () => {
+    const stranger = await signUp('Walter', 'memories');
+    const ghost = await refusal(stranger.api.createStory({ ...draft(stranger.selfId, 'I was there.'), replyTo: nobody() }));
+    const real = await refusal(stranger.api.createStory({ ...draft(stranger.selfId, 'I was there.'), replyTo: original }));
+    expect(real).toEqual(ghost);
+    expect(real?.kind).toBe('not_found');
+  });
+});

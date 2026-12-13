@@ -28,6 +28,9 @@ export type ComposerInitial = {
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
 
+/** The story a memory is being added to (ACT-04). Its people are fixed: the server copies them. */
+export type ComposerReplyTo = { title: string; people: { id: string; displayName: string }[] };
+
 /**
  * Story editor. Pure UI: the screen supplies people and persistence, which
  * keeps this testable and backend-agnostic.
@@ -42,6 +45,7 @@ export function StoryComposer({
   prompt,
   onCreatePerson,
   onSubmit,
+  replyTo,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -58,6 +62,8 @@ export function StoryComposer({
   onCreatePerson: (name: string) => Promise<string>;
   /** Resolves on success; rejects with an Error whose message is shown. */
   onSubmit: (draft: StoryDraft) => Promise<void>;
+  /** Adding a memory to this story: no mention is needed and the people are shown fixed. */
+  replyTo?: ComposerReplyTo;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -75,6 +81,8 @@ export function StoryComposer({
   const self = profiles.find((p) => p.isSelf);
   const body = serialize(plain, mentions);
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
+  // A memory is already about the story's people, so it needs no mention (ACT-04).
+  if (replyTo) delete errors.mentions;
   const valid = Object.keys(errors).length === 0;
 
   const names = useMemo(() => {
@@ -84,9 +92,12 @@ export function StoryComposer({
   }, [profiles, knownNames]);
 
   const tellers = useMemo(() => {
-    const ids = profiles.map((p) => p.id);
+    // A memory is told by you, or by someone already in the story you look after (server rule).
+    const ids = profiles
+      .filter((p) => !replyTo || p.isSelf || replyTo.people.some((r) => r.id === p.id))
+      .map((p) => p.id);
     return initial.tellerProfileId && !ids.includes(initial.tellerProfileId) ? [...ids, initial.tellerProfileId] : ids;
-  }, [profiles, initial.tellerProfileId]);
+  }, [profiles, initial.tellerProfileId, replyTo]);
 
   const typed = activeMentionQuery(plain, cursor);
   // A mention that's already been picked shouldn't reopen the picker.
@@ -150,6 +161,11 @@ export function StoryComposer({
 
   return (
     <View style={{ gap: space.xl }}>
+      {replyTo ? (
+        <Text testID="composer-adding-to" variant="heading">
+          Adding to: {replyTo.title || 'this story'}
+        </Text>
+      ) : null}
       <View style={{ gap: space.sm }}>
         <Text variant="overline" muted>
           Who is telling it?
@@ -236,7 +252,16 @@ export function StoryComposer({
           ]}
         />
         <Row style={{ flexWrap: 'wrap' }}>
-          {about.length > 0 ? (
+          {replyTo ? (
+            <>
+              <Text variant="caption" muted>
+                With:
+              </Text>
+              {replyTo.people.map((p) => (
+                <Chip key={p.id} label={p.displayName} />
+              ))}
+            </>
+          ) : about.length > 0 ? (
             <>
               <Text variant="caption" muted>
                 About:

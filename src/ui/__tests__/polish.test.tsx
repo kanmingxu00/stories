@@ -52,6 +52,7 @@ jest.mock('@/api/hooks', () => {
     useIsRemembered: () => ({ data: false }),
     useStory: () => ({ isPending: false, data: mockStory.current, error: null }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useShareStory: idle,
     useUnshareStory: idle,
     useDeleteStory: idle,

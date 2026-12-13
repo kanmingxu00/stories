@@ -1,0 +1,195 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import type { LiveStory, ProfileSummary } from '@/api/contract';
+import CreateScreen from '@/app/(tabs)/create';
+import StoryScreen from '@/app/story/[id]/index';
+import { Memories } from '@/ui/Memories';
+import { StoryComposer } from '@/ui/StoryComposer';
+
+// ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". The rule the server
+// enforces: a memory is seen by the original story's people only (plus whoever
+// tells it), and is never shared further.
+
+const mockPush = jest.fn();
+const mockCreate = jest.fn();
+const mockParams: { current: Record<string, string> } = { current: {} };
+const mockStory: { current: LiveStory } = { current: undefined as unknown as LiveStory };
+const mockMemories: { current: LiveStory[] } = { current: [] };
+
+jest.mock('expo-router', () => ({
+  router: { push: (...args: unknown[]) => mockPush(...args), back: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: () => mockParams.current,
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+jest.mock('@/auth/SessionProvider', () => ({
+  useMeOrThrow: () => ({ id: 'acc-sam', selfProfileId: 'p-sam' }),
+}));
+
+const person = (over: Partial<ProfileSummary>): ProfileSummary => ({
+  id: 'p-x',
+  name: 'Someone Rivera',
+  bio: '',
+  label: null,
+  role: 'owner',
+  isGhost: true,
+  isSelf: false,
+  storyCount: 0,
+  ...over,
+});
+const mockSelf = person({ id: 'p-sam', name: 'Sam Rivera', isGhost: false, isSelf: true });
+const mockDad = person({ id: 'p-dad', name: 'Walter Rivera', label: 'Dad' });
+
+jest.mock('@/api/hooks', () => {
+  const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve()), error: null, isPending: false });
+  return {
+    useStory: () => ({ isPending: false, data: mockStory.current, error: null }),
+    useMemories: () => ({ isPending: false, data: mockMemories.current, error: null, refetch: jest.fn() }),
+    useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
+    useShareStory: idle,
+    useDeleteStory: idle,
+    usePurgeStory: idle,
+    useRestoreVersion: idle,
+    useUnshareStory: idle,
+    useProfiles: () => ({ data: [mockSelf, mockDad], error: null, refetch: jest.fn() }),
+    useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft), error: null, isPending: false }),
+    useCreateProfile: idle,
+  };
+});
+
+jest.mock('@/ui/story', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    ...jest.requireActual('@/ui/story'),
+    StoryMeta: () => null,
+    MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
+  };
+});
+
+const story = (over: Partial<LiveStory> = {}): LiveStory => ({
+  id: 's1',
+  isDeleted: false,
+  title: 'Porch swing',
+  body: 'Grandpa Ray built the porch swing.',
+  occurred: { from: { year: 1988 } },
+  tellerProfileId: 'p-alex',
+  createdAt: '2026-12-01T00:00:00Z',
+  createdByName: 'Alex Rivera',
+  createdByMe: false,
+  versionCount: 1,
+  lastEditedAt: '2026-12-01T00:00:00Z',
+  lastEditorName: 'Alex Rivera',
+  lastEditedByMe: false,
+  currentVersionId: 'v1',
+  people: [
+    { id: 'p-alex', displayName: 'Alex Rivera', isTeller: true, isSelf: false, canOpen: false },
+    { id: 'p-ray', displayName: 'Grandpa Ray', isTeller: false, isSelf: false, canOpen: false },
+  ],
+  access: 'reader',
+  canShare: false,
+  canPurge: false,
+  lookedAfterBy: [],
+  sharedByName: 'Alex Rivera',
+  ...over,
+});
+
+const memory = (id: string, teller: string, body: string, isSelf = false): LiveStory =>
+  story({
+    id,
+    title: '',
+    body,
+    access: 'coowner',
+    people: [
+      { id: `p-${id}`, displayName: teller, isTeller: true, isSelf, canOpen: isSelf },
+      { id: 'p-alex', displayName: 'Alex Rivera', isTeller: false, isSelf: false, canOpen: false },
+    ],
+  });
+
+beforeEach(() => {
+  mockPush.mockReset();
+  mockCreate.mockReset();
+  mockMemories.current = [];
+  mockStory.current = story();
+});
+
+describe('US-MEMORY-01: the story screen offers "Add your memory"', () => {
+  it.each(['reader', 'coowner'] as const)('to a %s, opening the composer for this story', async (access) => {
+    mockStory.current = story({ access, canShare: access === 'coowner' });
+    mockParams.current = { id: 's1' };
+    await render(<StoryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { replyTo: 's1' } });
+  });
+});
+
+describe('US-MEMORY-02: memories are listed under the story', () => {
+  it('shows each memory with its teller and words, oldest first, with no counts', async () => {
+    mockMemories.current = [
+      memory('m1', 'Sam Rivera', 'I sat on it every summer.', true),
+      memory('m2', 'June Rivera', 'It creaked like a boat.'),
+    ];
+    await render(<Memories storyId="s1" />);
+    expect(screen.getByRole('header', { name: 'Memories' })).toBeTruthy();
+    const cards = screen.getAllByRole('button');
+    expect(cards.map((c) => c.props.accessibilityLabel)).toEqual([
+      'Memory from you: I sat on it every summer.',
+      'Memory from June Rivera: It creaked like a boat.',
+    ]);
+    expect(screen.queryByText(/\d/)).toBeNull();
+    await fireEvent.press(cards[1]);
+    expect(mockPush).toHaveBeenCalledWith('/story/m2');
+  });
+
+  it('shows nothing when no one has added one yet', async () => {
+    await render(<Memories storyId="s1" />);
+    expect(screen.queryByRole('header', { name: 'Memories' })).toBeNull();
+  });
+});
+
+describe('US-MEMORY-01: the composer adding to a story', () => {
+  const replyTo = {
+    title: 'Porch swing',
+    people: [
+      { id: 'p-alex', displayName: 'Alex Rivera' },
+      { id: 'p-ray', displayName: 'Grandpa Ray' },
+    ],
+  };
+
+  it('says what it is adding to, shows the fixed people, and needs no mention', async () => {
+    const onSubmit = jest.fn(async () => {});
+    await render(
+      <StoryComposer
+        initial={{ tellerProfileId: 'p-sam', title: '', plain: '', mentions: [], occurred: { from: { year: 1990 } } }}
+        profiles={[mockSelf, mockDad]}
+        submitLabel="Add memory"
+        replyTo={replyTo}
+        onCreatePerson={jest.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(screen.getByTestId('composer-adding-to')).toHaveTextContent('Adding to: Porch swing');
+    expect(screen.getByText('Alex Rivera')).toBeTruthy();
+    expect(screen.getByText('Grandpa Ray')).toBeTruthy();
+    // Only the writer tells a memory here: Dad is not in the story.
+    expect(screen.queryByRole('button', { name: 'Dad' })).toBeNull();
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    expect(screen.getByTestId('submit-story')).not.toBeDisabled();
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ tellerProfileId: 'p-sam', body: 'I sat on it every summer.' }));
+  });
+
+  it('the Create screen opened with replyTo saves a memory to that story and returns to it', async () => {
+    mockParams.current = { replyTo: 's1' };
+    mockCreate.mockResolvedValue('m9');
+    await render(<CreateScreen />);
+    expect(screen.getByTestId('composer-adding-to')).toHaveTextContent('Adding to: Porch swing');
+    expect(screen.getByTestId('composer-audience')).toHaveTextContent(/only the people in that story/i);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 's1', tellerProfileId: 'p-sam' })));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/story/[id]', params: { id: 's1' } }));
+  });
+});

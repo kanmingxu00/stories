@@ -96,7 +96,11 @@ const profileKeys = (id?: string): QueryKey[] =>
 
 export function useCreateStory() {
   const { api } = useApis();
-  return useInvalidating((draft: StoryDraft) => api.createStory(draft), () => storyKeys());
+  // A memory also refreshes the story it was added to, and so its Memories list.
+  return useInvalidating(
+    (draft: StoryDraft) => api.createStory(draft),
+    (draft) => (draft.replyTo ? [...storyKeys(), keys.story(draft.replyTo)] : storyKeys()),
+  );
 }
 
 export function useEditStory() {
@@ -255,4 +259,13 @@ export function useSetRemembered() {
 export function useIsRemembered(profileId: string) {
   const { api } = useApis();
   return useQuery({ queryKey: ['remembered', profileId], queryFn: () => api.isRemembered(profileId), retry: false });
+}
+
+/**
+ * Memories added to a story (ACT-04). Keyed under ['story', id] so anything
+ * that refreshes the story refreshes its memories too.
+ */
+export function useMemories(storyId: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.story(storyId), 'memories'] as const, queryFn: () => api.listMemories(storyId), retry: false });
 }

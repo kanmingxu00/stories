@@ -17,6 +17,7 @@ import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } 
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { Memories } from '@/ui/Memories';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -124,6 +125,13 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
           ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
           : ''}
       </Text>
+      {/* ACT-04: anyone who can read it may add their own memory; only the story's people will see it. */}
+      <Button
+        testID="add-memory"
+        label="Add your memory"
+        onPress={() => router.push({ pathname: '/create', params: { replyTo: story.id } })}
+      />
+      <Memories storyId={story.id} />
       {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
     </Screen>
   );
