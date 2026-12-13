@@ -25,15 +25,15 @@ select set_config('t.june', api.create_profile('June Rivera', 'Grandma')::text, 
 select api.set_remembered(pg_temp.id('june'), true, 1999);
 -- Alex tells one herself, and writes one down that Grandma June told.
 select set_config('t.own', api.create_story(pg_temp.id('alex'), 'My first bike',
-  'It was red and too big for me.', '{"from":{"year":1990}}')::text, true);
+  'It was red and too big for me. @[Grandma](p:' || pg_temp.id('june') || ') held the seat.', '{"from":{"year":1990}}')::text, true);
 select set_config('t.junes', api.create_story(pg_temp.id('june'), 'The summer of the flood',
-  'The water came up to the second step.', null)::text, true);
+  'The water came up to the second step. @[Alex](p:' || pg_temp.id('alex') || ') was a baby.', null)::text, true);
 
 select is(api.get_story(pg_temp.id('own')) -> 'writerIsTeller', 'true'::jsonb,
   'a story its writer told themself says so');
 select is(api.get_story(pg_temp.id('junes')) -> 'writerIsTeller', 'false'::jsonb,
   'a story written down for someone else (here, someone remembered) does not');
-select is(api.get_story(pg_temp.id('junes')) ->> 'createdByName', 'Alex Rivera',
+select is(api.get_story(pg_temp.id('junes')) ->> 'createdByName', 'Alex',
   'and names who wrote it down');
 select ok(exists (
     select 1 from jsonb_array_elements(api.list_stories(null) -> 'items') r
