@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable } from 'react-native';
 
-import { useStories } from '@/api/hooks';
+import { useProfiles, useStories } from '@/api/hooks';
 import { AboutYou } from '@/ui/AboutYou';
 import { Screen, Text } from '@/ui/components';
 import { NextStep, StarterQuestion } from '@/ui/NextStory';
@@ -40,13 +41,26 @@ function SearchButton() {
 /** Home: one feed of the stories you can read, newest first (RD-01). */
 export default function HomeScreen() {
   const stories = useStories({ sort: 'created', direction: 'desc' });
+  const profiles = useProfiles();
+  const [bannerShown, setBannerShown] = useState(false);
+  const [aboutYouShown, setAboutYouShown] = useState(false);
+  const hasStories = !!stories.data?.pages.some((p) => p.items.length > 0);
+  // Someone who arrived by invite reads shared stories but has nobody of their
+  // own yet: they still get a way into a first story (ACT-R4-07).
+  const nobodyYet = !!profiles.data && !profiles.data.some((p) => !p.isSelf);
+  // At most two modules before the feed (VC-R4-10): the next step only shows
+  // when neither the waiting banner nor About you does; the starter, the one
+  // way in for someone with nobody yet, gives way only to both together.
+  let next = null;
+  if (hasStories && nobodyYet && !(bannerShown && aboutYouShown)) next = <StarterQuestion compact />;
+  else if (hasStories && !nobodyYet && !bannerShown && !aboutYouShown) next = <NextStep />;
 
   return (
     <Screen tab title="Stories" subtitle="Memories of the people in your life." onRefresh={() => stories.refetch()}>
       <SearchButton />
-      <WaitingBanner />
-      <AboutYou />
-      {stories.data?.pages.some((p) => p.items.length > 0) ? <NextStep /> : null}
+      <WaitingBanner onShownChange={setBannerShown} />
+      <AboutYou onShownChange={setAboutYouShown} />
+      {next}
       <StoryList
         pages={stories.data?.pages}
         hasNextPage={stories.hasNextPage}

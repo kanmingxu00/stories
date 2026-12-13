@@ -60,22 +60,38 @@ function firstPerson(list: ProfileSummary[]): ProfileSummary | undefined {
   return list.find((p) => !p.isSelf);
 }
 
-/** Empty Home: one question Alex can answer alone, naming a person when there is one. */
-export function StarterQuestion() {
+/**
+ * Empty Home: one question Alex can answer alone, naming a person when there is one.
+ * `compact` is the same question as a small card above a feed of shared stories (ACT-R4-07).
+ */
+export function StarterQuestion({ compact = false }: { compact?: boolean } = {}) {
   const profiles = useProfiles();
   const person = firstPerson(profiles.data ?? []);
   const name = person ? (person.label ?? person.name) : null;
+  const button = (
+    <Button
+      label={name ? `Write a story about ${name}` : 'Write a story'}
+      onPress={() => writeAbout(person?.id, 'starter')}
+    />
+  );
+  if (compact) {
+    return (
+      <View testID="starter-question">
+        <Card>
+          <Text variant="heading" accessibilityRole="header">
+            {starterPrompt(name)}
+          </Text>
+          {button}
+        </Card>
+      </View>
+    );
+  }
   return (
     <View testID="starter-question">
       <EmptyState
         title={starterPrompt(name)}
         body="Start with someone you love. Every story here is about another person."
-        action={
-          <Button
-            label={name ? `Write a story about ${name}` : 'Write a story'}
-            onPress={() => writeAbout(person?.id, 'starter')}
-          />
-        }
+        action={button}
       />
     </View>
   );
