@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 
 import type { LiveStory } from '@/api/contract';
 import StoryScreen from '@/app/story/[id]/index';
@@ -74,8 +74,8 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
 });
 
 // ux/F2: the page itself changes for everyone who views it (its helpers too), so say exactly that.
-const EXPLAIN = "It stays everywhere else. It just won't be on your page, for you or anyone who views it.";
-const KEPT = "It's off your page, for you and anyone who views it. It stays everywhere else.";
+const EXPLAIN = "This story stays everywhere else. It just won't be on your page, for you or anyone who views it.";
+const KEPT = "This story is off your page, for you and anyone who views it. It stays everywhere else.";
 
 beforeEach(() => {
   mockKeepOff.mockClear();
@@ -117,5 +117,24 @@ describe('US-CONSENT-03 keep a story about me off my page', () => {
     mockStory.current = story({ people: [ALEX, { ...WALTER, isSelf: false }] });
     await render(<StoryScreen />);
     expect(screen.queryByRole('button', { name: 'Keep off my page' })).toBeNull();
+  });
+});
+
+describe('US-CONSENT-03 keep-off sits near the top, in its own headed card', () => {
+  const position = (needle: string) => JSON.stringify(screen.toJSON()).indexOf(needle);
+
+  it('comes right after the people, before Edit, sharing and Delete, under a header', async () => {
+    await render(<StoryScreen />);
+    const card = screen.getByTestId('keep-off-my-page');
+    expect(within(card).getByRole('header', { name: 'On your page' })).toBeTruthy();
+    const keep = position('"testID":"keep-off-my-page"');
+    expect(keep).toBeGreaterThan(-1);
+    expect(keep).toBeLessThan(position('"testID":"story-actions"'));
+    expect(keep).toBeLessThan(position('"testID":"delete-story"'));
+  });
+
+  it('puts the button before the sentence that explains it', async () => {
+    await render(<StoryScreen />);
+    expect(position('"testID":"keep-off-page"')).toBeLessThan(position('This story stays everywhere else.'));
   });
 });

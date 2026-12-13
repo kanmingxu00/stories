@@ -4,6 +4,7 @@ import type { LiveStory, ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import EditStoryScreen from '@/app/story/[id]/edit';
 import StoryScreen from '@/app/story/[id]/index';
+import { Memories } from '@/ui/Memories';
 
 // A memory is its own story, attached to the original (ACT-04). These are the
 // 2026-12-12 decision-review fixes: a memory can't be shared further, answering
@@ -16,6 +17,7 @@ const mockCreate = jest.fn();
 const mockEdit = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
 const mockStories: { current: Record<string, LiveStory> } = { current: {} };
+const mockMemoryList: { current: LiveStory[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args), back: () => mockBack(), setParams: jest.fn() },
@@ -55,7 +57,7 @@ jest.mock('@/api/hooks', () => {
     useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
     useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
-    useMemories: () => ({ isPending: false, data: [], error: null, refetch: jest.fn() }),
+    useMemories: () => ({ isPending: false, data: mockMemoryList.current, error: null, refetch: jest.fn() }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
     useShareStory: idle,
     useDeleteStory: idle,
@@ -135,6 +137,7 @@ beforeEach(() => {
   mockCreate.mockReset();
   mockEdit.mockReset();
   mockStories.current = { 's-root': original, 'm-priya': priyasMemory };
+  mockMemoryList.current = [];
   mockProfiles.current = [mockSelf];
 });
 
@@ -162,6 +165,43 @@ describe("a memory's own page", () => {
     mockParams.current = { id: 'm-priya' };
     await render(<StoryScreen />);
     expect(screen.queryByRole('button', { name: 'Add your memory' })).toBeNull();
+  });
+});
+
+describe('US-MEMORY-04 a memory whose original was erased', () => {
+  const ALONE = /^Only you, and whoever looks after your page/;
+
+  it('does not say "Only you" while the memory still has other people', async () => {
+    mockStories.current['m-priya'] = { ...priyasMemory, replyTo: null };
+    mockParams.current = { id: 'm-priya' };
+    await render(<StoryScreen />);
+    expect(screen.queryByText(ALONE)).toBeNull();
+    expect(
+      screen.getByText("Only the people in it, and whoever looks after them, can see this. It can't be shared further."),
+    ).toBeTruthy();
+  });
+
+  it('says "Only you" when its teller is the only one left in it', async () => {
+    mockStories.current['m-priya'] = { ...priyasMemory, replyTo: null, people: [priyasMemory.people[0]] };
+    mockParams.current = { id: 'm-priya' };
+    await render(<StoryScreen />);
+    expect(screen.getByText(ALONE)).toBeTruthy();
+  });
+});
+
+describe('US-MEMORY-02 the memories list says who sees them', () => {
+  it('states the narrower audience right under the "Memories" header', async () => {
+    mockMemoryList.current = [priyasMemory];
+    await render(<Memories storyId="s-root" />);
+    expect(screen.getByRole('header', { name: 'Memories' })).toBeTruthy();
+    expect(
+      screen.getByText('Only the people in this story, and whoever looks after them, see these memories.'),
+    ).toBeTruthy();
+  });
+
+  it('says nothing when there are no memories', async () => {
+    await render(<Memories storyId="s-root" />);
+    expect(screen.queryByText(/see these memories/)).toBeNull();
   });
 });
 

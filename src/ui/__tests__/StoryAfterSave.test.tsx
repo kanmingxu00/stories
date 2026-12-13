@@ -122,3 +122,52 @@ describe('sharing by email', () => {
     expect(mockShare).not.toHaveBeenCalled();
   });
 });
+
+describe('US-MEMORY-01 "Add your memory" is for the story\'s readers, not its teller', () => {
+  it('is not offered to the person who wrote it, right after saving', async () => {
+    mockParams.current = { id: 's1', saved: '1' };
+    await render(<StoryScreen />);
+    expect(screen.queryByTestId('add-memory')).toBeNull();
+  });
+
+  it('is not offered to its teller, even when someone else typed it', async () => {
+    mockParams.current = { id: 's1' };
+    mockStory.current = story({ createdByMe: false, createdByName: 'Sam Rivera' });
+    await render(<StoryScreen />);
+    expect(screen.queryByTestId('add-memory')).toBeNull();
+  });
+
+  it('is offered to someone who did not tell it', async () => {
+    mockParams.current = { id: 's1' };
+    mockStory.current = story({
+      createdByMe: false,
+      access: 'reader',
+      canShare: false,
+      sharedByName: 'Alex Rivera',
+      people: [
+        { id: 'alex', displayName: 'Alex Rivera', isTeller: true, isSelf: false, canOpen: false },
+        { id: 'dad', displayName: 'Walter Rivera', isTeller: false, isSelf: false, canOpen: false },
+      ],
+    });
+    await render(<StoryScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { replyTo: 's1' } });
+  });
+});
+
+describe('US-DELETE-01 a deleted story, seen by someone who looks after a person in it', () => {
+  it('says "look after", not owner or manager', async () => {
+    mockParams.current = { id: 's1' };
+    mockStory.current = {
+      ...story(),
+      isDeleted: true,
+      title: null,
+      body: null,
+      occurred: null,
+      tellerProfileId: null,
+    } as unknown as LiveStory;
+    await render(<StoryScreen />);
+    expect(screen.queryByText(/owner or manager/)).toBeNull();
+    expect(screen.getByText(/Because you look after someone in it, you can still see its history and bring it back\./)).toBeTruthy();
+  });
+});
