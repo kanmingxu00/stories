@@ -60,6 +60,10 @@ insert into app.story_invites (story_id, token_hash, created_by, created_at, exp
 values (pg_temp.id('story'), app.invite_hash('old-link'), 'dddddddd-0000-4000-8000-000000000001',
   now() - interval '40 days', now() - interval '10 days');
 
+create function pg_temp.old_link_id() returns uuid language sql security definer as $$
+  select id from app.story_invites where token_hash = app.invite_hash('old-link')
+$$;
+grant execute on function pg_temp.old_link_id() to authenticated, anon;
 create function pg_temp.invite_id(token_k text) returns uuid language sql security definer as $$
   select id from app.story_invites where token_hash = app.invite_hash(current_setting('t.' || token_k))
 $$;
@@ -83,7 +87,7 @@ select is(
 select is(current_setting('t.list')::jsonb -> 'open' -> 0 ->> 'createdByName', 'Alex', 'made by Alex');
 select ok(position(current_setting('t.keep') in current_setting('t.list')) = 0
   and position(current_setting('t.cancel') in current_setting('t.list')) = 0
-  and position(app.invite_hash(current_setting('t.keep')) in current_setting('t.list')) = 0,
+  and position(encode(sha256(convert_to(current_setting('t.keep'), 'UTF8')), 'hex') in current_setting('t.list')) = 0,
   'neither a token nor its hash is ever returned');
 select is(current_setting('t.list')::jsonb -> 'joined' -> 0 ->> 'acceptedByName', 'Priya', 'whoever joined with a link is named');
 select is(jsonb_array_length(current_setting('t.list')::jsonb -> 'joined'), 1, 'once');
@@ -129,7 +133,7 @@ select is(api.revoke_story_invite(pg_temp.invite_id('cancel')), null, 'the telle
 select is(api.revoke_story_invite(pg_temp.invite_id('cancel')), 'This link was already cancelled.', 'cancelling twice changes nothing');
 select is(api.revoke_story_invite(pg_temp.invite_id('used')), 'Someone already used this link, so there was nothing to cancel.',
   'a used link is left as it is, with a plain sentence');
-select is(api.revoke_story_invite((select id from app.story_invites where token_hash = app.invite_hash('old-link'))),
+select is(api.revoke_story_invite(pg_temp.old_link_id()),
   'This link had already stopped working.', 'an expired link is left as it is, with a plain sentence');
 select is(
   (select array_agg(x ->> 'id') from jsonb_array_elements(api.story_invites(pg_temp.id('story')) -> 'open') x),
