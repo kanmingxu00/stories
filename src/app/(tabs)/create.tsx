@@ -3,15 +3,17 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import type { ProfileSummary, StoryDraft } from '@/api/contract';
-import { useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
+import { useConnections, useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
 import { Button, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen, LoadError } from '@/ui/ErrorState';
 import { memoryAudience } from '@/ui/Memories';
 import { promptText } from '@/ui/NextStory';
-import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
+import { mentionableConnections, StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
 export default function CreateScreen() {
   const profiles = useProfiles();
+  // People you're connected with can be mentioned in a new story (ACT-10); a memory keeps its story's people.
+  const connections = useConnections();
   const createStory = useCreateStory();
   const createProfile = useCreateProfile();
   const params = useLocalSearchParams<{ about?: string; teller?: string; prompt?: string; replyTo?: string }>();
@@ -99,6 +101,7 @@ export default function CreateScreen() {
         key={`${seed.n}-${teller}-${about?.id ?? ''}`}
         initial={initial}
         profiles={list}
+        connections={mentionableConnections(connections.data)}
         submitLabel="Save story"
         prompt={prompt}
         focusBody={!!about || toldBySomeoneElse}

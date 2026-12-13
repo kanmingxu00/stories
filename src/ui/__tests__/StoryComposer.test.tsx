@@ -206,3 +206,51 @@ describe('StoryComposer', () => {
     expect(onSubmit.mock.calls[1][0].occurred).toBeNull();
   });
 });
+
+describe('StoryComposer: people you are connected with (ACT-10)', () => {
+  const PRIYA = { profileId: '00000000-0000-4000-8000-000000000003', displayName: 'Priya' };
+
+  it('lists connections under their own label, after the people you look after', async () => {
+    await setup({ connections: [PRIYA] });
+    await type('Swimming with @');
+    // A heading, so VoiceOver can tell the two groups apart (G2).
+    expect(screen.getByRole('header', { name: 'People you’re connected with' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Priya' })).toBeOnTheScreen();
+    expect(screen.getByText('Dad · Walter Rivera')).toBeOnTheScreen();
+  });
+
+  it('mentions a connection by their own profile', async () => {
+    const { onSubmit } = await setup({ connections: [PRIYA] });
+    await type('Swimming with @Pri');
+    await fireEvent.press(screen.getByText('Priya'));
+    expect(screen.getByText('About:')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].body).toBe(`Swimming with @[Priya](p:${PRIYA.profileId}) `);
+  });
+
+  it('does not offer a new person when the typed name is a connection', async () => {
+    await setup({ connections: [PRIYA] });
+    await type('With @Priya');
+    expect(screen.queryByText(/Add “Priya”/)).toBeNull();
+  });
+
+  it('never offers a connection as the teller', async () => {
+    await setup({ connections: [PRIYA] });
+    expect(screen.getByRole('button', { name: 'Me' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Dad' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Priya' })).toBeNull();
+  });
+
+  it('shows no connections label when none match', async () => {
+    await setup({ connections: [PRIYA] });
+    await type('With @Da');
+    expect(screen.queryByText('People you’re connected with')).toBeNull();
+  });
+
+  it('does not list a connection twice when you also look after their page', async () => {
+    await setup({ connections: [{ profileId: DAD.id, displayName: 'Walter' }] });
+    await type('With @');
+    expect(screen.queryByText('People you’re connected with')).toBeNull();
+  });
+});

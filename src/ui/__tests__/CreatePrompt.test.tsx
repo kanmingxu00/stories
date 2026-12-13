@@ -34,6 +34,7 @@ jest.mock('@/api/hooks', () => {
     useProfiles: () => ({ data: [mockSelf, mockDad], error: null, refetch: jest.fn() }),
     useCreateStory: idle,
     useCreateProfile: idle,
+    useConnections: () => ({ data: [] }),
   };
 });
 

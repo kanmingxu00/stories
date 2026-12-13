@@ -1144,7 +1144,7 @@ As an inviter I want a list of open invitations and a way to cancel each.
 ### 6.19 Connections between real users (CONNECT)
 
 #### US-CONNECT-01 Connect with someone who has their own account
-*Side: Social · Priority: MVP · Status: Planned*
+*Side: Social · Priority: MVP · Status: Partly built — accepting a single-story invite link connects the two accounts (decision B3, 2026-12-12; `acceptStoryInvite`, `listConnections`). Connected people are offered in the mention picker; they are not yet listed under People.*
 
 As Priya I want to connect with Dev so that we can write about each other.
 - Given Priya sends Dev a connection invitation and Dev accepts, then each appears in the other's people as a person with an account, with no owner or manager role.
@@ -1153,13 +1153,14 @@ As Priya I want to connect with Dev so that we can write about each other.
 - The decisions log names this as a known gap (2026-10-31): today a user can mention only profiles they own or manage.
 
 #### US-CONNECT-02 Mention a connection
-*Side: Social · Priority: MVP · Status: Planned*
+*Side: Social · Priority: MVP · Status: Built — `app.validate_draft` in `20261213010200_mention_connections.sql`; the composer lists them under "People you're connected with", never as teller (ACT-10)*
 
 As Priya I want to mention Dev's claimed profile in a story.
 - Given Priya and Dev are connected, when Priya creates a story mentioning Dev, then it is created and Dev can see it because he is in it.
 - Not: Priya cannot tell a story as Dev, edit Dev's profile or see Dev's other stories.
 - Not: someone not connected to Dev cannot mention him (`forbidden`, with the same response as for an unknown id).
 - What Dev can then do to that story is governed by joint ownership (decisions, 2026-10-30) and US-CONSENT-02.
+- Only Dev's own page can be mentioned this way, not pages Dev looks after for others; mentions in a memory are unchanged.
 
 #### US-CONNECT-03 A connection is not a manager
 *Side: Both · Priority: MVP · Status: New*
@@ -2193,7 +2194,7 @@ The feature list was built separately from the story list, from these sources: C
 | F34 | Audit trail | C, A, X | Built (write only) | US-OPS-01, -02, US-DELETE-12 |
 | F35 | Swappable host behind one contract | C, A | Built | US-OPS-06 |
 | F36 | Invitations | R (slice 3), D | Planned | US-INVITE-01 to -07 |
-| F37 | Connections; mention another user's claimed profile | D (known gap) | Planned | US-CONNECT-01 to -05 |
+| F37 | Connections; mention another user's claimed profile | D (known gap) | Partly built: connect on invite acceptance, mention a connection (ACT-10) | US-CONNECT-01 to -05 |
 | F38 | Tag consent: approval, hiding, "this is about me" | P, D (open f) | Planned / open | US-CONSENT-01 to -07 |
 | F39 | Abuse reporting, moderation | R, D | Planned / open | US-MOD-01 to -07 |
 | F40 | Photos; private media by signed URL | P, A, R | Planned | US-MEDIA-01 to -04, US-DELETE-13 |
