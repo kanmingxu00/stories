@@ -185,6 +185,11 @@ export type StoryDraft = {
   body: string;
   /** null: no date yet; it can be added later (TAP-02). */
   occurred: OccurredDate | null;
+  /**
+   * Add this as a memory to that story (ACT-04). Its people are the original's
+   * people, whatever it mentions, and it can't be shared further (server rule).
+   */
+  replyTo?: string;
 };
 
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
@@ -262,4 +267,7 @@ export interface StoriesApi {
    * page, or put it back. Everyone else still sees it where they did.
    */
   keepOffMyPage(storyId: string, hidden: boolean): Promise<void>;
+
+  /** Memories added to a story that the caller can read, oldest first (ACT-04). */
+  listMemories(storyId: string): Promise<Story[]>;
 }

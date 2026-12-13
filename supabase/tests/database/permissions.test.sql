@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(97);
+select plan(113);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -336,6 +336,77 @@ select throws_ok($$ select api.search_stories('lake') $$, '42501', 'Finish setti
 reset role;
 set local role anon;
 select throws_ok($$ select api.search_stories('lake') $$, '42501', null, 'anon cannot search');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". A memory is seen by
+-- the original story's people (plus whoever tells it) only, mentions never add
+-- anyone, and it is never shared further.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.swingray', api.create_profile('Ray Rivera', 'Grandpa Ray')::text, true);
+select set_config('t.porch', api.create_story(pg_temp.id('me'), 'Porch swing',
+  pg_temp.tok('Grandpa Ray', 'swingray') || ' built the porch swing.', '{"from":{"year":1988}}')::text, true);
+-- The stranger and the manager can each read it only because it is shared with them.
+select api.share_story(pg_temp.id('porch'), 'stranger@test.local');
+select api.share_story(pg_temp.id('porch'), 'manager@test.local');
+reset role;
+
+select pg_temp.as_user('stranger');
+select set_config('t.mem', api.add_memory(pg_temp.id('porch'), pg_temp.id('stranger_self'), '',
+  'I sat on it every summer with ' || pg_temp.tok('Grandpa Ray', 'swingray') || '.', '{"from":{"year":1990}}')::text, true);
+select ok(pg_temp.id('mem') is not null, 'a reader of a story can add a memory to it');
+select is(api.get_story(pg_temp.id('mem')) ->> 'access', 'coowner', 'whoever adds a memory can read and change it');
+select throws_ok($$ select api.add_memory(pg_temp.id('story'), pg_temp.id('stranger_self'), '', 'I was there.', '{"from":{"year":2003}}') $$,
+  'P0002', 'This story isn''t available.', 'someone who can''t read a story can''t add to it, and learns nothing about it');
+select throws_ok($$ select api.share_story(pg_temp.id('mem'), 'manager@test.local') $$,
+  '22023', 'A memory stays with the people in the story it was added to, so it can''t be shared further.', 'a memory can''t be shared');
+reset role;
+
+select is(
+  (select array_agg(profile_id order by profile_id) from app.story_people where story_id = pg_temp.id('mem') and not is_teller),
+  (select array_agg(profile_id order by profile_id) from app.story_people where story_id = pg_temp.id('porch')),
+  'a memory''s people are exactly the original''s people');
+select is((select reply_to from app.stories where id = pg_temp.id('mem')), pg_temp.id('porch'), 'a memory is linked to the story it answers');
+
+select pg_temp.as_user('owner');
+select is((select array_agg(m ->> 'id') from jsonb_array_elements(api.list_memories(pg_temp.id('porch'))) m),
+  array[current_setting('t.mem')], 'the original''s people see the memory under it');
+-- Mentioning Dad (whom the manager looks after) does not add him to the memory.
+select set_config('t.mem2', api.add_memory(pg_temp.id('porch'), pg_temp.id('me'), '',
+  pg_temp.tok('Dad', 'dad') || ' oiled it every spring.', '{"from":{"year":1991}}')::text, true);
+reset role;
+-- Everything in this test shares one now(); make the first memory older.
+update app.stories set created_at = created_at - interval '1 minute' where id = pg_temp.id('mem');
+select pg_temp.as_user('owner');
+select is((select array_agg(m ->> 'id' order by o) from jsonb_array_elements(api.list_memories(pg_temp.id('porch'))) with ordinality as x(m, o)),
+  array[current_setting('t.mem'), current_setting('t.mem2')], 'memories come oldest first');
+select throws_ok($$ select api.share_story(pg_temp.id('mem2'), 'manager@test.local') $$,
+  '22023', null, 'not even the teller''s side can share a memory');
+reset role;
+select ok(not exists (select 1 from app.story_people where story_id = pg_temp.id('mem2') and profile_id = pg_temp.id('dad')),
+  'a mention in a memory never adds anyone to it');
+
+select pg_temp.as_user('manager');
+select is(api.list_memories(pg_temp.id('porch')), '[]'::jsonb, 'a reader who is not in the story does not see its memories');
+select throws_ok($$ select api.get_story(pg_temp.id('mem')) $$, 'P0002', null, 'nor can they open one');
+select throws_ok($$ select api.get_story(pg_temp.id('mem2')) $$, 'P0002', null, 'not even one that mentions someone they look after');
+reset role;
+
+-- When the original gains someone, its memories follow.
+select pg_temp.as_user('owner');
+select api.edit_story(pg_temp.id('porch'), pg_temp.id('me'), 'Porch swing',
+  pg_temp.tok('Grandpa Ray', 'swingray') || ' and ' || pg_temp.tok('Grandma', 'grandma') || ' built the porch swing.', '{"from":{"year":1988}}');
+-- A memory can be edited without a mention, and keeps the original's people.
+select api.edit_story(pg_temp.id('mem2'), pg_temp.id('me'), '', 'Every spring, without fail.', '{"from":{"year":1991}}');
+reset role;
+select ok(exists (select 1 from app.story_people where story_id = pg_temp.id('mem') and profile_id = pg_temp.id('grandma')),
+  'when the original''s people change, its memories follow');
+select ok(exists (select 1 from app.story_people where story_id = pg_temp.id('mem2') and profile_id = pg_temp.id('swingray')),
+  'editing a memory keeps the original''s people');
+
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.list_memories(pg_temp.id('porch')) $$, '42501', 'Finish setting up your account first.', 'memories need an account');
 reset role;
 
 select * from finish();

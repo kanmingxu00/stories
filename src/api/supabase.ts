@@ -97,7 +97,15 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     getStory: (id) => call('get_story', { p_story: id }),
     storyHistory: (id) => call('story_history', { p_story: id }),
     createStory: (d) =>
-      call('create_story', { p_teller: d.tellerProfileId, p_title: d.title, p_body: d.body, p_occurred: d.occurred }),
+      d.replyTo
+        ? call('add_memory', {
+            p_story: d.replyTo,
+            p_teller: d.tellerProfileId,
+            p_title: d.title,
+            p_body: d.body,
+            p_occurred: d.occurred,
+          })
+        : call('create_story', { p_teller: d.tellerProfileId, p_title: d.title, p_body: d.body, p_occurred: d.occurred }),
     editStory: (id, d) =>
       call('edit_story', {
         p_story: id,
@@ -113,6 +121,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     unshareStory: (storyId, profileId) => call('unshare_story', { p_story: storyId, p_profile: profileId }),
     storyAudience: (storyId) => call('story_audience', { p_story: storyId }),
     keepOffMyPage: (storyId, hidden) => call('keep_off_my_page', { p_story: storyId, p_hidden: hidden }),
+    listMemories: (storyId) => call('list_memories', { p_story: storyId }),
   };
 }
 
