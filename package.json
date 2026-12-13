@@ -47,7 +47,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "check": "npm run typecheck && npm run lint && npm test",
+    "check": "npm run typecheck && npm run lint && ./e2e/scripts/trace.sh && npm test",
     "test:db": "supabase test db",
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
