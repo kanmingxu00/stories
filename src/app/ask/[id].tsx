@@ -17,7 +17,7 @@ export default function AskScreen() {
   const asking: RequestKind = remembered ? 'manage' : kind;
 
   return (
-    <Screen title={`Ask about ${who}`} subtitle="Whoever looks after this profile will see your request and can say yes or no.">
+    <Screen title={`Ask about ${who}`} subtitle="Whoever looks after this page will see your request and can say yes or no.">
       {remembered ? null : (
         <Segmented
           label="What you're asking"

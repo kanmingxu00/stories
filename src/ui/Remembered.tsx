@@ -73,7 +73,7 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
     <Card>
       <Text variant="heading">Remember {heading}</Text>
       <Text>
-        {`${heading}'s profile will show them as remembered, and nobody will be offered it as their own. Their stories stay, and you can keep adding to them. You can undo this.`}
+        {`${heading}'s page will show them as remembered, and nobody will be offered it as their own. Their stories stay, and you can keep adding to them. You can undo this.`}
       </Text>
       <Field
         testID="passed-year"

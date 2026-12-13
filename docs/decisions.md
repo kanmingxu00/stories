@@ -201,3 +201,7 @@ Owner decisions made in chat on 2026-12-13 (US-SELF-07, audit JOY-04). Supersede
 - While closing, the account can do nothing but keep the account or sign out (the server refuses every other call). Signing in shows "Your account is set to close on <date>" with "Keep my account" (`api.cancel_account_closure`) and "Sign out".
 - `app.finish_account_closures()` erases accounts past `closes_after`: the page hand-off again, then access, labels, connections, its unused invite links (revoked), the account row and the login (`auth.users`). It is audited as `account.closed` with no actor, target or other personal data. It runs daily at 03:30 UTC with pg_cron (created by the migration where available, as in the local stack); it can't be called by app users (no grant on schema `app`; `service_role` only).
 - Nothing in the app claims backups are erased, and nothing says "forever". Typed email confirmation is not required; a final confirmation alert is.
+
+## 2026-12-13 — Round 4 owner decisions
+
+- On screen, a person's page is called "page", never "profile" (VC-R4-12): "Who looks after this page", "Your page", "You asked for Dad's page", "Dad's page is yours now". This supersedes the 2026-10-30 vocabulary line 'UI says "profile"'; that entry is left as written. *Profile* stays the word in code, the API and these docs. A jest scan (`src/ui/__tests__/pageWording.test.ts`) fails on any on-screen "profile" in src/app, src/ui or src/domain.

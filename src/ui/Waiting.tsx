@@ -125,7 +125,7 @@ export function waitingSummary(w: Waiting | undefined): string | null {
 
 /** Something I asked that hasn't been answered yet. */
 function askedText(r: MyRequest, name: string | undefined): string {
-  if (r.kind === 'claim') return name ? `You asked for ${name}'s profile` : 'You asked for your profile';
+  if (r.kind === 'claim') return name ? `You asked for ${name}'s page` : 'You asked for your page';
   return name ? `You asked to help look after ${name}` : 'You asked to help';
 }
 
@@ -133,7 +133,7 @@ function askedText(r: MyRequest, name: string | undefined): string {
 function answerText(r: MyRequest, name: string | undefined): string | null {
   const who = name ?? 'them';
   if (r.status === 'approved') {
-    return r.kind === 'claim' ? `${name ? `${name}'s` : 'Your'} profile is yours now` : `You now help look after ${who}`;
+    return r.kind === 'claim' ? `${name ? `${name}'s` : 'Your'} page is yours now` : `You now help look after ${who}`;
   }
   // Closed because the person was marked remembered: say only that it's closed, never why (FN-R2-06).
   if (r.closedReason === 'closed') return 'This request is closed.';
