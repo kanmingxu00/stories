@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 
 import WelcomeScreen from '@/app/(auth)/welcome';
 import type { IncomingOffer, Me, Waiting } from '@/api/contract';
+import { rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
 import { takePendingArrival } from '@/ui/arrival';
 
 const DAD = '00000000-0000-4000-8000-000000000002';
@@ -54,7 +55,8 @@ async function renderWelcome() {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await takePendingInvite();
   mockApi.completeOnboarding.mockClear();
   mockRespond.mockReset().mockResolvedValue(undefined);
   mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
@@ -114,5 +116,24 @@ describe('WelcomeScreen claim card', () => {
     await fireEvent.press(screen.getByTestId('finish-onboarding'));
     await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalled());
     expect(takePendingArrival()).toBeNull();
+  });
+});
+
+describe('WelcomeScreen with an invite waiting', () => {
+  const WAITING = 'Someone shared a story with you. Add your name to read it.';
+
+  it('US-INVITE-03 says a story is waiting, naming nothing about it', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInvite('a'.repeat(64));
+    await renderWelcome();
+    expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+    expect(screen.getByTestId('display-name')).toBeOnTheScreen();
+  });
+
+  it('US-INVITE-03 says nothing of the kind when no invite is waiting', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await renderWelcome();
+    await waitFor(() => expect(screen.getByTestId('display-name')).toBeOnTheScreen());
+    expect(screen.queryByText(WAITING)).toBeNull();
   });
 });

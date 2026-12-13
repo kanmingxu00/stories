@@ -53,7 +53,8 @@ function Navigator() {
   const acceptInvite = useAcceptStoryInvite().mutateAsync;
   useEffect(() => {
     if (session.status !== 'ready') return;
-    acceptPendingInvite(
+    // Taken from the device once, before the call, so it is never accepted twice.
+    void acceptPendingInvite(
       acceptInvite,
       (storyId) => requestAnimationFrame(() => router.push(`/story/${storyId}`)),
       (message) => Alert.alert("Couldn't open the invite", message),
