@@ -9,7 +9,7 @@ import { Button, EmptyState, Screen } from '@/ui/components';
 
 /**
  * stories://invite/<token> (ACT-02). Signed in and set up: accept it and open
- * the story. Otherwise keep the token in memory and go to sign-in; the root
+ * the story. Otherwise keep the token on the device (30 days) and go to sign-in; the root
  * navigator accepts it once the account is ready. Nothing about the story is
  * shown before then: reading needs an account.
  */
@@ -24,8 +24,9 @@ export default function InviteScreen() {
     if (!token || started.current) return;
     if (session.status === 'signedOut' || session.status === 'needsOnboarding') {
       started.current = true;
-      rememberInvite(token);
-      router.replace(session.status === 'signedOut' ? '/sign-in' : '/welcome');
+      const next = session.status === 'signedOut' ? '/sign-in' : '/welcome';
+      // Saved on the device first, so sign-in can say a story is waiting.
+      void rememberInvite(token).finally(() => router.replace(next));
     } else if (session.status === 'ready') {
       started.current = true;
       accept.mutateAsync(token).then(

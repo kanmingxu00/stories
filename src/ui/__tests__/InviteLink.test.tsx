@@ -14,6 +14,10 @@ const mockAccept = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
 const mockSession: { current: { status: string } } = { current: { status: 'signedOut' } };
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: (...args: unknown[]) => mockReplace(...args) },
   useLocalSearchParams: () => mockParams.current,
@@ -85,11 +89,11 @@ function mockStory(): LiveStory {
 
 const TOKEN = 'a'.repeat(64);
 
-beforeEach(() => {
+beforeEach(async () => {
   mockReplace.mockReset();
   mockCreate.mockReset().mockResolvedValue(TOKEN);
   mockAccept.mockReset();
-  takePendingInvite();
+  await takePendingInvite();
 });
 
 describe('Invite with a link', () => {
@@ -101,7 +105,7 @@ describe('Invite with a link', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith('s1');
     const { message } = share.mock.calls[0][0] as { message: string };
-    expect(message).toBe(`I wrote down a story for you in Stories: stories://invite/${TOKEN}`);
+    expect(message).toBe(`Here's a story for you in Stories: stories://invite/${TOKEN}`);
     expect(message).not.toContain('kite');
     expect(message).not.toContain('Dad');
     share.mockRestore();
@@ -113,8 +117,8 @@ describe('the invite route', () => {
     mockSession.current = { status: 'signedOut' };
     mockParams.current = { token: TOKEN };
     await render(<InviteScreen />);
-    expect(peekPendingInvite()).toBe(TOKEN);
-    expect(mockReplace).toHaveBeenCalledWith('/sign-in');
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/sign-in'));
+    expect(await peekPendingInvite()).toBe(TOKEN);
     expect(mockAccept).not.toHaveBeenCalled();
   });
 
@@ -125,7 +129,7 @@ describe('the invite route', () => {
     await render(<InviteScreen />);
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/story/s1'));
     expect(mockAccept).toHaveBeenCalledTimes(1);
-    expect(peekPendingInvite()).toBeNull();
+    expect(await peekPendingInvite()).toBeNull();
   });
 
   it('US-INVITE-07 a used link says so plainly, naming no story', async () => {
@@ -140,11 +144,11 @@ describe('the invite route', () => {
 
 describe('a remembered invite', () => {
   it('is accepted once after onboarding', async () => {
-    rememberInvite(TOKEN);
+    await rememberInvite(TOKEN);
     const accept = jest.fn(() => Promise.resolve('s1'));
     const open = jest.fn();
-    expect(acceptPendingInvite(accept, open, jest.fn())).toBe(true);
-    expect(acceptPendingInvite(accept, open, jest.fn())).toBe(false);
+    expect(await acceptPendingInvite(accept, open, jest.fn())).toBe(true);
+    expect(await acceptPendingInvite(accept, open, jest.fn())).toBe(false);
     await waitFor(() => expect(open).toHaveBeenCalledWith('s1'));
     expect(accept).toHaveBeenCalledTimes(1);
   });

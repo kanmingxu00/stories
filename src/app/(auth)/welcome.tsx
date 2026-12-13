@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { useApis } from '@/api/ApiProvider';
 import type { IncomingOffer } from '@/api/contract';
 import { keys, useRespondOffer, useWaiting } from '@/api/hooks';
+import { useInviteWaiting } from '@/auth/pendingInvite';
 import { arriveWhenReady } from '@/ui/arrival';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
@@ -22,6 +23,7 @@ export default function WelcomeScreen() {
   const client = useQueryClient();
   const waiting = useWaiting();
   const respond = useRespondOffer();
+  const inviteWaiting = useInviteWaiting();
   const [name, setName] = useState('');
   const [claim, setClaim] = useState<IncomingOffer | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -102,6 +104,8 @@ export default function WelcomeScreen() {
 
   return (
     <Screen tab title="Welcome">
+      {/* An invite opened before sign-up: it opens after this step. Nothing about the story (G1.8). */}
+      {inviteWaiting ? <Text>Someone shared a story with you. Add your name to read it.</Text> : null}
       {skipped.length > 0 && !claim ? (
         <Text muted>
           {declineFailed
