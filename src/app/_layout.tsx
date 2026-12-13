@@ -5,14 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Alert, useColorScheme } from 'react-native';
 
-import { ApiProvider } from '@/api/ApiProvider';
+import { ApiProvider, useApis } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
-import { useAcceptStoryInvite } from '@/api/hooks';
+import { useAcceptStoryInvite, useCancelAccountClosure } from '@/api/hooks';
 import { acceptPendingInvite } from '@/auth/pendingInvite';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { arrive, takePendingArrival } from '@/ui/arrival';
-import { Button, EmptyState, Screen } from '@/ui/components';
+import { Button, EmptyState, Screen, Text } from '@/ui/components';
 import { modalOptions } from '@/ui/modal';
 import { useTheme } from '@/ui/theme';
 
@@ -73,6 +73,8 @@ function Navigator() {
     );
   }
 
+  if (session.status === 'closing') return <ClosingScreen closesAfter={session.me.closesAfter!} />;
+
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   return (
     <ThemeProvider
@@ -109,9 +111,25 @@ function Navigator() {
           <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="story/[id]/edit" options={modalOptions('Edit story')} />
           <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />
+          <Stack.Screen name="close-account" options={modalOptions('')} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
+  );
+}
+
+/** Signed in while the account is set to close (US-SELF-07): keep it, or sign out. */
+function ClosingScreen({ closesAfter }: { closesAfter: string }) {
+  const { auth } = useApis();
+  const keep = useCancelAccountClosure();
+  const day = new Date(closesAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    <Screen title={`Your account is set to close on ${day}`}>
+      <Text>{"Nothing has been erased yet. If you've changed your mind, keep your account and carry on as before."}</Text>
+      {keep.error ? <Text color="danger">{keep.error.message}</Text> : null}
+      <Button testID="keep-account" label="Keep my account" disabled={keep.isPending} onPress={() => keep.mutate()} />
+      <Button testID="closing-sign-out" kind="secondary" label="Sign out" onPress={() => void auth.signOut()} />
+    </Screen>
   );
 }
 
