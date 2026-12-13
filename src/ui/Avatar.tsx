@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
 
-import { useTheme } from './theme';
+import { avatarType, type, useTheme, type AvatarSize } from './theme';
 
 /** First letters of the first and last words of a name: "Walter Rivera" -> "WR". */
 export function initials(name: string): string {
@@ -16,8 +16,9 @@ export function initials(name: string): string {
  * pages. Decorative: the name is always shown or spoken next to it, so it is
  * hidden from VoiceOver. No photos yet (privacy-first MVP).
  */
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 40 }: { name: string; size?: AvatarSize }) {
   const t = useTheme();
+  const { fontSize, lineHeight } = type[avatarType[size]];
   return (
     <View
       accessibilityElementsHidden
@@ -33,7 +34,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
     >
       <Text
         allowFontScaling={false}
-        style={{ color: t.mention, fontWeight: '700', fontSize: Math.round(size * 0.38) }}
+        style={{ color: t.mention, fontWeight: '700', fontSize, lineHeight }}
       >
         {initials(name)}
       </Text>

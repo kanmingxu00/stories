@@ -33,10 +33,12 @@ function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
 
 /**
  * When did it happen? Optional and fuzzy by design (TAP-02). With no date it is
- * one link, "Add when it happened", that opens the choices at this year; with a
- * date it is one line ("When: 1962 · Change"), so the date never stands between
- * the story and Save. The open choices can remove the date again, and open by
- * themselves if the date is invalid.
+ * one link, "Add when it happened", that opens the choices with an empty,
+ * focused year; no date is set until four digits are typed (US-DATE-05,
+ * decisions 2026-12-12 Dates). With a date it is one line ("When: 1962 ·
+ * Change"), so the date never stands between the story and Save. The open
+ * choices can remove the date again, and open by themselves if the date is
+ * invalid.
  */
 export function OccurredPicker({
   value,
@@ -49,8 +51,10 @@ export function OccurredPicker({
   const [dayText, setDayText] = useState(value?.from.day ? String(value.from.day) : '');
   const error = value ? validateOccurred(value) : null;
   const [open, setOpen] = useState(false);
+  // The precision chosen before a year is typed (used only while there is no date).
+  const [draftPrecision, setDraftPrecision] = useState<Precision>('year');
 
-  if (value == null) {
+  if (value == null && !open) {
     return (
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
@@ -59,21 +63,19 @@ export function OccurredPicker({
           small
           label="Add when it happened"
           onPress={() => {
-            // Opens at this year: a year is easier to correct than a day.
-            const year = new Date().getFullYear();
-            setYearText(String(year));
+            setYearText('');
             setDayText('');
+            setDraftPrecision('year');
             setOpen(true);
-            onChange({ from: { year } });
           }}
         />
       </Row>
     );
   }
 
-  const precision = precisionOf(value);
+  const precision = value ? precisionOf(value) : draftPrecision;
 
-  if (!open && !error) {
+  if (value && !open && !error) {
     return (
       <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Text style={{ flexShrink: 1 }}>When: {formatOccurred(value)}</Text>
@@ -86,15 +88,21 @@ export function OccurredPicker({
     const digits = text.replace(/\D/g, '').slice(0, 4);
     setYearText(digits);
     const year = Number(digits);
-    if (digits.length === 4) {
+    if (digits.length !== 4) return;
+    if (value) {
       onChange({ ...value, from: { ...value.from, year: value.decade ? Math.floor(year / 10) * 10 : year } });
+    } else {
+      // The first date, written only now that a whole year is typed.
+      const next = withPrecision({ from: { year } }, precision);
+      const day = Number(dayText);
+      onChange(precision === 'day' && day ? { ...next, from: { ...next.from, day } } : next);
     }
   };
 
   const setDay = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, 2);
     setDayText(digits);
-    if (digits) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
+    if (digits && value) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
   };
 
   return (
@@ -107,6 +115,10 @@ export function OccurredPicker({
         options={PRECISIONS}
         value={precision}
         onChange={(p) => {
+          if (!value) {
+            setDraftPrecision(p);
+            return;
+          }
           const next = withPrecision(value, p);
           setYearText(String(next.from.year));
           setDayText(next.from.day ? String(next.from.day) : '');
@@ -121,6 +133,7 @@ export function OccurredPicker({
             onChangeText={setYear}
             keyboardType="number-pad"
             maxLength={4}
+            autoFocus={open}
             testID="occurred-year"
           />
         </View>
@@ -130,7 +143,7 @@ export function OccurredPicker({
           </View>
         ) : null}
       </Row>
-      {precision === 'day' || precision === 'month' ? (
+      {value && (precision === 'day' || precision === 'month') ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {MONTH_NAMES.map((name, i) => (
             <Chip
@@ -142,16 +155,18 @@ export function OccurredPicker({
           ))}
         </ScrollView>
       ) : null}
-      <Row>
-        <Chip
-          label="Around then"
-          selected={value.circa}
-          onPress={() => onChange({ ...value, circa: !value.circa })}
-        />
-        <Text variant="caption" muted style={{ flex: 1 }}>
-          {error ? null : formatOccurred(value)}
-        </Text>
-      </Row>
+      {value ? (
+        <Row>
+          <Chip
+            label="Around then"
+            selected={value.circa}
+            onPress={() => onChange({ ...value, circa: !value.circa })}
+          />
+          <Text variant="caption" muted style={{ flex: 1 }}>
+            {error ? null : formatOccurred(value)}
+          </Text>
+        </Row>
+      ) : null}
       {error ? (
         <Text variant="caption" color="danger">
           {error}

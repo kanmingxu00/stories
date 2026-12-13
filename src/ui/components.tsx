@@ -305,7 +305,9 @@ export function EmptyState({ title, body, action }: { title: string; body: strin
   const t = useTheme();
   return (
     <View style={[styles.empty, { borderColor: t.border }]}>
-      <Text variant="title">{title}</Text>
+      <Text variant="title" accessibilityRole="header">
+        {title}
+      </Text>
       <Text muted style={{ textAlign: 'center' }}>
         {body}
       </Text>
