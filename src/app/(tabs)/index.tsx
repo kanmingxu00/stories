@@ -16,9 +16,9 @@ function SearchButton() {
     <Pressable
       testID="home-search"
       accessibilityRole="button"
-      accessibilityLabel="Search"
-      accessibilityHint="Find people and stories."
-      onPress={() => router.navigate('/people')}
+      accessibilityLabel="Search people and stories"
+      // Opens Search with the field focused, so typing can start at once (TAP-R4-05).
+      onPress={() => router.navigate({ pathname: '/people', params: { focus: '1' } })}
       style={({ pressed }) => ({
         minHeight: 44,
         justifyContent: 'center',
@@ -26,7 +26,7 @@ function SearchButton() {
         paddingVertical: space.sm,
         borderRadius: radius.md,
         borderWidth: 1,
-        borderColor: t.border,
+        borderColor: t.inputBorder,
         backgroundColor: t.surfaceSunken,
         opacity: pressed ? 0.85 : 1,
       })}>
