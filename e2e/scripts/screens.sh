@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Evidence pack for the audit skills (.claude/skills): every screen of the app,
+# populated (the fictional Rivera family from supabase/seed.sql) and empty
+# (a brand-new account), in three variants:
+#   default     light mode, default text size
+#   large-text  light mode, largest accessibility text size
+#   dark        dark mode, default text size
+# Output: e2e/artifacts/screens/<variant>/<NN>-<screen>.png and
+#         e2e/artifacts/screens/index.md
+# Usage:  npm run screens                 (all three variants)
+#         VARIANTS="default" npm run screens
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk}"
+MAESTRO="${MAESTRO:-$HOME/.maestro/bin/maestro}"
+[ -x "$MAESTRO" ] || { echo "Maestro not found. Install: curl -Ls https://get.maestro.mobile.dev | bash"; exit 1; }
+VARIANTS="${VARIANTS:-default large-text dark}"
+OUT=e2e/artifacts/screens
+
+if ! xcrun simctl list devices booted | grep -q Booted; then
+  DEVICE=$(xcrun simctl list devices available | grep -m1 -o 'iPhone[^(]*([0-9A-F-]*)' | grep -o '[0-9A-F-]\{36\}')
+  xcrun simctl boot "$DEVICE"
+fi
+
+./e2e/scripts/db.sh
+KEY=$(npx supabase status --workdir e2e -o json 2>/dev/null | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0)).PUBLISHABLE_KEY)')
+
+mkdir -p "$OUT"
+EXPO_PUBLIC_E2E_SUPABASE_URL=http://127.0.0.1:55321 \
+EXPO_PUBLIC_E2E_SUPABASE_PUBLISHABLE_KEY="$KEY" \
+CI=1 npx expo start --port 8082 --clear >"$OUT/metro.log" 2>&1 &
+METRO_PID=$!
+restore_device() {
+  xcrun simctl ui booted appearance light >/dev/null 2>&1 || true
+  xcrun simctl ui booted content_size large >/dev/null 2>&1 || true
+}
+trap 'restore_device; kill $METRO_PID 2>/dev/null || true; pkill -f "expo start --port 8082" 2>/dev/null || true' EXIT
+for _ in $(seq 1 60); do
+  curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1 && break
+  sleep 1
+done
+
+status=0
+for variant in $VARIANTS; do
+  case "$variant" in
+    default)    appearance=light; size=large ;;
+    large-text) appearance=light; size=accessibility-extra-extra-extra-large ;;
+    dark)       appearance=dark;  size=large ;;
+    *) echo "Unknown variant: $variant"; exit 1 ;;
+  esac
+  echo "== $variant"
+  # Fresh data for each variant: the flow sends one ask and signs up one account.
+  ./e2e/scripts/db.sh >/dev/null
+  docker exec -i supabase_db_stories_e2e psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/seed.sql >/dev/null
+  xcrun simctl ui booted appearance "$appearance"
+  xcrun simctl ui booted content_size "$size"
+  rm -rf "$OUT/$variant" "$OUT/maestro-$variant" && mkdir -p "$OUT/$variant"
+  if ! "$MAESTRO" test e2e/flows/screens.yaml \
+      -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" \
+      --test-output-dir "$OUT/maestro-$variant" >"$OUT/maestro-$variant.log" 2>&1; then
+    echo "   flow stopped early; see $OUT/maestro-$variant.log (screens up to that point are kept)"
+    status=1
+  fi
+  find "$OUT/maestro-$variant" -name '[0-9][0-9]-*.png' -exec cp {} "$OUT/$variant/" \; 2>/dev/null || true
+  echo "   $(ls "$OUT/$variant" | wc -l | tr -d ' ') screens"
+done
+
+# Index: file -> who is signed in, route and state.
+{
+  echo "# Screens evidence pack"
+  echo
+  echo "Generated $(date '+%Y-%m-%d %H:%M') by e2e/scripts/screens.sh from e2e/flows/screens.yaml (evidence level E1)."
+  echo "Fictional data from supabase/seed.sql."
+  echo
+  echo "| Screen | Signed in as | Route | State |"
+  echo "|---|---|---|---|"
+  cat <<'TABLE'
+| 01-sign-in | nobody | /sign-in | signed out |
+| 02-home-sam | Sam (manages Dad) | / | populated |
+| 03-story-coowner-sam | Sam | /story/[id] | a story Dad told, Grandma not openable |
+| 04-ask | Sam | /ask/[id] | asking about Grandma |
+| 05-ask-sent | Sam | /ask/[id] | after sending |
+| 10-home | Alex (owns Dad, Grandma, Uncle Ray) | / | populated, 1 thing waiting |
+| 11-home-scrolled | Alex | / | scrolled once |
+| 12-you-waiting | Alex | /you | Sam's request waiting |
+| 13-you-scrolled | Alex | /you | scrolled once |
+| 14-people | Alex | /people | populated |
+| 15-person … 18-person-bottom | Alex | /person/[id] | Dad's page, top to bottom |
+| 19-book | Alex | /person/[id]/book | Dad's book |
+| 20-give | Alex | /person/[id]/give | give Dad his profile |
+| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions) |
+| 23-history | Alex | /story/[id]/history | two versions |
+| 24-edit | Alex | /story/[id]/edit | editing |
+| 25-create | Alex | /create | empty composer |
+| 26-create-mention-picker | Alex | /create | typing @Da |
+| 27-create-ready, 28-create-scrolled | Alex | /create | ready to post |
+| 29-person-new | Alex | /person/new | add a person |
+| 36-story-just-saved | Alex | /story/[id] | right after posting a story (T1 end) |
+| 37-delete-confirm | Alex | /story/[id] | delete confirmation |
+| 38-story-deleted | Alex | /story/[id] | deleted story |
+| 39-offer-pending | Alex | /person/[id] | offer to the new account pending |
+| 30-code | nobody | /sign-in | code sent |
+| 31-claim-card | new account | /welcome | "Alex added you as Walter Rivera" (tapped Not me) |
+| 31-welcome | new account | /welcome | first sign-in, name field |
+| 32-home-empty | Priya (new) | / | empty |
+| 33-people-empty | Priya | /people | empty |
+| 34-create-empty | Priya | /create | no people yet |
+| 35-you-new | Priya | /you | new account |
+TABLE
+  echo
+  for variant in default large-text dark; do
+    [ -d "$OUT/$variant" ] && echo "- $variant: $(ls "$OUT/$variant" | wc -l | tr -d ' ') screens"
+  done
+} > "$OUT/index.md"
+echo "Evidence pack: $OUT/index.md"
+exit $status

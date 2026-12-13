@@ -1,0 +1,350 @@
+# Evidence pack for audits: one screenshot of every screen, populated and
+# empty. Read-only apart from one ask (Sam) and one new account.
+# Run with: npm run screens  (e2e/scripts/screens.sh sets VARIANT and NEW_EMAIL
+# and seeds the fictional Rivera family from supabase/seed.sql).
+# Screenshot names: <NN>-<screen>. e2e/artifacts/screens/index.md maps them.
+appId: host.exp.Exponent
+name: Stories screens
+---
+# --- Signed out --------------------------------------------------------------
+- runFlow: common/open_app.yaml
+- takeScreenshot: 01-sign-in
+
+# --- Sam (manages Dad) asks about Grandma, whom Sam can't open --------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: sam@example.com
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 02-home-sam
+- tapOn: "Story: Saturday mornings in the kitchen"
+- scrollUntilVisible:
+    element: "June Rivera"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 03-story-coowner-sam
+- tapOn: "June Rivera"
+- scrollUntilVisible:
+    element:
+      id: "send-ask"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 04-ask
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: ask-note
+- inputText: "I'm her granddaughter"
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "send-ask"
+- scrollUntilVisible:
+    element: "Sent.*"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 05-ask-sent
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+
+# --- Alex (owns Dad, Grandma, Uncle Ray): populated app ----------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- scrollUntilVisible:
+    element: ".* waiting for you"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 10-home
+- scroll
+- takeScreenshot: 11-home-scrolled
+- scrollUntilVisible:
+    element: ".* waiting for you"
+    visibilityPercentage: 30
+    timeout: 60000
+    direction: UP
+- tapOn: ".* waiting for you"
+- scrollUntilVisible:
+    element: "WAITING FOR YOU"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 12-you-waiting
+- scroll
+- takeScreenshot: 13-you-scrolled
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- scrollUntilVisible:
+    element: "Dad"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 14-people
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element: "Tell a story about Dad"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 15-person
+- scroll
+- takeScreenshot: 16-person-scrolled
+- scroll
+- takeScreenshot: 17-person-scrolled-more
+- scroll
+- takeScreenshot: 18-person-bottom
+- scrollUntilVisible:
+    element:
+      id: "make-book"
+    visibilityPercentage: 30
+    timeout: 60000
+    direction: UP
+- tapOn:
+    id: "make-book"
+- scrollUntilVisible:
+    element:
+      id: "save-book"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 19-book
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "give-profile"
+- scrollUntilVisible:
+    element:
+      id: "send-offer"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 20-give
+# The sheet has no close button; swipe it down.
+- swipe:
+    start: "50%,12%"
+    end: "50%,90%"
+- waitForAnimationToEnd
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Story: Fishing at the lake"
+- scrollUntilVisible:
+    element:
+      id: "edit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 21-story
+- scroll
+- takeScreenshot: 22-story-scrolled
+- scrollUntilVisible:
+    element: "History \\(2\\)"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "History \\(2\\)"
+- scrollUntilVisible:
+    element: "VERSION 1"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 23-history
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "edit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "edit-story"
+- scrollUntilVisible:
+    element:
+      id: "story-body"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 24-edit
+# Also a sheet with no close button.
+- swipe:
+    start: "50%,12%"
+    end: "50%,90%"
+- waitForAnimationToEnd
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Create
+- scrollUntilVisible:
+    element:
+      id: "story-body"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 25-create
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "Dad taught me to whistle with @Da"
+- scrollUntilVisible:
+    element: "Dad · Walter Rivera"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 26-create-mention-picker
+- tapOn: "Dad · Walter Rivera"
+- scrollUntilVisible:
+    element: "About:"
+    visibilityPercentage: 30
+    timeout: 60000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- takeScreenshot: 27-create-ready
+- scroll
+- takeScreenshot: 28-create-scrolled
+# T1 end: right after saving, then delete it (confirmation and deleted state).
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "submit-story"
+- scrollUntilVisible:
+    element:
+      id: "edit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 36-story-just-saved
+- scrollUntilVisible:
+    element: "Delete"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn: "Delete"
+- scrollUntilVisible:
+    element: "Delete this story?"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 37-delete-confirm
+- tapOn: "Delete story"
+- waitForAnimationToEnd
+- takeScreenshot: 38-story-deleted
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /person/new
+- scrollUntilVisible:
+    element:
+      id: "save-person"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 29-person-new
+# Another sheet with no close button.
+- swipe:
+    start: "50%,12%"
+    end: "50%,90%"
+- waitForAnimationToEnd
+# Offer Dad's profile to the new account, so it sees the claim card.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- tapOn: "Dad"
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+- tapOn:
+    id: "give-profile"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: give-email
+- inputText: ${NEW_EMAIL}
+- runFlow: common/dismiss_keyboard.yaml
+- tapOn:
+    id: "send-offer"
+- scrollUntilVisible:
+    element: "Cancel offer"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 39-offer-pending
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+
+# --- A brand-new account: first run and empty states -------------------------
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: email
+- inputText: ${NEW_EMAIL}
+- tapOn:
+    id: "send-code"
+- scrollUntilVisible:
+    element: "We sent a 6-digit code.*"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 30-code
+- runScript:
+    file: scripts/code.js
+    env:
+      EMAIL: ${NEW_EMAIL}
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: code
+- inputText: ${output.code}
+- tapOn:
+    id: "verify-code"
+- scrollUntilVisible:
+    element:
+      id: "claim-yes"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 31-claim-card
+- tapOn:
+    id: "claim-no"
+- scrollUntilVisible:
+    element:
+      id: "display-name"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 31-welcome
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: display-name
+- inputText: "Priya"
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "No stories yet"
+    visibilityPercentage: 30
+    timeout: 60000
+- takeScreenshot: 32-home-empty
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: People
+- takeScreenshot: 33-people-empty
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Create
+- takeScreenshot: 34-create-empty
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- takeScreenshot: 35-you-new

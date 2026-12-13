@@ -10,6 +10,15 @@ appId: host.exp.Exponent
 - tapOn:
     text: "Allow"
     optional: true
+# Expo Go sometimes opens its developer-menu introduction (for example after
+# the text size changes); close it with the X at the top right.
+- runFlow:
+    when:
+      visible: "This is the developer menu.*"
+    commands:
+      - tapOn:
+          point: "88%,22%"
+      - waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Keep the stories of the people you love."
     timeout: 120000
