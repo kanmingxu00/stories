@@ -340,6 +340,28 @@ describe('US-MEMORY: adding your memory to a story', () => {
     expect(real).toEqual(ghost);
     expect(real?.kind).toBe('not_found');
   });
+
+  // FN-R4-03, FN-R4-04 (owner decision 2026-12-13): only a memory's writer changes
+  // it, and can always erase it; everyone else in the original keeps "Keep off my page".
+  it("US-MEMORY-01: someone in the original can't rewrite, delete or restore another person's memory; its writer can", async () => {
+    const mine = await dev.api.createStory({ ...draft(dev.selfId, 'I painted the chains.'), replyTo: original });
+    const notYours = { kind: 'forbidden', message: 'Only whoever told this memory can change it.' };
+    expect(await refusal(priya.api.editStory(mine, draft(dev.selfId, 'Dev never painted anything.')))).toEqual(notYours);
+    expect(await refusal(priya.api.deleteStory(mine))).toEqual(notYours);
+    const v1 = (await dev.api.storyHistory(mine)).find((v) => v.number === 1)!;
+    await dev.api.editStory(mine, draft(dev.selfId, 'I painted the chains green.'));
+    expect(await refusal(priya.api.restoreVersion(mine, v1.id))).toEqual(notYours);
+    expect((await dev.api.getStory(mine)).body).toBe('I painted the chains green.');
+
+    await dev.api.restoreVersion(mine, v1.id);
+    await dev.api.deleteStory(mine);
+    expect(await refusal(priya.api.purgeStory(mine))).toEqual(notYours);
+    expect((await priya.api.getStory(mine)).canPurge).toBe(false);
+    // The original has three people, but the memory is only Dev's: he can erase it.
+    expect((await dev.api.getStory(mine)).canPurge).toBe(true);
+    expect(await kind(dev.api.purgeStory(mine))).toBe('ok');
+    expect(await kind(dev.api.getStory(mine))).toBe('not_found');
+  });
 });
 
 // ACT-10 (decision B3, 2026-12-12): accepting an invite link connects two
@@ -376,5 +398,26 @@ describe('MENTION: people you are connected with', () => {
     const stranger = await refusal(alex.api.createStory(draft(alex.selfId, `${tok('Dev', dev.selfId)} fished.`)));
     const madeUp = await refusal(alex.api.createStory(draft(alex.selfId, `${tok('Nobody', nobody())} fished.`)));
     expect(stranger).toEqual(madeUp);
+  });
+
+  // MC-1: a mentioned connection may edit the words, never take over the teller (and with it sharing).
+  it("US-CONNECT-01: a mentioned connection can't make themselves the teller, by editing or restoring", async () => {
+    const dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
+    const body = `${tok('Priya', priya.selfId)} and ${tok('Dad', dad)} raced to the dock.`;
+    const race = await alex.api.createStory(draft(alex.selfId, body, { title: 'The race' }));
+    const takeOver = { kind: 'forbidden', message: 'Only whoever tells this story, or someone who looks after them, can change who tells it.' };
+    expect(await refusal(priya.api.editStory(race, draft(priya.selfId, body, { title: 'The race' })))).toEqual(takeOver);
+
+    // Alex retells it in Dad's words; restoring Alex's version would change the teller from outside Dad's side.
+    const v1 = (await alex.api.storyHistory(race)).find((v) => v.number === 1)!;
+    await alex.api.editStory(race, draft(dad, `${tok('Priya', priya.selfId)} and ${tok('my boy', alex.selfId)} raced to the dock.`, { title: 'The race' }));
+    expect(await refusal(priya.api.restoreVersion(race, v1.id))).toEqual(takeOver);
+
+    const got = await alex.api.getStory(race);
+    expect(got.tellerProfileId).toBe(dad);
+    expect(got.canShare).toBe(true);
+    expect((await priya.api.getStory(race)).canShare).toBe(false);
+    // The teller's side still can.
+    expect(await kind(alex.api.restoreVersion(race, v1.id))).toBe('ok');
   });
 });
