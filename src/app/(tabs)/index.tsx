@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useStories } from '@/api/hooks';
 import { AboutYou } from '@/ui/AboutYou';
-import { Screen, Text } from '@/ui/components';
+import { Button, Screen, Text } from '@/ui/components';
 import { NextStep, StarterQuestion } from '@/ui/NextStory';
 import { StoryList } from '@/ui/story';
 import { radius, space, useTheme } from '@/ui/theme';
@@ -55,7 +55,13 @@ export default function HomeScreen() {
         error={stories.error}
         nextPageFailed={stories.isFetchNextPageError}
         refetch={() => stories.refetch()}
-        empty={<StarterQuestion />}
+        empty={
+          <View>
+            <StarterQuestion />
+            {/* ACT-R4-01: a quiet way in for someone sent a story with a code. */}
+            <Button testID="home-have-a-code" kind="ghost" small label="Have a code?" onPress={() => router.push('/invite/code')} />
+          </View>
+        }
       />
     </Screen>
   );

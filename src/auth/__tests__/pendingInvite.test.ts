@@ -79,8 +79,11 @@ describe('pending invite', () => {
 
 describe('the invite message', () => {
   it('US-INVITE-01 makes no claim about who wrote the story, and carries no story text', () => {
-    const message = invite.inviteMessage(TOKEN);
-    expect(message).toBe(`Here's a story for you in Stories: stories://invite/${TOKEN}`);
+    const message = invite.inviteMessage(TOKEN, 'K7QM-3XTP');
+    expect(message).toBe(
+      `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
+        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
+    );
     expect(message).not.toMatch(/\b(I|me|my)\b/);
     expect(message).not.toMatch(/wrote|written/i);
   });

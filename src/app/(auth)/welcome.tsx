@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -124,6 +125,10 @@ export default function WelcomeScreen() {
       />
       {error ? <Text color="danger">{error}</Text> : null}
       <Button testID="finish-onboarding" label={busy ? 'Setting up…' : 'Start'} onPress={finish} disabled={busy || !name.trim()} />
+      {/* ACT-R4-01: an invite message for someone without the app carries a code to type here. */}
+      {inviteWaiting ? null : (
+        <Button testID="have-a-code" kind="ghost" label="Have a code?" onPress={() => router.push('/invite/code')} />
+      )}
       <Button kind="ghost" label="Sign out" onPress={() => auth.signOut()} />
     </Screen>
   );

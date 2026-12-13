@@ -293,4 +293,41 @@ describe('INVITE: a single-story invite link', () => {
     expect(after.joined.map((j) => j.acceptedByName)).toEqual([joiner === priya ? 'Priya4' : 'Ray']);
     expect(await alex.api.revokeStoryInvite(kept.id)).toBe('Someone already used this link, so there was nothing to cancel.');
   });
+
+  it('US-INVITE-01 (ACT-R4-01): without the app, Priya types the short code after signing up; it works once, and spends the link too', async () => {
+    const story = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} sang in the car.`, { title: 'Car songs' }));
+    const made = await alex.api.createStoryInviteWithCode(story);
+    expect(made.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(made.code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+    expect(JSON.stringify(await alex.api.storyInvites(story))).not.toContain(made.code);
+
+    expect(await kind(signedOut().api.acceptStoryInviteCode(made.code))).not.toBe('ok');
+    const priya = await signUp('Priya5', 'invite');
+    expect(await priya.api.acceptStoryInviteCode(` ${made.code.toLowerCase().replace('-', '')} `)).toBe(story);
+    expect(await priya.api.getStory(story)).toMatchObject({ access: 'reader', title: 'Car songs' });
+
+    const neutral = { kind: 'invalid', message: "That code didn't work. Check it, or ask whoever sent it for a new one." };
+    const dev = await signUp('Dev4', 'invite');
+    expect(await refusal(dev.api.acceptStoryInviteCode(made.code))).toEqual(neutral);
+    expect(await refusal(dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ'))).toEqual(neutral);
+    expect(await refusal(dev.api.acceptStoryInvite(made.token))).toEqual({
+      kind: 'invalid',
+      message: 'This invite link has expired or was already used.',
+    });
+    expect(await visibleTitles(dev.api)).toEqual([]);
+
+    // A cancelled code gets the same sentence.
+    const other = await alex.api.createStoryInviteWithCode(story);
+    const open = (await alex.api.storyInvites(story)).open;
+    expect(open).toHaveLength(1);
+    await alex.api.revokeStoryInvite(open[0].id);
+    expect(await refusal(dev.api.acceptStoryInviteCode(other.code))).toEqual(neutral);
+
+    // Guessing stops: ten failed tries in an hour, then a plain sentence.
+    for (let i = 0; i < 7; i += 1) await dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ').catch(() => undefined);
+    expect(await refusal(dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ'))).toEqual({
+      kind: 'invalid',
+      message: 'Too many tries for now. Wait an hour, then try the code again.',
+    });
+  });
 });

@@ -235,6 +235,9 @@ export type AccountClosure = { needsHome: PageNeedingHome[] };
 /** 'closing': refused because the account is set to close (the app then shows the closing screen). */
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown' | 'closing';
 
+/** A new invite: the link token and the code to type, each given once. */
+export type MadeInvite = { token: string; code: string };
+
 export class ApiError extends Error {
   constructor(
     public kind: ApiErrorKind,
@@ -326,6 +329,18 @@ export interface StoriesApi {
    * expired, used, revoked or made up gets one neutral 'invalid' error.
    */
   acceptStoryInvite(token: string): Promise<string>;
+  /**
+   * ACT-R4-01: the same link plus a short code to type after installing
+   * (shown grouped, like 'K7QM-3XTP'). Same rule and 30 days as the link;
+   * using either one uses both. Only hashes are kept.
+   */
+  createStoryInviteWithCode(storyId: string): Promise<MadeInvite>;
+  /**
+   * Accept by typed code (case, dashes and spaces don't matter). The same
+   * result as acceptStoryInvite; a code that doesn't work gets one neutral
+   * 'invalid' sentence, and after too many tries in an hour a plain one.
+   */
+  acceptStoryInviteCode(code: string): Promise<string>;
   /** People I'm connected with (made by accepting an invite link). */
   listConnections(): Promise<Connection[]>;
   /**

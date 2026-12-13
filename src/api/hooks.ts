@@ -306,13 +306,20 @@ export function useMemories(storyId: string) {
 /** The teller's side makes a single-story invite link (ACT-01). Changes nothing anyone sees until it is accepted. */
 export function useCreateStoryInvite() {
   const { api } = useApis();
-  return useMutation({ mutationFn: (storyId: string) => api.createStoryInvite(storyId) });
+  // With a code to type after installing (ACT-R4-01).
+  return useMutation({ mutationFn: (storyId: string) => api.createStoryInviteWithCode(storyId) });
 }
 
 /** Accepting an invite link adds a story to my feed and a connection. */
 export function useAcceptStoryInvite() {
   const { api } = useApis();
   return useInvalidating((token: string) => api.acceptStoryInvite(token), () => [keys.stories(), ['story'], ['connections']]);
+}
+
+/** Accepting by a typed code: the same as a link (ACT-R4-01). */
+export function useAcceptStoryInviteCode() {
+  const { api } = useApis();
+  return useInvalidating((code: string) => api.acceptStoryInviteCode(code), () => [keys.stories(), ['story'], ['connections']]);
 }
 
 /** People I'm connected with through an accepted invite link (ACT-10). */
