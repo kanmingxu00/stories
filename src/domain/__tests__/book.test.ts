@@ -86,3 +86,13 @@ describe('printed meta line', () => {
     expect((1 + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(7);
   });
 });
+
+// VC-23 (D9): the printed story text is large print, since Dynamic Type does not reach paper.
+describe('printed body', () => {
+  const html = bookHtml({ title: 'T', stories: [story] });
+  const rule = /(?:^|\n)body\s*\{([^}]*)\}/.exec(html)?.[1] ?? '';
+
+  it('US-EXPORT-01 is 14pt', () => {
+    expect(/font-size\s*:\s*([^;]+);/.exec(rule)?.[1]?.trim()).toBe('14pt');
+  });
+});

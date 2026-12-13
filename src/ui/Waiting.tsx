@@ -67,11 +67,10 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
   if (r.status === 'approved') {
     return r.kind === 'claim' ? `${name ? `${name}'s` : 'Your'} profile is yours now` : `You now help look after ${who}`;
   }
-  if (r.status === 'declined') {
-    return r.kind === 'claim'
-      ? `They said no thanks to giving you ${name ? `${name}'s profile` : 'your profile'}`
-      : `They said no thanks to you helping look after ${who}`;
-  }
+  // Closed because the person was marked remembered: say only that it's closed, never why (FN-R2-06).
+  if (r.closedReason === 'remembered') return 'This request is closed.';
+  // A refusal names the page, never who decided (JOY-R2-02).
+  if (r.status === 'declined') return `No thanks to your request about ${name ? `${name}'s page` : 'this page'}.`;
   return null;
 }
 

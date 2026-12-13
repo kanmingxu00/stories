@@ -32,7 +32,7 @@ export function storyHeading(s: Pick<BookStory, 'title' | 'body' | 'occurred'>):
 
 const CSS = `
 @page { margin: 22mm 20mm; }
-body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-height: 1.6; font-size: 12pt; }
+body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-height: 1.6; font-size: 14pt; }
 .cover { height: 90vh; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
 .cover h1 { font-size: 34pt; font-weight: normal; margin: 0 0 8pt; }
 .cover p { color: #7a6f66; margin: 0; }

@@ -83,6 +83,8 @@ export type MyRequest = {
   profileName: string | null;
   status: 'pending' | 'approved' | 'declined' | 'withdrawn';
   createdAt: string;
+  /** Why the server closed it without anyone answering: 'remembered' when the person was marked as remembered (FN-R2-06). */
+  closedReason?: 'remembered' | null;
 };
 export type Waiting = { offers: IncomingOffer[]; requests: IncomingRequest[]; myRequests: MyRequest[] };
 
