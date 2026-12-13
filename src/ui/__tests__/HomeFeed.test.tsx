@@ -146,7 +146,7 @@ describe('RD-02: a feed card reads like a post', () => {
     await render(<StoryCard story={s} />);
     const card = screen.getByRole('button', { name: /^Story: Saturday biscuits\./ });
     expect(card.props.accessibilityLabel).toBe(storyCardLabel(s));
-    expect(card.props.accessibilityLabel).toBe('Story: Saturday biscuits. 1962, told by Walter Rivera. Shared with you.');
+    expect(card.props.accessibilityLabel).toBe('Story: Saturday biscuits. 1962, told by Walter Rivera, written down by you. Shared with you.');
     expect(screen.getByText('Shared with you')).toBeTruthy();
     fireEvent.press(card);
     expect(mockPush).toHaveBeenCalledWith('/story/s1');

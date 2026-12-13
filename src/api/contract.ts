@@ -148,6 +148,8 @@ type StoryBase = {
   isMemory?: boolean;
   /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
   replyTo?: string | null;
+  /** The writer's own profile is the teller (US-HOME-07); false: someone else wrote it down. */
+  writerIsTeller?: boolean;
 };
 
 export type LiveStory = StoryBase & {
