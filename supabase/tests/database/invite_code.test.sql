@@ -67,7 +67,7 @@ select is(api.accept_story_invite_code(pg_temp.inv('own') ->> 'code') ->> 'story
 reset role;
 
 -- Stored only as a hash.
-create function pg_temp.row_for(k text) returns app.story_invites language sql as $$
+create function pg_temp.row_for(k text) returns app.story_invites language sql security definer as $$
   select * from app.story_invites where token_hash = app.invite_hash(pg_temp.inv(k) ->> 'token')
 $$;
 select is((pg_temp.row_for('one')).code_hash, app.invite_code_hash(pg_temp.inv('one') ->> 'code'),

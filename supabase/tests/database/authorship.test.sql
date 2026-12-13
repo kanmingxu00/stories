@@ -159,8 +159,10 @@ select set_config('t.wmem', api.add_memory(pg_temp.id('boat'), pg_temp.id('walte
 select is((select (o ->> 'selfHasStories')::boolean from jsonb_array_elements(api.waiting() -> 'offers') o
   where o ->> 'id' = current_setting('t.offer')), false, 'someone whose only stories are memories can still say "That''s me"');
 select lives_ok(format($$ select api.respond_offer(%L, true) $$, pg_temp.id('offer')), 'and saying yes works');
+reset role;
 select is((select self_profile_id from app.accounts where id = '0a0a0a0a-0000-4000-8000-000000000004'), pg_temp.id('dad'),
   'Dad''s page is now Walter''s own');
+select pg_temp.as_user('walter');
 select lives_ok(format($$ select api.edit_story(%L, %L, '', 'I held the rope, and the bucket.', null) $$,
   pg_temp.id('wmem'), pg_temp.id('walter_old')), 'his memory keeps its teller, and he can still change it');
 reset role;

@@ -36,7 +36,7 @@ begin
   return null;
 exception when others then
   get stacked diagnostics h = pg_exception_hint;
-  return h;
+  return nullif(h, '');
 end $$;
 grant execute on function pg_temp.hint_of(text) to authenticated, anon;
 
@@ -73,14 +73,18 @@ select pg_temp.as_user('priya');
 select throws_ok(format('select api.erase_page(%L)', pg_temp.id('priya_self')), '22023',
   'Your own page is erased only when your account closes.',
   'erasing your own page outside closing is refused');
+reset role;
 select is((select self_profile_id from app.accounts where id = pg_temp.id('priya')), pg_temp.id('priya_self'),
   'and Priya still has her page');
+select pg_temp.as_user('priya');
 select throws_ok($$ select api.request_account_closure() $$, '22023', null,
   'without choosing to erase it, her own page still needs a home');
 select lives_ok($$ select api.request_account_closure(true) $$,
   'choosing to have her page erased when the account closes lets closing start');
+reset role;
 select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('priya_self')), 1,
   'nothing is erased during the 14 days');
+select pg_temp.as_user('priya');
 
 -- 2. The closing refusal is recognisable (CL-2).
 select is(pg_temp.hint_of('select api.list_profiles()'), 'account_closing',
