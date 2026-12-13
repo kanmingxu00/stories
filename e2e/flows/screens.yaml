@@ -72,6 +72,7 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "composer-adding-to"
+    visibilityPercentage: 50
     centerElement: true
     timeout: 20000
 - runFlow:
