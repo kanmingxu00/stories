@@ -50,14 +50,19 @@ for variant in $VARIANTS; do
     *) echo "Unknown variant: $variant"; exit 1 ;;
   esac
   echo "== $variant"
-  # Fresh data for each variant: the flow sends one ask and signs up one account.
+  # Fresh data for each variant: the flow sends one ask, adds one memory, signs up
+  # one account that types an invite code, and writes one story about it.
   ./e2e/scripts/db.sh >/dev/null
   docker exec -i supabase_db_stories_e2e psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/seed.sql >/dev/null
+  # Two invite links on "Fishing at the lake": the links card, and a code to type.
+  invite=()
+  kvs=$(./e2e/scripts/make-invite.sh)
+  while IFS= read -r kv; do invite+=(-e "$kv"); done <<<"$kvs"
   xcrun simctl ui booted appearance "$appearance"
   xcrun simctl ui booted content_size "$size"
   rm -rf "$OUT/$variant" "$OUT/maestro-$variant" && mkdir -p "$OUT/$variant"
   if ! "$MAESTRO" test e2e/flows/screens.yaml \
-      -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" \
+      -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" "${invite[@]}" \
       --test-output-dir "$OUT/maestro-$variant" >"$OUT/maestro-$variant.log" 2>&1; then
     echo "   flow stopped early; see $OUT/maestro-$variant.log (screens up to that point are kept)"
     status=1
@@ -81,25 +86,33 @@ done
 | 03-story-coowner-sam | Sam | /story/[id] | a story Dad told, Grandma not openable |
 | 04-ask | Sam | /ask/[id] | asking about Grandma |
 | 05-ask-sent | Sam | /ask/[id] | after sending |
+| 06-memory-composer | Sam | /story/[id]/memory | adding a memory to Saturday mornings (sheet) |
+| 07-memory-added | Sam | /story/[id] | right after adding the memory |
 | 10-home | Alex (owns Dad, Grandma, Uncle Ray) | / | populated, 1 thing waiting |
 | 11-home-scrolled | Alex | / | scrolled once |
 | 12-you-waiting | Alex | /you | Sam's request waiting |
 | 13-you-scrolled | Alex | /you | scrolled once |
 | 14-people | Alex | /people | populated |
+| 40-search-results | Alex | /people | searched "biscuits": story results |
 | 15-person … 18-person-bottom | Alex | /person/[id] | Dad's page, top to bottom |
 | 19-book | Alex | /person/[id]/book | Dad's book |
 | 20-give | Alex | /person/[id]/give | give Dad his profile |
 | 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions) |
+| 41-invite-links | Alex | /story/[id] | invite links card, two links that still work |
 | 23-history | Alex | /story/[id]/history | two versions |
 | 24-edit | Alex | /story/[id]/edit | editing |
+| 42-story-memory | Alex | /story/[id] | Saturday mornings with Sam's memory under it |
+| 43-memory-page | Alex | /story/[id] | the memory's own page ("A memory of …") |
 | 25-create | Alex | /create | empty composer |
 | 26-create-mention-picker | Alex | /create | typing @Da |
 | 27-create-ready, 28-create-scrolled | Alex | /create | ready to post |
+| 44-create-date | Alex | /create | no date yet: "Add when it happened" |
 | 29-person-new | Alex | /person/new | add a person |
 | 36-story-just-saved | Alex | /story/[id] | right after posting a story (T1 end) |
 | 37-delete-confirm | Alex | /story/[id] | delete confirmation |
 | 38-story-deleted | Alex | /story/[id] | deleted story |
 | 39-offer-pending | Alex | /person/[id] | offer to the new account pending |
+| 45-close-account | Alex | /close-account | what stays, what goes, pages that need a home (not confirmed) |
 | 30-code | nobody | /sign-in | code sent |
 | 31-claim-card | new account | /welcome | "Alex added you as Walter Rivera" (tapped Not me) |
 | 31-welcome | new account | /welcome | first sign-in, name field |
@@ -107,6 +120,11 @@ done
 | 33-people-empty | Priya | /people | empty |
 | 34-create-empty | Priya | /create | no people yet |
 | 35-you-new | Priya | /you | new account |
+| 46-invite-code | Priya | /invite/code | "Have a code?" with a code typed |
+| 47-invite-code-landed | Priya | /story/[id] | Fishing at the lake, shared with her by the code |
+| 48-about-you | Priya | / | "About you": Alex wrote The swim about her |
+| 49-keep-off | Priya | /story/[id] | The swim, "On your page" card |
+| 50-kept-off | Priya | /story/[id] | after Keep off my page |
 TABLE
   echo
   for variant in default large-text dark; do

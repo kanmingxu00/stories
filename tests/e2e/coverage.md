@@ -2,24 +2,25 @@
 
 Every test in this folder is named after the story it checks in the catalogue, `docs/user-stories.md` section 6 (`US-AUTH-01: …`). The catalogue is the source of truth for stories.
 
-- One catalogue story is often checked by several tests, so an ID can appear on several rows. A test that covers two stories names both (`US-CLAIM-06 / US-MANAGE-08`); its row is under the first and says "also".
-- **Was** is the provisional ID the test had before it was renamed to the catalogue (2026-12-12). It stays in the test name for one release so older notes can be traced, and is written without the `US-` prefix so tools do not mistake it for a story ID.
+- One catalogue story is often checked by several tests, so an ID can appear on several rows. A test that covers two stories names both (`US-CLAIM-06 / US-MANAGE-08`) and has a row under each, saying "with" the other.
+- **Was** is the provisional ID the test had before it was renamed to the catalogue (2026-12-12), or the audit finding that added it (`US-SEARCH-01 (RD-04): …`). It stays in the test name so older notes can be traced, and is written without the `US-` prefix so tools do not mistake it for a story ID.
 - **real** = runs against the API as built today (`src/api/contract.ts`). **todo** = an `it.todo` marking a gap found in the built API's own behaviour, not a planned feature.
-- This file is generated from the test names; regenerate it rather than editing by hand if they drift. Check it with `.claude/skills/audit-functionality/trace.sh` (expect no ORPHAN) and compare the totals with the `npm run test:e2e` summary (passed = real, todo = todo).
+- This file is generated from the test names by `./e2e/scripts/trace.sh --write`; never edit the tables by hand. `./e2e/scripts/trace.sh` (no flag) checks it and fails on any test title without a US-ID, any ID with no catalogue heading (ORPHAN), any tested ID with no row here (NOT-IN-COVERAGE) and any count that differs from the files (TOTALS). The totals are what the `npm run test:e2e` summary reports (passed = real, todo = todo). Renamed 2026-12-13: the memory-audience tests are US-MEMORY-04 (was US-MEMORY-02, which is the planned side-by-side view), and the link-refusal tests are US-INVITE-02 (was US-INVITE-07, still an open question).
 
 | File | Catalogue areas | Real | Todo |
 |---|---|---|---|
-| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 12 | 3 |
+| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 13 | 3 |
 | `profiles.e2e.ts` | GHOST, MANAGE, MEMORIAL, PEOPLE, PRIVACY, SELF | 16 | 4 |
-| `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MENTION, VERSION | 20 | 1 |
-| `timelines.e2e.ts` | BIO, DATE, DELETE, HOME, MENTION | 11 | 2 |
+| `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MEMORY, MENTION, VERSION | 32 | 0 |
+| `timelines.e2e.ts` | BIO, CONSENT, DATE, DELETE, HOME, MENTION, SEARCH | 14 | 2 |
 | `history.e2e.ts` | COMPOSE, MENTION, OFFLINE, VERSION | 10 | 3 |
 | `deletion.e2e.ts` | DELETE | 8 | 2 |
-| `access.e2e.ts` | CLAIM, MANAGE, NOTIF, PRIVACY, SELF | 17 | 3 |
-| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, PRIVACY | 14 | 0 |
+| `access.e2e.ts` | CLAIM, MANAGE, NOTIF, PRIVACY, SELF | 20 | 2 |
+| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, NOTIF, PRIVACY | 16 | 0 |
+| `memories.e2e.ts` | MEMORY | 3 | 0 |
 | `isolation.e2e.ts` | AUD, DELETE, GHOST, MENTION, OPS, PRIVACY | 10 | 2 |
-| `sharing.e2e.ts` | AUD, DELETE, GHOST, HOME, MENTION | 12 | 0 |
-| **Total** | | **130** | **20** |
+| `sharing.e2e.ts` | AUD, DELETE, GHOST, HOME, INVITE, MENTION | 17 | 0 |
+| **Total** | | **159** | **18** |
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
@@ -38,6 +39,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUTH-01 | requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget | `auth.e2e.ts` | todo — gap | AUTH-13 |
 | US-SELF-03 | there is no way to change the account display name or email after onboarding | `auth.e2e.ts` | todo — gap | AUTH-14 |
 | US-SUCCESSION-06 | deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet | `auth.e2e.ts` | todo — gap | AUTH-15 |
+| US-SELF-07 | closing waits for every page to have a home, then signing in again shows it is closing, and Keep my account undoes it | `auth.e2e.ts` | real | — |
 | US-SELF-01 | my own profile is marked as me and is not a ghost | `profiles.e2e.ts` | real | SELF-01 |
 | US-SELF-02 | I can edit my own profile; my account name is separate | `profiles.e2e.ts` | real | SELF-02 |
 | US-SELF-01 | nobody else can see or edit my profile | `profiles.e2e.ts` | real | SELF-03 |
@@ -52,7 +54,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-PEOPLE-01 | my people list starts with me, then everyone else by what I call them | `profiles.e2e.ts` | real | PEOPLE-01 |
 | US-SELF-05 | the list tells profiles I own from ones I help manage, and holds nothing else | `profiles.e2e.ts` | real | PEOPLE-02 |
 | US-PEOPLE-03 | each person shows how many stories involve them | `profiles.e2e.ts` | real | PEOPLE-03 |
-| US-PEOPLE-02 | searching people by name or relationship is filtered on the device (story search is server-side: US-SEARCH-01) | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
+| US-PEOPLE-02 | searching people by name or relationship is filtered on the device; there is no server search to test here | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
 | US-PEOPLE-08 | the people list is not paginated (docs/architecture.md, known scale limits) | `profiles.e2e.ts` | todo — gap | PEOPLE-05 |
 | US-GHOST-06 | there is no way to delete, archive or merge a ghost profile | `profiles.e2e.ts` | todo — gap | GHOST-09 |
 | US-PEOPLE-03 | storyCount includes deleted stories — confirm that is intended | `profiles.e2e.ts` | todo — gap | PEOPLE-06 |
@@ -75,10 +77,21 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-COMPOSE-04 | a name or story made only of line breaks and tabs counts as empty | `composing.e2e.ts` | real | STORY-07 |
 | US-DATE-02 | a range cannot end in the future | `composing.e2e.ts` | real | DATE-06 |
 | US-DATE-03 | fractional years, months and days are refused as "invalid" | `composing.e2e.ts` | real | DATE-07 |
-| US-DATE-05 | the date defaults to today in the composer; nothing server-side to test | `composing.e2e.ts` | todo — gap, UI only | DATE-08 |
+| US-DATE-05 | a story can be saved with no date, and reads back with none | `composing.e2e.ts` | real | DATE-08 |
 | US-MENTION-03 | the words stay as written, while each reader sees people by the name they use | `composing.e2e.ts` | real | MENTION-05 |
 | US-VERSION-06 | a story shows who wrote it down and who last changed it, relative to the reader | `composing.e2e.ts` | real | STORY-05 |
 | US-CONNECT-06 | a reader sees everyone in the story, but can only open the people they own or manage | `composing.e2e.ts` | real | STORY-06 |
+| US-MEMORY-01 | a reader adds a memory, and the original's people see it under the story | `composing.e2e.ts` | real | — |
+| US-MEMORY-04 | a memory's people are the original's people plus its teller, whatever it mentions | `composing.e2e.ts` | real | — |
+| US-MEMORY-04 | someone the original was only shared with as a reader, and who is not in its people, does not see the memory | `composing.e2e.ts` | real | — |
+| US-MEMORY-04 | a memory is never shared further | `composing.e2e.ts` | real | — |
+| US-MEMORY-04 | a memory is not offered for sharing and no invite link is made for it | `composing.e2e.ts` | real | — |
+| US-MEMORY-01 | a memory added to a memory is attached to the original | `composing.e2e.ts` | real | — |
+| US-MEMORY-01 | someone who can't read a story can't add to it, and learns nothing about it | `composing.e2e.ts` | real | — |
+| US-MEMORY-01 | someone in the original can't rewrite, delete or restore another person's memory; its writer can | `composing.e2e.ts` | real | — |
+| US-CONNECT-01 | Alex invites Priya, she accepts, Alex mentions her and she reads it as one of its people | `composing.e2e.ts` | real | — |
+| US-CONNECT-01 | a connection is never the teller, and a stranger still gets the same neutral refusal | `composing.e2e.ts` | real | — |
+| US-CONNECT-01 | a mentioned connection can't make themselves the teller, by editing or restoring | `composing.e2e.ts` | real | — |
 | US-HOME-01 | home shows every story I can see, newest first | `timelines.e2e.ts` | real | FEED-01 |
 | US-MENTION-04 | a person's timeline shows the stories they tell or are mentioned in | `timelines.e2e.ts` | real | FEED-02 |
 | US-BIO-02 | a timeline can be narrowed to stories two people share | `timelines.e2e.ts` | real | FEED-03 |
@@ -90,9 +103,11 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-DATE-04 | stories dated the same still page in a stable order | `timelines.e2e.ts` | real | FEED-09 |
 | US-DELETE-01 | a deleted story stays in the list, marked deleted, for the people who can restore it | `timelines.e2e.ts` | real | FEED-10 |
 | US-HOME-01 | a page never holds more than 50 stories, and always at least one | `timelines.e2e.ts` | real | FEED-11 |
+| US-SEARCH-01 | search finds a story by a word in its text for a reader, and not for a stranger | `timelines.e2e.ts` | real | RD-04 |
+| US-DATE-05 | a story with no date saves, and comes last by when it happened, either way round | `timelines.e2e.ts` | real | TAP-02 |
 | US-HOME-09 | deleted stories cannot be filtered out of (or into) a list server-side | `timelines.e2e.ts` | todo — gap | FEED-12 |
 | US-BIO-02 | withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended | `timelines.e2e.ts` | todo — gap | FEED-13 |
-| US-CONSENT-03 | the person a story is about keeps it off their own page and puts it back; it stays readable and on every other list, the teller is not told, nobody else can | `timelines.e2e.ts` | real | ACT-03 |
+| US-CONSENT-03 | Walter keeps a story off his page and puts it back; nobody else can | `timelines.e2e.ts` | real | ACT-03 |
 | US-VERSION-01 | editing adds a new version and leaves the old one untouched | `history.e2e.ts` | real | VER-01 |
 | US-VERSION-03 | history shows who changed what and when, from the reader’s point of view | `history.e2e.ts` | real | VER-02 |
 | US-VERSION-02 | saving without changing anything adds no version | `history.e2e.ts` | real | VER-03 |
@@ -116,40 +131,50 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-DELETE-05 | a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built | `deletion.e2e.ts` | todo — gap | REM-03 |
 | US-DELETE-09 | permanent delete needs no agreement from the other side, who is not told (decisions.md open question a) | `deletion.e2e.ts` | todo — gap | DEL-06 |
 | US-DELETE-14 | the server withholds a deleted story’s content; only history has it (decision 8) | `deletion.e2e.ts` | real | DEL-07 |
-| US-MANAGE-01 | the owner adds a manager by their Stories email, and the profile and its stories appear for them | `access.e2e.ts` | real | MGR-01 |
+| US-MANAGE-01 | the owner asks a helper by email; once they accept, the profile and its stories appear for them (with US-MANAGE-08) | `access.e2e.ts` | real | MGR-01 |
+| US-MANAGE-08 | the owner asks a helper by email; once they accept, the profile and its stories appear for them (with US-MANAGE-01) | `access.e2e.ts` | real | MGR-01 |
 | US-MANAGE-01 | a profile can have several managers; emails match whatever their case or spacing | `access.e2e.ts` | real | MGR-02 |
-| US-MANAGE-01 | adding a manager fails clearly for an unknown email or someone who already has access | `access.e2e.ts` | real | MGR-03 |
+| US-MANAGE-01 | asking an unknown email looks the same as asking anyone; asking someone who already helps is refused in words (with US-PRIVACY-03) | `access.e2e.ts` | real | MGR-03 |
+| US-PRIVACY-03 | asking an unknown email looks the same as asking anyone; asking someone who already helps is refused in words (with US-MANAGE-01) | `access.e2e.ts` | real | MGR-03 |
+| US-MANAGE-08 | saying no thanks to helping changes nothing, and the owner can cancel an ask (FN-12) | `access.e2e.ts` | real | — |
+| US-MANAGE-08 | letting someone help who was also asked ends the ask, so they are not shown as still waiting (consent/CR-2) | `access.e2e.ts` | real | — |
 | US-MANAGE-02 | a manager can tell stories as the profile and work on its stories, within the people they manage | `access.e2e.ts` | real | MGR-04 |
 | US-MANAGE-03 | a manager cannot change who has access | `access.e2e.ts` | real | MGR-05 |
 | US-MANAGE-04 | the owner cannot be removed, by anyone | `access.e2e.ts` | real | MGR-06 |
 | US-MANAGE-04 | a manager can step down | `access.e2e.ts` | real | MGR-07 |
 | US-MANAGE-04 | the owner removes a manager and their access ends at once | `access.e2e.ts` | real | MGR-08 |
 | US-MANAGE-05 | a removed manager keeps the stories that involve their own profile, and nothing else | `access.e2e.ts` | real | MGR-09 |
-| US-CLAIM-01 | only the owner can hand a profile over, and only to a real, different account | `access.e2e.ts` | real | OWN-01 |
-| US-CLAIM-02 | handing over by email makes them the owner; the previous owner keeps no access | `access.e2e.ts` | real | OWN-02 |
+| US-CLAIM-01 | only the owner can hand a profile over, and only to someone else; an unknown email gets an offer like any other | `access.e2e.ts` | real | OWN-01 |
+| US-CLAIM-02 | handing over by email makes them the owner once they accept; the previous owner keeps no access | `access.e2e.ts` | real | OWN-02 |
 | US-CLAIM-04 | handing over one profile leaves my other profiles alone | `access.e2e.ts` | real | OWN-03 |
 | US-CLAIM-02 | the previous owner still sees stories that involve their own profile, but can no longer add the person to new ones | `access.e2e.ts` | real | OWN-04 |
 | US-CLAIM-03 | the new owner runs the profile: shares it, including with the previous owner | `access.e2e.ts` | real | OWN-05 |
 | US-CLAIM-05 | handing over to an existing manager promotes them and keeps the other managers | `access.e2e.ts` | real | OWN-06 |
 | US-SELF-08 | nobody can hand over the profile that is their own (decision 3) | `access.e2e.ts` | real | OWN-08 |
-| US-CLAIM-06 | a direct handover or manager grant still lands on an account at once, without its consent or any notice; offers ask first (also US-MANAGE-08) | `access.e2e.ts` | todo — gap, awaits owner decision FN-12 | OWN-09 |
+| US-CLAIM-06 | handing over to a helper waits for their yes; no thanks changes nothing (FN-12) (with US-MANAGE-08) | `access.e2e.ts` | real | OWN-09 |
+| US-MANAGE-08 | handing over to a helper waits for their yes; no thanks changes nothing (FN-12) (with US-CLAIM-06) | `access.e2e.ts` | real | OWN-09 |
 | US-CLAIM-01 | handing over to an account id that does not exist is refused as "invalid" | `access.e2e.ts` | real | OWN-10 |
-| US-PRIVACY-03 | adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations) | `access.e2e.ts` | todo — gap | MGR-10 |
+| US-PRIVACY-03 | sharing a story by email still tells an owner whether that email has a Stories account; asking to help or handing over no longer does (FN-12) | `access.e2e.ts` | todo — gap | MGR-10 |
 | US-NOTIF-02 | nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed | `access.e2e.ts` | todo — gap | MGR-11 |
 | US-INVITE-05 | offering looks the same whether or not the email has an account yet | `handover.e2e.ts` | real | OFFER-01 |
 | US-CLAIM-07 | Dad signs up with the offered email, says "that’s me", and the profile becomes his own | `handover.e2e.ts` | real | OFFER-02 |
 | US-CLAIM-06 | nothing changes until the recipient accepts; they can decline, and the owner can cancel | `handover.e2e.ts` | real | OFFER-03 |
-| US-CLAIM-06 | a transfer ends the pending offer; the new owner never sees it and it cannot come back | `handover.e2e.ts` | real | OFFER-03 |
+| US-CLAIM-06 | a handover ends the pending offer; the new owner never sees it and it cannot come back | `handover.e2e.ts` | real | OFFER-03 |
 | US-CLAIM-06 | accepting "look after them" makes the recipient the owner; the giver can choose to step away | `handover.e2e.ts` | real | OFFER-04 |
 | US-CLAIM-06 | "Not me" before setting up is remembered; the offer stays out of waiting and cannot come back | `handover.e2e.ts` | real | OFFER-04 |
 | US-CLAIM-01 | only the owner offers, never their own profile, never to their own email, and only to an email | `handover.e2e.ts` | real | OFFER-05 |
 | US-CLAIM-06 | an offer can only be answered by the person it was sent to | `handover.e2e.ts` | real | OFFER-06 |
-| US-CLAIM-06 | a refused offer is told to the owner who sent it, and a new offer clears it | `handover.e2e.ts` | real | ACT-R2-01 |
+| US-CLAIM-06 | a refused offer is told to the owner who sent it, and a new offer clears it (ACT-R2-01) | `handover.e2e.ts` | real | — |
+| US-CLAIM-06 | a refused hand-over and a refused helper ask are each told, neither hiding the other (consent/CR-1) | `handover.e2e.ts` | real | — |
 | US-MANAGE-01 | someone a story was shared with asks to help look after a person in it; the owner approves | `handover.e2e.ts` | real | REQ-01 |
+| US-MANAGE-01 | once the asker helps (they accepted an offer to help), their ask is closed and can no longer be approved (FN-16) | `handover.e2e.ts` | real | — |
 | US-CLAIM-07 | "this is me": the owner approves and the profile becomes the asker’s own | `handover.e2e.ts` | real | REQ-02 |
 | US-PRIVACY-01 | asking needs a story you can see; strangers learn nothing, and asks can be declined or withdrawn | `handover.e2e.ts` | real | REQ-03 |
-| US-NOTIF-02 | a declined request names the person, by the name the asker saw | `handover.e2e.ts` | real | FN-R2-01 |
+| US-NOTIF-02 | a declined request names the person, by the name the asker saw (FN-R2-01) | `handover.e2e.ts` | real | — |
 | US-CLAIM-08 | "this is me" is refused for someone whose own profile already has stories (merging is not built) | `handover.e2e.ts` | real | REQ-04 |
+| US-MEMORY-04 | a removed helper keeps their memory, and the original's people lose it | `memories.e2e.ts` | real | R4-02 |
+| US-MEMORY-04 | a helper who steps down keeps only their own memory | `memories.e2e.ts` | real | — |
+| US-MEMORY-04 | after handing a page over, the sender keeps only their own memory | `memories.e2e.ts` | real | — |
 | US-AUD-01 | a story is seen only by accounts that own or manage someone in it | `isolation.e2e.ts` | real | ISO-01 |
 | US-GHOST-02 | an unrelated account finds nothing of another family anywhere | `isolation.e2e.ts` | real | ISO-02 |
 | US-PRIVACY-01 | looking at something hidden is indistinguishable from looking at something that does not exist | `isolation.e2e.ts` | real | ISO-03 |
@@ -174,3 +199,17 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUD-07 | a manager of Dad is named in the audience of a story about Dad, and can read it | `sharing.e2e.ts` | real | — |
 | US-HOME-04 | the reader note names who actually shared it, not who wrote it | `sharing.e2e.ts` | real | AUD-04 |
 | US-DELETE-01 | the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back | `sharing.e2e.ts` | real | — |
+| US-INVITE-01 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-02, US-INVITE-03) | `sharing.e2e.ts` | real | — |
+| US-INVITE-02 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-01, US-INVITE-03) | `sharing.e2e.ts` | real | — |
+| US-INVITE-03 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-01, US-INVITE-02) | `sharing.e2e.ts` | real | — |
+| US-INVITE-02 | a used or made-up link gets one neutral answer that says nothing about the story | `sharing.e2e.ts` | real | — |
+| US-INVITE-02 | only the teller’s side can make a link, and a deleted story cannot be joined | `sharing.e2e.ts` | real | — |
+| US-INVITE-06 | Alex sees the links that still work, cancels one; it no longer works, the other does | `sharing.e2e.ts` | real | — |
+| US-INVITE-01 | without the app, Priya types the short code after signing up; it works once, and spends the link too | `sharing.e2e.ts` | real | ACT-R4-01 |
+
+Stories checked only by the database tests (`supabase/tests/database`, `npm run test:db`), not by a test in this folder:
+
+| ID | Behaviour | File | Status | Was |
+|---|---|---|---|---|
+| US-HOME-07 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |
+| US-MEMORIAL-03 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |

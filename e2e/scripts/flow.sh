@@ -2,6 +2,8 @@
 # Run one Maestro flow against a freshly reset e2e database seeded with the
 # fictional Rivera family (supabase/seed.sql), e.g. a regression guard:
 #   ./e2e/scripts/flow.sh e2e/flows/modal-cancel.yaml [more flows…]
+# Every flow gets NEW_EMAIL and SECOND_EMAIL (two fresh accounts) and OFFER_EMAIL;
+# invite.yaml also gets INVITE_TOKEN and INVITE_CODE from make-invite.sh.
 # Unlike run.sh it never deletes e2e/artifacts/ (the screens evidence pack).
 # Output: e2e/artifacts/flows/<flow name>/ and a pass/fail line per flow.
 set -euo pipefail
@@ -26,8 +28,15 @@ for flow in "$@"; do
   # Each flow starts from fresh seed data.
   ./e2e/scripts/db.sh >/dev/null
   docker exec -i supabase_db_stories_e2e psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/seed.sql >/dev/null
+  # invite.yaml needs an invite whose link and code it knows (INVITE_TOKEN, INVITE_CODE).
+  extra=()
+  if [ "$name" = invite ]; then
+    kvs=$(./e2e/scripts/make-invite.sh)
+    while IFS= read -r kv; do extra+=(-e "$kv"); done <<<"$kvs"
+  fi
   rm -rf "e2e/artifacts/flows/$name"
   if "$MAESTRO" test "$flow" -e NEW_EMAIL="priya-$name-$(date +%s)@e2e.local" -e OFFER_EMAIL=walter@example.com \
+      -e SECOND_EMAIL="dev-$name-$(date +%s)@e2e.local" ${extra[@]+"${extra[@]}"} \
       --test-output-dir "e2e/artifacts/flows/$name" >"e2e/artifacts/flows/$name.log" 2>&1; then
     echo "PASS $flow"
   else

@@ -462,7 +462,7 @@ select throws_ok($$ select api.search_stories('lake') $$, '42501', null, 'anon c
 reset role;
 
 -- ---------------------------------------------------------------------------
--- ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". A memory is seen by
+-- ACT-04 / US-MEMORY-01, US-MEMORY-04: "Add your memory". A memory is seen by
 -- the original story's people (plus whoever tells it) only, mentions never add
 -- anyone, and it is never shared further.
 -- ---------------------------------------------------------------------------

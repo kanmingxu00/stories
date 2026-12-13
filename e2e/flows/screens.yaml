@@ -1,7 +1,9 @@
 # Evidence pack for audits: one screenshot of every screen, populated and
-# empty. Read-only apart from one ask (Sam) and one new account.
-# Run with: npm run screens  (e2e/scripts/screens.sh sets VARIANT and NEW_EMAIL
-# and seeds the fictional Rivera family from supabase/seed.sql).
+# empty. Changes only what it shows: one ask and one memory (Sam), one new
+# account that types an invite code, and one story Alex writes about it.
+# Run with: npm run screens  (e2e/scripts/screens.sh sets NEW_EMAIL and
+# INVITE_CODE, seeds the fictional Rivera family from supabase/seed.sql and
+# adds two invite links on "Fishing at the lake" with e2e/scripts/make-invite.sh).
 # Screenshot names: <NN>-<screen>. e2e/artifacts/screens/index.md maps them.
 appId: host.exp.Exponent
 name: Stories screens
@@ -58,6 +60,34 @@ name: Stories screens
 - tapOn:
     id: "ask-done"
 - waitForAnimationToEnd
+# Back on the story: Sam adds a memory to it (US-MEMORY-01), so Alex sees one below.
+- scrollUntilVisible:
+    element:
+      id: "add-memory"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "add-memory"
+- extendedWaitUntil:
+    visible:
+      id: "composer-adding-to"
+    timeout: 15000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "She hid the first biscuit for whoever came down first."
+- takeScreenshot: 06-memory-composer
+- tapOn:
+    id: "submit-story-keyboard"
+- scrollUntilVisible:
+    element:
+      id: "memory-saved-note"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 07-memory-added
 - runFlow:
     file: common/tab.yaml
     env:
@@ -108,6 +138,28 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 14-people
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: search-field
+- inputText: "biscuits"
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 40-search-results
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: search-field
+- eraseText: 20
+- runFlow: common/dismiss_keyboard.yaml
+- scrollUntilVisible:
+    element: "Dad(, .*)?"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Write a story about Dad"
@@ -177,6 +229,13 @@ name: Stories screens
 - takeScreenshot: 21-story
 - scroll
 - takeScreenshot: 22-story-scrolled
+- scrollUntilVisible:
+    element:
+      id: "open-invite"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 41-invite-links
 # Edit and History sit above the sharing card (TAP-R2-02).
 - scrollUntilVisible:
     element:
@@ -217,6 +276,31 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
+- scrollUntilVisible:
+    element: "Memory from .*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 42-story-memory
+- tapOn: "Memory from .*"
+- scrollUntilVisible:
+    element:
+      id: "memory-of"
+    visibilityPercentage: 30
+    timeout: 60000
+    direction: UP
+    centerElement: true
+- takeScreenshot: 43-memory-page
+- runFlow:
+    file: common/tab.yaml
+    env:
       TAB: Write
 - scrollUntilVisible:
     element:
@@ -246,6 +330,13 @@ name: Stories screens
 - takeScreenshot: 27-create-ready
 - scroll
 - takeScreenshot: 28-create-scrolled
+- scrollUntilVisible:
+    element:
+      id: "occurred-change"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 44-create-date
 # T1 end: right after saving, then delete it (confirmation and deleted state).
 - scrollUntilVisible:
     element:
@@ -320,6 +411,23 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: You
+- scrollUntilVisible:
+    element:
+      id: "close-account"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "close-account"
+- scrollUntilVisible:
+    element: "What stays"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 45-close-account
+- tapOn:
+    id: "modal-cancel"
+- waitForAnimationToEnd
 - runFlow: common/sign_out.yaml
 
 # --- A brand-new account: first run and empty states -------------------------
@@ -390,3 +498,110 @@ name: Stories screens
     env:
       TAB: You
 - takeScreenshot: 35-you-new
+
+# --- Priya types an invite code, Alex writes about her, she keeps it off her page
+# INVITE_CODE comes from e2e/scripts/make-invite.sh (screens.sh), an invite Alex
+# made on "Fishing at the lake". Accepting it connects Priya and Alex, so Alex can
+# mention her (US-CONNECT-01) and she sees "About you" (US-CONSENT-03).
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element:
+      id: "home-have-a-code"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "home-have-a-code"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: invite-code
+- inputText: ${INVITE_CODE}
+- takeScreenshot: 46-invite-code
+# Return is Done, like the button.
+- pressKey: Enter
+- scrollUntilVisible:
+    element: "Shared with you"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 47-invite-code-landed
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The swim"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "@Pri"
+- extendedWaitUntil:
+    visible:
+      id: "mention-connections-label"
+    timeout: 15000
+- tapOn: "Priya( .*)?"
+- inputText: " swam all the way across the lake."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "saved-note"
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${NEW_EMAIL}
+- scrollUntilVisible:
+    element:
+      id: "about-you"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 48-about-you
+- tapOn:
+    id: "about-you-read"
+- scrollUntilVisible:
+    element:
+      id: "keep-off-page"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 49-keep-off
+- tapOn:
+    id: "keep-off-page"
+- scrollUntilVisible:
+    element:
+      id: "show-on-my-page"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 50-kept-off
