@@ -59,6 +59,7 @@ jest.mock('@/api/hooks', () => {
     useProfiles: () => ({ data: [mockSelf, mockDad], error: null, refetch: jest.fn() }),
     useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft), error: null, isPending: false }),
     useCreateProfile: idle,
+    useConnections: () => ({ data: [] }),
   };
 });
 

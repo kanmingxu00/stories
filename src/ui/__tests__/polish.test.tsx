@@ -68,6 +68,7 @@ jest.mock('@/api/hooks', () => {
     useUpdateProfile: idle,
     useSetRemembered: idle,
     useCreateProfile: idle,
+    useConnections: () => ({ data: [] }),
     useCreateStory: idle,
   };
 });

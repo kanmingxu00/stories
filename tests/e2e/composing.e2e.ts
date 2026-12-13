@@ -341,3 +341,40 @@ describe('US-MEMORY: adding your memory to a story', () => {
     expect(real?.kind).toBe('not_found');
   });
 });
+
+// ACT-10 (decision B3, 2026-12-12): accepting an invite link connects two
+// accounts, and then each can mention the other's own page in a story.
+describe('MENTION: people you are connected with', () => {
+  let alex: User;
+  let priya: User;
+  let dev: User;
+  let kite: string;
+
+  beforeAll(async () => {
+    alex = await signUp('Alex', 'connections');
+    priya = await signUp('Priya', 'connections');
+    dev = await signUp('Dev', 'connections');
+    const dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
+    kite = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} built a kite.`, { title: 'The kite' }));
+  });
+
+  it('US-CONNECT-01: Alex invites Priya, she accepts, Alex mentions her and she reads it as one of its people', async () => {
+    const before = await refusal(alex.api.createStory(draft(alex.selfId, `${tok('Priya', priya.selfId)} swam across.`)));
+    expect(before?.message).toBe("You've mentioned someone you don't have access to.");
+
+    await priya.api.acceptStoryInvite(await alex.api.createStoryInvite(kite));
+
+    const lake = await alex.api.createStory(draft(alex.selfId, `${tok('Priya', priya.selfId)} swam across.`, { title: 'The lake' }));
+    const got = await priya.api.getStory(lake);
+    expect(got.access).toBe('coowner');
+    expect(got.people.find((p) => p.id === priya.selfId)).toMatchObject({ isSelf: true, isTeller: false });
+    expect(await visibleTitles(priya.api)).toContain('The lake');
+  });
+
+  it('US-CONNECT-01: a connection is never the teller, and a stranger still gets the same neutral refusal', async () => {
+    expect(await kind(alex.api.createStory(draft(priya.selfId, `${tok('Alex', alex.selfId)} ran with it.`)))).not.toBe('ok');
+    const stranger = await refusal(alex.api.createStory(draft(alex.selfId, `${tok('Dev', dev.selfId)} fished.`)));
+    const madeUp = await refusal(alex.api.createStory(draft(alex.selfId, `${tok('Nobody', nobody())} fished.`)));
+    expect(stranger).toEqual(madeUp);
+  });
+});
