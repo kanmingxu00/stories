@@ -25,7 +25,7 @@ grant execute on function pg_temp.id(text) to authenticated, anon;
 create function pg_temp.offer_to(p uuid, email text) returns uuid language sql as $$
   select id from app.profile_offers where profile_id = p and to_email = email and status = 'pending'
 $$;
-create function pg_temp.cancels(p uuid) returns int language sql as $$
+create function pg_temp.cancels(p uuid) returns int language sql security definer as $$
   select count(*)::int from app.audit_events where profile_id = p and action = 'profile.offer_cancelled'
 $$;
 
@@ -79,10 +79,10 @@ select set_config('t.before', pg_temp.cancels(pg_temp.id('walter'))::text, true)
 select api.grant_manager(pg_temp.id('walter'), 'sam@test.local');
 select is(pg_temp.cancels(pg_temp.id('walter')), current_setting('t.before')::int + 1,
   're-asking the same email audits the replaced ask as cancelled');
+reset role;
 select is((select count(*)::int from app.profile_offers
   where profile_id = pg_temp.id('walter') and to_email = 'sam@test.local' and status = 'pending'), 1,
   'and only the new ask is waiting');
-reset role;
 
 -- Alex asks Sam to help look after June.
 select pg_temp.as_user('alex');

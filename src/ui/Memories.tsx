@@ -18,7 +18,7 @@ import { space } from './theme';
 export const memoryAudience =
   "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.";
 
-const capitalise =(s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Memories others added to a story (ACT-04, decision B7): compact cards under

@@ -160,7 +160,7 @@ Owner input, 2026-12-12. These supersede the parts of earlier entries named belo
 - Account holders hear about stories about them through one quiet "About you" card on Home (last 14 days, dismissable). There are no push notifications yet.
 
 **Consent.**
-- The person a story is about can "Keep off my page". It stays where it is for everyone else, and the teller is not told. A removal request comes later.
+- The person a story is about can "Keep off my page". It leaves that page for anyone who views it and stays everywhere else, and the teller is not told. A removal request comes later.
 - Hand over and add-as-helper now go through offers the other person accepts; nothing changes until they do (supersedes the immediate grant of 2026-10-30). Approving a request from someone who already has a role is refused, and their matching requests close.
 - If someone claiming a page already has stories on their own page, "That's me" is hidden: joining two pages isn't built.
 - On that card the choices are "Not now", which puts the offer aside in app memory and tells the sender nothing, and "Not me", a real refusal that the sender sees as "X said they're not Y". A refused hand-over and a refused helper ask are told to the owner separately (`lastOfferAnswer` with the hand-over, `lastHelperAnswer` with the helpers). Letting someone help ends the owner's own waiting ask to them. Handing over warns that it replaces a waiting "this is you" offer.

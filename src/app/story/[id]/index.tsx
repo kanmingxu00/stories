@@ -190,7 +190,11 @@ function SharingCard({ story }: { story: LiveStory }) {
       <Text variant="heading" accessibilityRole="header">
         Who can see it
       </Text>
-      <Text muted>{story.isMemory ? memoryAudience : audienceSentence(story.lookedAfterBy ?? [])}</Text>
+      <Text muted>{story.isMemory
+          ? story.replyTo
+            ? memoryAudience
+            : 'Only you, and whoever looks after your page, can see this now.'
+          : audienceSentence(story.lookedAfterBy ?? [])}</Text>
       {audience.isError ? (
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <Text color="danger" style={{ flexShrink: 1 }}>
