@@ -107,6 +107,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
           fetchNextPage={() => stories.fetchNextPage()}
           empty={<Text muted>No stories yet.</Text>}
         />
+        <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
       </View>
 
       {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}

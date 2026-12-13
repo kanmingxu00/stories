@@ -261,6 +261,22 @@ name: Stories end to end
     env:
       TAB: People
 - tapOn: "Dad"
+# A person's stories as a book (the PDF itself opens the system share sheet,
+# which we don't drive).
+- scrollUntilVisible:
+    element:
+      id: "make-book"
+- tapOn:
+    id: "make-book"
+- extendedWaitUntil:
+    visible:
+      id: "save-book"
+    timeout: 10000
+- assertVisible: ".*in the order they happened"
+- takeScreenshot: e2e/artifacts/11b-book
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "give-profile"

@@ -136,3 +136,9 @@ Built:
 - Sign-up asks one thing, "Your name". Explanatory cards and field hints were removed from sign-in, sign-up, add-a-person, the story editor and the You tab.
 - Names are nicknames: what you call someone changes only what you see. Everyone else sees the person's real name unless they have their own nickname. Story text is shown as written. This replaces the "names follow access" fallbacks (writer's text, saved teller name); `story_versions.teller_display` is kept but no longer shown. Consequence: people a story is shared with see the real names of everyone in it.
 Not yet: manager grants still apply immediately (decision 1 says they should be offers too); undo a claim within 14 days (A1); notifications outside the app.
+
+## 2026-11-30 — A person's book (PDF), and how the app could make money
+
+- **Make a book**: on a person's page, their stories in the order they happened, laid out as a PDF and handed to the iOS share sheet. Built on the device with `expo-print`. It pages through the same `list_stories` API, so it only contains stories the viewer can already read. All text is HTML-escaped; mention tokens print as plain names.
+- It doubles as a first **export**. A full-account export is still to do.
+- **Monetization direction, proposed, not built** (any vendor or payment needs approval): no ads, because stories are about people who never agreed to targeting; printed books first, then an optional family plan for media storage. Writing, reading and export stay free.

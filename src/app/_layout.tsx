@@ -77,6 +77,7 @@ function Navigator() {
           <Stack.Screen name="person/new" options={{ presentation: 'modal', title: 'Add a person' }} />
           <Stack.Screen name="person/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="person/[id]/give" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="person/[id]/book" options={{ title: '' }} />
           <Stack.Screen name="ask/[id]" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="story/[id]/edit" options={{ presentation: 'modal', title: 'Edit story' }} />
