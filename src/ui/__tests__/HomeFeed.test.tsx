@@ -25,6 +25,7 @@ jest.mock('@/api/hooks', () => ({
 }));
 
 jest.mock('@/ui/Waiting', () => ({ WaitingBanner: () => null }));
+jest.mock('@/ui/AboutYou', () => ({ AboutYou: () => null }));
 
 const DAD = '00000000-0000-4000-8000-000000000002';
 const JUNE = '00000000-0000-4000-8000-000000000004';
