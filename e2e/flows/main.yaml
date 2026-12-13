@@ -158,7 +158,7 @@ name: Stories end to end
 - takeScreenshot: e2e/artifacts/07-sam-sees-nothing
 - runFlow: common/sign_out.yaml
 
-# --- Alex (returning, no onboarding) adds Sam as a manager of Dad -----------
+# --- Alex (returning, no onboarding) asks Sam to help look after Dad --------
 - runFlow:
     file: common/sign_in.yaml
     env:
@@ -184,18 +184,26 @@ name: Stories end to end
       ID: access-email
 - inputText: ${B_EMAIL}
 - runFlow: common/dismiss_keyboard.yaml
-- tapOn: "Add as manager"
+- tapOn: "Ask them to help"
 - extendedWaitUntil:
-    visible: "Manager: Sam"
+    visible: "Asked .* to help · waiting for them to say yes"
     timeout: 10000
 - takeScreenshot: e2e/artifacts/08-sam-added-as-manager
 - runFlow: common/sign_out.yaml
 
-# --- Sam now sees Dad's stories and co-edits one -----------------------------
+# --- Sam says yes, then sees Dad's stories and co-edits one -------------------
 - runFlow:
     file: common/sign_in.yaml
     env:
       EMAIL: ${B_EMAIL}
+- runFlow:
+    file: common/accept_waiting.yaml
+    env:
+      BUTTON: accept-offer-Walter Rivera
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
 - extendedWaitUntil:
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
@@ -204,7 +212,7 @@ name: Stories end to end
     env:
       ROUTE: /people
 - extendedWaitUntil:
-    visible: "You help manage"
+    visible: "People you help look after"
     timeout: 10000
 - extendedWaitUntil:
     visible: "Walter Rivera"
@@ -325,11 +333,11 @@ name: Stories end to end
     env:
       TAB: Search
 - extendedWaitUntil:
-    visible: "Profiles you own"
+    visible: "People you look after"
     timeout: 10000
 - extendedWaitUntil:
     visible: "Walter Rivera"
     timeout: 10000
-- assertNotVisible: "You help manage"
+- assertNotVisible: "People you help look after"
 - takeScreenshot: e2e/artifacts/13-sam-owns-dad
 - stopRecording

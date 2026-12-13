@@ -98,7 +98,7 @@ name: Stories tour
       ROUTE: /people
       TAB: Search
 - extendedWaitUntil:
-    visible: "Profiles you own"
+    visible: "People you look after"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -322,15 +322,23 @@ name: Stories tour
       ID: access-email
 - inputText: ${B_EMAIL}
 - runFlow: common/dismiss_keyboard.yaml
-- tapOn: "Add as manager"
+- tapOn: "Ask them to help"
 - extendedWaitUntil:
-    visible: "Manager: Sam"
+    visible: "Asked .* to help · waiting for them to say yes"
     timeout: 10000
 - runFlow: common/sign_out.yaml
 - runFlow:
     file: common/sign_in.yaml
     env:
       EMAIL: ${B_EMAIL}
+- runFlow:
+    file: common/accept_waiting.yaml
+    env:
+      BUTTON: accept-offer-Walter Rivera
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
     timeout: 15000
@@ -340,7 +348,7 @@ name: Stories tour
       ROUTE: /people
       TAB: Search
 - extendedWaitUntil:
-    visible: "You help manage"
+    visible: "People you help look after"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -421,7 +429,7 @@ name: Stories tour
       TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
-    element: "Manager: Rhea"
+    element: "Rhea helps look after it"
     centerElement: true
 - waitForAnimationToEnd
 - stopRecording

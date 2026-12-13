@@ -165,3 +165,20 @@ export function auditTrail(column: 'story_id' | 'profile_id', id: string): { act
       return { action, actorId, targetId };
     });
 }
+
+/**
+ * Say yes to what is waiting for this user on a profile: an offer to help
+ * look after them (grantManager) or to look after them (transferOwnership).
+ * Since FN-12 (2026-12-12) neither changes anything until the recipient accepts.
+ */
+export async function acceptOffer(user: { api: StoriesApi }, profileId: string): Promise<void> {
+  const offer = (await user.api.waiting()).offers.find((o) => o.profileId === profileId);
+  if (!offer) throw new Error(`Nothing is waiting for this user on ${profileId}`);
+  await user.api.respondOffer(offer.id, true);
+}
+
+/** The owner asks someone to help look after a profile, and they say yes. */
+export async function addHelper(owner: { api: StoriesApi }, profileId: string, helper: { api: StoriesApi; email: string }): Promise<void> {
+  await owner.api.grantManager(profileId, helper.email);
+  await acceptOffer(helper, profileId);
+}

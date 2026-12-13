@@ -38,6 +38,7 @@ begin
   dad := api.create_profile('Walter Rivera', 'Dad', 'Grew up by the river. Tells the best stories at dinner.');
   june := api.create_profile('June Rivera', 'Grandma', 'Dad''s mother.');
   ray := api.create_profile('Ray Rivera', 'Uncle Ray', 'Dad''s younger brother.');
+  -- Asking Sam to help is an offer; Sam says yes below.
   perform api.grant_manager(dad, 'sam@example.com');
 
   perform api.create_story(dad, 'Saturday mornings in the kitchen',
@@ -57,6 +58,8 @@ begin
     '{"from":{"year":2003,"month":7,"day":12}}');
 
   perform pg_temp.act_as(sam);
+  perform api.respond_offer((select o.id from app.profile_offers o
+    where o.profile_id = dad and o.kind = 'manager' and o.status = 'pending'), true);
   perform api.set_label(dad, 'Dad');
   perform api.create_story((api.me() ->> 'selfProfileId')::uuid, 'Dad''s experimental pancakes',
     format('%s insisted pancakes improve with cinnamon, pepper and leftover coffee. I ate four to be polite.', format(m, 'Dad', dad)),

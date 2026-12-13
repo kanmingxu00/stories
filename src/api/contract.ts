@@ -44,11 +44,21 @@ export type ProfileDetail = ProfileSummary & {
    * was refused in the last 30 days and no newer offer has been made.
    */
   lastOfferAnswer?: OfferAnswer | null;
+  /** Owner only: people asked to help look after this profile who haven't answered yet. */
+  pendingHelpers?: SentOffer[];
 };
 
-/** claim: "this is you"; owner: "look after them". */
-export type OfferKind = 'claim' | 'owner';
-export type SentOffer = { id: string; email: string; kind: OfferKind; keepSender: boolean; expiresAt: string };
+/** claim: "this is you"; owner: "look after them"; manager: "help look after them" (from grantManager). */
+export type OfferKind = 'claim' | 'owner' | 'manager';
+export type SentOffer = {
+  id: string;
+  /** Who it's for: the email the owner typed, or the name of the account they picked (toAccount), never that account's email. */
+  email: string;
+  kind: OfferKind;
+  keepSender: boolean;
+  expiresAt: string;
+  toAccount?: boolean;
+};
 /** A refused offer, told to its sender. who: the email the sender sent it to (nothing new about that person). */
 export type OfferAnswer = { kind: OfferKind; who: string; decidedAt: string };
 
@@ -62,6 +72,8 @@ export type IncomingOffer = {
   keepSender: boolean;
   storyCount: number;
   expiresAt: string;
+  /** "This is you" only: my own profile already has stories, so saying yes isn't possible yet (merging is not built). */
+  selfHasStories?: boolean;
 };
 
 /** claim: "this is me"; manage: "let me help look after them". */
@@ -219,8 +231,10 @@ export interface StoriesApi {
   setRemembered(profileId: string, remembered: boolean, year?: number | null): Promise<void>;
   /** Whether someone you can see (in a story or your people) is remembered. */
   isRemembered(profileId: string): Promise<boolean>;
+  /** Ask whoever uses this email to help look after them; nothing changes until they accept. */
   grantManager(profileId: string, email: string): Promise<void>;
   revokeManager(profileId: string, accountId: string): Promise<void>;
+  /** Offer the profile to look after in my place; nothing changes until they accept, then I step away. */
   transferOwnership(profileId: string, target: { accountId: string } | { email: string }): Promise<void>;
   /** Offer a profile to whoever uses this email; nothing changes until they accept. */
   offerProfile(profileId: string, email: string, kind: OfferKind, keepMe: boolean): Promise<SentOffer>;

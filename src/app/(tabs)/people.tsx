@@ -150,8 +150,8 @@ export default function SearchScreen() {
       ) : (
         <>
           <Button label="Add a person" onPress={() => router.push('/person/new')} />
-          <PeopleSection title="Profiles you own" people={all.filter((p) => p.role === 'owner')} />
-          <PeopleSection title="You help manage" people={all.filter((p) => p.role === 'manager')} />
+          <PeopleSection title="People you look after" people={all.filter((p) => p.role === 'owner')} />
+          <PeopleSection title="People you help look after" people={all.filter((p) => p.role === 'manager')} />
           {profiles.data && profiles.data.length <= 1 ? (
             <EmptyState
               title="Who would you like to write about?"
