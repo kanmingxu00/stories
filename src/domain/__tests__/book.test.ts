@@ -1,4 +1,4 @@
-import { bookHtml, storyHeading } from '../book';
+import { bookHtml, inBookOrder, storyHeading } from '../book';
 
 const story = {
   title: 'The boat',
@@ -84,5 +84,28 @@ describe('printed meta line', () => {
     const color = prop('color') ?? '#ffffff';
     expect(color).toMatch(/^#[0-9a-f]{6}$/i);
     expect((1 + 0.05) / (luminance(color) + 0.05)).toBeGreaterThanOrEqual(7);
+  });
+});
+
+// TAP-02: a story has no date until someone sets one.
+describe('stories with no date yet', () => {
+  const undated = { ...story, title: 'No date yet', occurred: null };
+
+  it('print "Told by" alone, with no empty date', () => {
+    const html = bookHtml({ title: 'T', stories: [undated] });
+    expect(html).toContain('<div class="meta">Told by Alex Rivera</div>');
+    expect(html).not.toContain(' · Told by');
+  });
+
+  it('come after the dated ones, each group keeping its order', () => {
+    const a = { ...undated, title: 'A' };
+    const b = { ...story, title: 'B', occurred: { from: { year: 1990 } } };
+    const c = { ...undated, title: 'C' };
+    const d = { ...story, title: 'D', occurred: { from: { year: 1960 } } };
+    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['B', 'D', 'A', 'C']);
+  });
+
+  it('still have a heading with no title, words or date', () => {
+    expect(storyHeading({ title: '', body: '', occurred: null })).toBe('A story');
   });
 });

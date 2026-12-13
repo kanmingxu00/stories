@@ -16,7 +16,7 @@ export function precisionOf(date: OccurredDate): Precision {
   return 'year';
 }
 
-/** Default occurred date: the calendar day of creation. */
+/** The calendar day of a timestamp. */
 export function occurredFromTimestamp(ts: Timestamp): OccurredDate {
   const d = new Date(ts);
   return { from: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() } };
@@ -50,8 +50,9 @@ function validatePoint(p: DatePoint, label: string): string | null {
   return null;
 }
 
-/** Returns an error message, or null if valid. `now` bounds future dates. */
-export function validateOccurred(date: OccurredDate, now: Date = new Date()): string | null {
+/** Returns an error message, or null if valid. `now` bounds future dates. No date is valid (TAP-02). */
+export function validateOccurred(date: OccurredDate | null, now: Date = new Date()): string | null {
+  if (date == null) return null;
   const fromError = validatePoint(date.from, 'The date');
   if (fromError) return fromError;
   if (date.from.year < MIN_YEAR) return 'That year is too early.';
@@ -71,7 +72,9 @@ function formatPoint(p: DatePoint): string {
   return `${MONTHS[p.month - 1]} ${p.day}, ${p.year}`;
 }
 
-export function formatOccurred(date: OccurredDate): string {
+/** '' for a story with no date yet: callers hide the date (TAP-02). */
+export function formatOccurred(date: OccurredDate | null): string {
+  if (date == null) return '';
   const base = date.decade ? `${Math.floor(date.from.year / 10) * 10}s` : formatPoint(date.from);
   const range = date.to ? `${base} – ${formatPoint(date.to)}` : base;
   return date.circa ? `c. ${range}` : range;
@@ -89,7 +92,8 @@ function spokenPoint(p: DatePoint): string {
 }
 
 /** The date as VoiceOver should read it: "around 1962", "the 1990s", "1972 to 1975" (US-A11Y-02). */
-export function spokenOccurred(date: OccurredDate): string {
+export function spokenOccurred(date: OccurredDate | null): string {
+  if (date == null) return '';
   const base = date.decade ? `the ${Math.floor(date.from.year / 10) * 10}s` : spokenPoint(date.from);
   const range = date.to ? `${base} to ${spokenPoint(date.to)}` : base;
   return date.circa ? `around ${range}` : range;

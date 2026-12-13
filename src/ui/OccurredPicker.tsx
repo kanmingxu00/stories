@@ -32,23 +32,46 @@ function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
 }
 
 /**
- * When did it happen? Fuzzy by design; defaults to today. Starts as one line
- * ("When: 12 Dec 2026 · Change") so the date never stands between the story
- * and Save; the full choices open on Change, or by themselves if the date is
- * invalid.
+ * When did it happen? Optional and fuzzy by design (TAP-02). With no date it is
+ * one link, "Add when it happened", that opens the choices at this year; with a
+ * date it is one line ("When: 1962 · Change"), so the date never stands between
+ * the story and Save. The open choices can remove the date again, and open by
+ * themselves if the date is invalid.
  */
 export function OccurredPicker({
   value,
   onChange,
 }: {
-  value: OccurredDate;
-  onChange: (next: OccurredDate) => void;
+  value: OccurredDate | null;
+  onChange: (next: OccurredDate | null) => void;
 }) {
-  const precision = precisionOf(value);
-  const [yearText, setYearText] = useState(String(value.from.year));
-  const [dayText, setDayText] = useState(value.from.day ? String(value.from.day) : '');
-  const error = validateOccurred(value);
+  const [yearText, setYearText] = useState(value ? String(value.from.year) : '');
+  const [dayText, setDayText] = useState(value?.from.day ? String(value.from.day) : '');
+  const error = value ? validateOccurred(value) : null;
   const [open, setOpen] = useState(false);
+
+  if (value == null) {
+    return (
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button
+          testID="occurred-change"
+          kind="ghost"
+          small
+          label="Add when it happened"
+          onPress={() => {
+            // Opens at this year: a year is easier to correct than a day.
+            const year = new Date().getFullYear();
+            setYearText(String(year));
+            setDayText('');
+            setOpen(true);
+            onChange({ from: { year } });
+          }}
+        />
+      </Row>
+    );
+  }
+
+  const precision = precisionOf(value);
 
   if (!open && !error) {
     return (
@@ -134,6 +157,18 @@ export function OccurredPicker({
           {error}
         </Text>
       ) : null}
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button
+          testID="occurred-remove"
+          kind="ghost"
+          small
+          label="Remove date"
+          onPress={() => {
+            setOpen(false);
+            onChange(null);
+          }}
+        />
+      </Row>
     </View>
   );
 }

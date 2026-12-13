@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import { useCreateProfile, useCreateStory, useProfiles } from '@/api/hooks';
-import { occurredFromTimestamp } from '@/domain/occurred';
 import { Screen } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { promptText } from '@/ui/NextStory';
@@ -57,7 +56,8 @@ export default function CreateScreen() {
     title: '',
     plain: about && aboutName ? `@${aboutName} ` : '',
     mentions: about && aboutName ? [{ profileId: about.id, display: aboutName }] : [],
-    occurred: occurredFromTimestamp(new Date().toISOString()),
+    // No date until the writer sets one (TAP-02): most stories are memories from long ago.
+    occurred: null,
   };
 
   return (

@@ -126,7 +126,8 @@ export const nobody = () => randomUUID();
 export const JULY_2003: OccurredDate = { from: { year: 2003, month: 7 } };
 
 export function draft(tellerProfileId: string, body: string, rest: Partial<Omit<StoryDraft, 'tellerProfileId' | 'body'>> = {}): StoryDraft {
-  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred ?? JULY_2003 };
+  // occurred: null is kept: a story with no date yet (TAP-02).
+  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred === undefined ? JULY_2003 : rest.occurred };
 }
 
 export const NEWEST_FIRST = { sort: 'created', direction: 'desc' } as const;

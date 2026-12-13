@@ -8,7 +8,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { useApis } from '@/api/ApiProvider';
 import type { Cursor, LiveStory } from '@/api/contract';
 import { keys, useProfile } from '@/api/hooks';
-import { bookHtml, storyHeading } from '@/domain/book';
+import { bookHtml, inBookOrder, storyHeading } from '@/domain/book';
 import { formatOccurred } from '@/domain/occurred';
 import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
 import { CantOpen } from '@/ui/ErrorState';
@@ -37,7 +37,8 @@ export default function BookScreen() {
         cursor = page.nextCursor;
         if (!cursor) break;
       }
-      return stories;
+      // Stories with no date yet come last (TAP-02).
+      return inBookOrder(stories);
     },
   });
 
@@ -107,9 +108,15 @@ export default function BookScreen() {
           {error ? <Text color="danger">{error}</Text> : null}
           <View style={{ gap: space.xs }}>
             {stories.map((s) => (
-              <Text key={s.id} accessibilityLabel={`In the book: ${storyHeading(s)}, ${formatOccurred(s.occurred)}`}>
+              <Text
+                key={s.id}
+                accessibilityLabel={
+                  formatOccurred(s.occurred)
+                    ? `In the book: ${storyHeading(s)}, ${formatOccurred(s.occurred)}`
+                    : `In the book: ${storyHeading(s)}`
+                }>
                 {storyHeading(s)}
-                <Text muted> · {formatOccurred(s.occurred)}</Text>
+                {formatOccurred(s.occurred) ? <Text muted> · {formatOccurred(s.occurred)}</Text> : null}
               </Text>
             ))}
           </View>
