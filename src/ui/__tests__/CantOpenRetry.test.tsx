@@ -31,6 +31,9 @@ jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false });
   return {
     useStory: failed,
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfile: failed,
     useStoryHistory: failed,
     useRestoreVersion: idle,

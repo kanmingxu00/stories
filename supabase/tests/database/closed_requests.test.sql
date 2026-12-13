@@ -61,7 +61,7 @@ select is((select count(*)::int from app.audit_events where profile_id = pg_temp
   'the marking is still audited');
 
 select pg_temp.as_user('priya');
-select is(pg_temp.mine('junereq') ->> 'closedReason', 'remembered', 'the asker''s list says the request was closed this way');
+select is(pg_temp.mine('junereq') ->> 'closedReason', 'closed', 'the asker''s list says only that it closed, not why');
 select is(pg_temp.mine('rayreq') -> 'closedReason', 'null'::jsonb, 'and a refusal stays a refusal');
 reset role;
 

@@ -278,3 +278,21 @@ export function useMemories(storyId: string) {
   const { api } = useApis();
   return useQuery({ queryKey: [...keys.story(storyId), 'memories'] as const, queryFn: () => api.listMemories(storyId), retry: false });
 }
+
+/** The teller's side makes a single-story invite link (ACT-01). Changes nothing anyone sees until it is accepted. */
+export function useCreateStoryInvite() {
+  const { api } = useApis();
+  return useMutation({ mutationFn: (storyId: string) => api.createStoryInvite(storyId) });
+}
+
+/** Accepting an invite link adds a story to my feed and a connection. */
+export function useAcceptStoryInvite() {
+  const { api } = useApis();
+  return useInvalidating((token: string) => api.acceptStoryInvite(token), () => [keys.stories(), ['story'], ['connections']]);
+}
+
+/** People I'm connected with through an accepted invite link (ACT-10). */
+export function useConnections() {
+  const { api } = useApis();
+  return useQuery({ queryKey: ['connections'], queryFn: () => api.listConnections() });
+}

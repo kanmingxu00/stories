@@ -40,6 +40,7 @@ let mockStory: LiveStory;
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve()), error: null, isPending: false });
   return {
+    useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useWaiting: () => ({ data: mockWaiting }),
     useProfiles: () => ({ data: [] }),
     useRespondOffer: idle,
@@ -49,6 +50,7 @@ jest.mock('@/api/hooks', () => {
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
     useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useShareStory: idle,
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
     useRestoreVersion: idle,

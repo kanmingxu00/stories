@@ -22,6 +22,8 @@ jest.mock('@/auth/SessionProvider', () => ({
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve()), error: null, isPending: false });
   return {
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
     useStory: () => ({ isPending: false, data: mockStory.current, error: null }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
     useShareStory: idle,

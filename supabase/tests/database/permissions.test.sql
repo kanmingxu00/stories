@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(137);
+select plan(166);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -530,6 +530,107 @@ select ok(exists (select 1 from app.story_people where story_id = pg_temp.id('me
 
 select pg_temp.as_user('newbie');
 select throws_ok($$ select api.list_memories(pg_temp.id('porch')) $$, '42501', 'Finish setting up your account first.', 'memories need an account');
+reset role;
+
+-- Single-story invite links (ACT-01, ACT-02, ACT-10; decision B1/B2/B3)
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email, aud, role) values
+  ('aaaaaaaa-0000-4000-8000-000000000011', 'priya@test.local', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-0000-4000-8000-000000000012', 'dev@test.local', 'authenticated', 'authenticated');
+create function pg_temp.as_sub(sub text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', sub, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+grant execute on function pg_temp.as_sub(text) to authenticated, anon;
+create function pg_temp.s(k text) returns text language sql as $$ select current_setting('t.' || k) $$;
+grant execute on function pg_temp.s(text) to authenticated, anon;
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000011');
+select set_config('t.priya_self', (api.complete_onboarding('Priya', 'Priya Rivera') ->> 'selfProfileId'), true);
+reset role;
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000012');
+select api.complete_onboarding('Dev', 'Dev Rivera');
+reset role;
+
+select pg_temp.as_user('owner');
+select set_config('t.kite', api.create_story(pg_temp.id('me'), 'The kite',
+  pg_temp.tok('Dad', 'dad') || ' built a kite from newspaper.', '{"from":{"year":1999}}')::text, true);
+select set_config('t.inv1', api.create_story_invite(pg_temp.id('kite')), true);
+select is(char_length(pg_temp.s('inv1')), 64, 'the teller''s side can make an invite link');
+select set_config('t.inv2', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.inv3', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.inv_own', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.gone', api.create_story(pg_temp.id('me'), 'Gone',
+  pg_temp.tok('Dad', 'dad') || ' sold the boat.', '{"from":{"year":2000}}')::text, true);
+select set_config('t.inv_gone', api.create_story_invite(pg_temp.id('gone')), true);
+select api.delete_story(pg_temp.id('gone'));
+select throws_ok($$ select api.create_story_invite(pg_temp.id('gone')) $$, '22023', 'Restore this story before sharing it.',
+  'no invite link for a deleted story');
+select is(api.accept_story_invite(pg_temp.s('inv_own')), pg_temp.id('kite'), 'opening your own link just opens the story');
+reset role;
+select ok((select accepted_at is null from app.story_invites where token_hash = app.invite_hash(pg_temp.s('inv_own'))),
+  'opening your own link does not spend it');
+select is((select count(*)::int from app.story_invites where token_hash = encode(sha256(convert_to(pg_temp.s('inv1'), 'UTF8')), 'hex')), 1,
+  'the token is stored as its sha256 hash');
+select is((select count(*)::int from app.story_invites where token_hash = pg_temp.s('inv1')), 0, 'the token itself is never stored');
+
+-- Earlier blocks moved Dad's page around; make 'manager' a helper of Dad again (accepted).
+select pg_temp.as_user('owner');
+select api.grant_manager(pg_temp.id('dad'), 'manager@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, '42501', 'Only the teller''s side can share this story.',
+  'someone in the story but not on the teller''s side cannot make a link');
+reset role;
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, 'P0002', 'This story isn''t available.',
+  'a stranger cannot make a link, and learns nothing');
+reset role;
+set local role anon;
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, '42501', null, 'anon cannot make a link');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '42501', null, 'anon cannot accept a link');
+reset role;
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '42501', 'Finish setting up your account first.',
+  'accepting needs a finished account');
+reset role;
+
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000011');
+select throws_ok($$ select api.get_story(pg_temp.id('kite')) $$, 'P0002', null, 'before accepting, the story is not readable');
+select is(api.accept_story_invite(pg_temp.s('inv1')), pg_temp.id('kite'), 'accepting returns the story');
+select is(api.get_story(pg_temp.id('kite')) ->> 'access', 'reader', 'accepting makes them a reader');
+select is(api.get_story(pg_temp.id('kite')) ->> 'sharedByName', 'Owner', 'shared by the person who made the link');
+select throws_ok($$ select api.get_story(pg_temp.id('story')) $$, 'P0002', null, 'accepting opens no other story');
+select is((select count(*)::int from jsonb_array_elements(api.list_profiles())), 1, 'accepting opens no one''s page');
+select is(api.list_connections() -> 0 ->> 'displayName', 'Owner', 'accepting connects them with the person who sent it');
+reset role;
+select is((select added_by from app.story_audience where story_id = pg_temp.id('kite') and profile_id = pg_temp.id('priya_self')),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'the reader was added by the person who made the link');
+select ok((select accepted_by = 'aaaaaaaa-0000-4000-8000-000000000011' and accepted_at is not null
+  from app.story_invites where token_hash = app.invite_hash(pg_temp.s('inv1'))), 'the link is marked used');
+select pg_temp.as_user('owner');
+select is(api.list_connections() -> 0 ->> 'displayName', 'Priya', 'the sender sees the connection too');
+reset role;
+
+update app.story_invites set expires_at = now() - interval '1 minute' where token_hash = app.invite_hash(pg_temp.s('inv2'));
+update app.story_invites set revoked = true where token_hash = app.invite_hash(pg_temp.s('inv3'));
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000012');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '22023', 'This invite link has expired or was already used.',
+  'a used link is refused');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv2')) $$, '22023', 'This invite link has expired or was already used.',
+  'an expired link is refused the same way');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv3')) $$, '22023', 'This invite link has expired or was already used.',
+  'a revoked link is refused the same way');
+select throws_ok($$ select api.accept_story_invite('not-a-real-link') $$, '22023', 'This invite link has expired or was already used.',
+  'a made-up link is refused the same way');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv_gone')) $$, '22023', 'This invite link has expired or was already used.',
+  'a deleted story cannot be joined');
+select throws_ok($$ select api.get_story(pg_temp.id('gone')) $$, 'P0002', null, 'and stays unreadable');
+select throws_ok($$ select api.get_story(pg_temp.id('kite')) $$, 'P0002', null, 'refused links open nothing');
+select is(api.list_connections(), '[]'::jsonb, 'refused links connect no one');
 reset role;
 
 select * from finish();

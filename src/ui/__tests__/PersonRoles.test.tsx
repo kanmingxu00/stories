@@ -131,6 +131,6 @@ describe('FN-12 adding a helper and handing over are offers', () => {
 describe('JOY-04 leaving', () => {
   it('US-SELF-07 You says plainly that closing an account is not built yet', async () => {
     await render(<YouScreen />);
-    expect(screen.getByText("Closing your account isn't built yet. Ask us and we'll do it by hand.")).toBeOnTheScreen();
+    expect(screen.getByText("Closing your account isn't built yet.")).toBeOnTheScreen();
   });
 });

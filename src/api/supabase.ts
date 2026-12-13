@@ -122,6 +122,9 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     storyAudience: (storyId) => call('story_audience', { p_story: storyId }),
     keepOffMyPage: (storyId, hidden) => call('keep_off_my_page', { p_story: storyId, p_hidden: hidden }),
     listMemories: (storyId) => call('list_memories', { p_story: storyId }),
+    createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
+    acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
+    listConnections: () => call('list_connections'),
   };
 }
 

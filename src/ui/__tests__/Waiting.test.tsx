@@ -103,7 +103,7 @@ describe('WaitingList', () => {
     mockWaiting = {
       offers: [],
       requests: [],
-      myRequests: [mine({ kind: 'claim', status: 'declined', profileName: 'June Rivera', closedReason: 'remembered' })],
+      myRequests: [mine({ kind: 'claim', status: 'declined', profileName: 'June Rivera', closedReason: 'closed' })],
     };
     await render(<WaitingList />);
     expect(screen.getByText('This request is closed.')).toBeOnTheScreen();

@@ -95,8 +95,9 @@ export type MyRequest = {
   profileName: string | null;
   status: 'pending' | 'approved' | 'declined' | 'withdrawn';
   createdAt: string;
-  /** Why the server closed it without anyone answering: 'remembered' when the person was marked as remembered (FN-R2-06). */
-  closedReason?: 'remembered' | null;
+  /** 'closed' when the server closed it without anyone answering. It never says why (FN-R2-06). */
+  /** 'closed': closed without an answer; the server never says why. */
+  closedReason?: 'closed' | null;
 };
 export type Waiting = { offers: IncomingOffer[]; requests: IncomingRequest[]; myRequests: MyRequest[] };
 
@@ -204,6 +205,9 @@ export type StoryDraft = {
   replyTo?: string;
 };
 
+/** Someone I'm connected with through an accepted invite link (decision B3). */
+export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
+
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
 
 export class ApiError extends Error {
@@ -284,4 +288,18 @@ export interface StoriesApi {
 
   /** Memories added to a story that the caller can read, oldest first (ACT-04). */
   listMemories(storyId: string): Promise<Story[]>;
+
+  /**
+   * The teller's side makes a single-story invite link (the same rule as
+   * shareStory). Returns the token once; only its hash is kept.
+   */
+  createStoryInvite(storyId: string): Promise<string>;
+  /**
+   * Signed in and onboarded: become a reader of the one story the link is for,
+   * and connect with whoever made it. Returns the story id. A link that is
+   * expired, used, revoked or made up gets one neutral 'invalid' error.
+   */
+  acceptStoryInvite(token: string): Promise<string>;
+  /** People I'm connected with (made by accepting an invite link). */
+  listConnections(): Promise<Connection[]>;
 }

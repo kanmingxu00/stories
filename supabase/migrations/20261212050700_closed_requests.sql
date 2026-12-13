@@ -96,7 +96,8 @@ begin
     'myRequests', case when has_account then coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', r.id, 'kind', r.kind, 'profileId', r.profile_id, 'profileName', r.profile_name,
-        'status', r.status, 'closedReason', r.closed_reason, 'createdAt', r.created_at
+        'status', r.status, -- Only that it is closed, never why: the asker may not know the person died.
+        'closedReason', case when r.closed_reason is not null then 'closed' end, 'createdAt', r.created_at
       ) order by r.created_at desc)
       from app.profile_requests r
       where r.from_account = uid and (r.status = 'pending' or r.decided_at > now() - interval '30 days')

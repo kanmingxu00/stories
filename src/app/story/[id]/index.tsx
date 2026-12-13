@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, View } from 'react-native';
 
 import type { DeletedStory, LiveStory } from '@/api/contract';
 import {
+  useCreateStoryInvite,
   useDeleteStory,
   usePurgeStory,
   useRestoreVersion,
@@ -13,6 +14,7 @@ import {
   useUnshareStory,
   useKeepOffMyPage,
 } from '@/api/hooks';
+import { inviteMessage } from '@/auth/pendingInvite';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
@@ -229,6 +231,7 @@ function SharingCard({ story }: { story: LiveStory }) {
             disabled={!typed}
             onPress={send}
           />
+          <InviteLink storyId={story.id} />
         </View>
       ) : null}
     </Card>
@@ -311,6 +314,29 @@ function KeepOffMyPage({ story }: { story: LiveStory }) {
         disabled={keep.isPending}
         onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
       />
+    </View>
+  );
+}
+
+/**
+ * ACT-01: someone without an account. Makes a single-story link and opens the
+ * iOS share sheet; the writer chooses who gets it and how. The message carries
+ * no story text (G1.8). Nothing is shared until the person makes an account
+ * and accepts.
+ */
+function InviteLink({ storyId }: { storyId: string }) {
+  const invite = useCreateStoryInvite();
+  const send = () =>
+    invite
+      .mutateAsync(storyId)
+      .then((token) => Share.share({ message: inviteMessage(token) }))
+      .catch(fail);
+  return (
+    <View style={{ gap: space.xs }}>
+      <Text variant="caption" muted>
+        No Stories account yet? Send a link. One person can use it to read this story, after they make an account.
+      </Text>
+      <Button testID="invite-link" kind="secondary" small label="Invite with a link" disabled={invite.isPending} onPress={send} />
     </View>
   );
 }
