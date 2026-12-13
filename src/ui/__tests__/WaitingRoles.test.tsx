@@ -8,6 +8,13 @@ import { WaitingBanner, WaitingList } from '@/ui/Waiting';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/ui/arrival', () => ({ arrive: jest.fn(), arriveWhenReady: jest.fn() }));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/auth/SessionProvider', () => ({
+  ...jest.requireActual('@/auth/SessionProvider'),
+  useMeOrThrow: () => ({ id: 'acc-walter', selfProfileId: 'me' }),
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -53,11 +60,14 @@ describe('FN-12 an offer to help look after someone', () => {
     expect(screen.queryByText(/Owner|Manager|manage/)).toBeNull();
   });
 
-  it('US-MANAGE-08 accepts or says no thanks, and never opens a claim arrival', async () => {
+  // JOY-R4-06: saying yes is acknowledged once on the page, in helper words, never as "your page".
+  it('US-MANAGE-08 accepts with a one-time helper arrival line, or says no thanks', async () => {
     await render(<WaitingList />);
     await fireEvent.press(screen.getByTestId('accept-offer-Walter Rivera'));
     await waitFor(() => expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: true }));
-    expect(arrive).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(arrive).toHaveBeenCalledWith({ profileId: DAD, firstName: 'Walter', fromName: 'Alex', keepSender: true, role: 'manager' }),
+    );
     await fireEvent.press(screen.getByTestId('decline-offer-Walter Rivera'));
     expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: false });
   });

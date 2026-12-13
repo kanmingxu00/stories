@@ -15,6 +15,10 @@ import { WaitingList } from '@/ui/Waiting';
  */
 
 const mockUseWindowDimensions = jest.fn();
+// Waiting keeps put-aside offers on the device (TAP-R4-07).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => mockUseWindowDimensions(),
