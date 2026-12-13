@@ -826,6 +826,9 @@ As Sam, reading Alex's fishing story, I want to add my own memory of the same ev
 - Then it must still involve at least one other person, satisfied by default by the people of the original.
 - Then the original's text, versions and author are unchanged.
 - Not: someone who cannot see the original cannot add to it or learn that it exists.
+- Then "Add your memory" opens its own sheet with Cancel at the top (`story/[id]/memory`); the Write tab always opens a new story and never shows "Adding to" (TAP-R4-02, 2026-12-13).
+- Then, back on the story after saving, one quiet line names who will see the memory: the story's people and whoever looks after them. No count (JOY-R4-01).
+- Then a memory's own page starts with "A memory of <title>", which opens the original (VC-R4-05).
 
 #### US-MEMORY-02 A differing memory is shown beside the original
 *Side: Both · Priority: Next · Status: Planned*

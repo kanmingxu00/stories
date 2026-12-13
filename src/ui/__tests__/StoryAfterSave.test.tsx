@@ -151,7 +151,7 @@ describe('US-MEMORY-01 "Add your memory" is for the story\'s readers, not its te
     });
     await render(<StoryScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { replyTo: 's1' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/story/[id]/memory', params: { id: 's1' } });
   });
 });
 

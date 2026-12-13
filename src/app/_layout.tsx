@@ -111,6 +111,8 @@ function Navigator() {
           <Stack.Screen name="ask/[id]" options={modalOptions('')} />
           <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
           <Stack.Screen name="story/[id]/edit" options={modalOptions('Edit story')} />
+          {/* Draws its own "Add your memory" heading (TAP-R4-02). */}
+          <Stack.Screen name="story/[id]/memory" options={modalOptions('')} />
           <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />
           <Stack.Screen name="close-account" options={modalOptions('')} />
         </Stack.Protected>
