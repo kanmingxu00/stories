@@ -125,6 +125,10 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
     acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
     listConnections: () => call('list_connections'),
+    accountClosure: () => call('account_closure'),
+    requestAccountClosure: () => call('request_account_closure'),
+    cancelAccountClosure: () => call('cancel_account_closure'),
+    erasePage: (profileId) => call('erase_page', { p_profile: profileId }),
   };
 }
 

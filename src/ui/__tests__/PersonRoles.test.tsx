@@ -129,8 +129,9 @@ describe('FN-12 adding a helper and handing over are offers', () => {
 });
 
 describe('JOY-04 leaving', () => {
-  it('US-SELF-07 You says plainly that closing an account is not built yet', async () => {
+  it('US-SELF-07 You offers a quiet Close my account, and no longer says it is not built', async () => {
     await render(<YouScreen />);
-    expect(screen.getByText("Closing your account isn't built yet.")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Close my account' })).toBeOnTheScreen();
+    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
   });
 });

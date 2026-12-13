@@ -319,3 +319,30 @@ export function useConnections() {
   const { api } = useApis();
   return useQuery({ queryKey: ['connections'], queryFn: () => api.listConnections() });
 }
+
+/** Pages I look after alone, which need a home before my account can close. */
+export function useAccountClosure() {
+  const { api } = useApis();
+  return useQuery({ queryKey: ['account-closure'], queryFn: () => api.accountClosure() });
+}
+
+/** Start closing my account. Refreshing me moves the app to the closing screen. */
+export function useRequestAccountClosure() {
+  const { api } = useApis();
+  return useInvalidating((_: void) => api.requestAccountClosure(), () => [keys.me]);
+}
+
+/** Keep my account during the 14 days. */
+export function useCancelAccountClosure() {
+  const { api } = useApis();
+  return useInvalidating((_: void) => api.cancelAccountClosure(), () => [keys.me]);
+}
+
+/** Erase a page I alone look after (from the close screen). */
+export function useErasePage() {
+  const { api } = useApis();
+  return useInvalidating(
+    (profileId: string) => api.erasePage(profileId),
+    () => [['account-closure'], keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
+  );
+}

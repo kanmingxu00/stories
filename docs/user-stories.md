@@ -223,16 +223,17 @@ As an owner of many profiles I want to see the list my successor would receive s
 - Then my private labels, circles and settings are shown as not inherited.
 
 #### US-SELF-07 Close my account
-*Side: Both · Priority: Next · Status: Planned*
+*Side: Both · Priority: Next · Status: Built 2026-12-13 — `accountClosure`, `erasePage`, `requestAccountClosure`, `cancelAccountClosure`; `app.finish_account_closures` (decisions 2026-12-13)*
 
-As someone who wants out I want to close my account so that my login and personal settings are gone, without abandoning the people I looked after. Decided 2026-11-25, item 6.
-- Given I own profiles, when I start closing my account, then I must choose for each owned profile: offer it to someone (who must accept, US-CLAIM-06) or pass it to my named successor. I am shown each profile and how many stories it holds, and export is offered first (US-EXPORT-04).
-- Given I choose neither for a profile, then ownership passes to its longest-serving manager.
-- Given a profile has no manager either, then it becomes unstewarded (US-SUCCESSION-05).
-- Given my own self profile, then I choose between deleting it and keeping it as a remembered profile under a steward.
-- Then after closure nobody can sign in as me, and my email, labels and settings are gone.
-- Not: closure never completes while any owned profile is unresolved, and never leaves a profile with no owner and no unstewarded status. The schema today would do exactly that (section 7, item 9).
-- Not: a pending offer that is declined returns the choice to me; it does not fall through silently.
+As someone who wants out I want to close my account so that my login and personal settings are gone, without abandoning the people I looked after. Decided 2026-11-25, item 6; refined by the owner 2026-12-13.
+- Given I own pages, when I open "Close my account" from You, then I see what stays (stories I told stay with the people in them, shown as told by me; pages with a helper pass to the longest-serving helper), what goes (my sign-in, name, email, connections, and my helper roles elsewhere), and that I have 14 days to change my mind.
+- Given a page I own has no helper (my own page included), then it is listed as needing a home, with "Hand over" (or, for my own page, "Ask someone to help") and "Erase this page" behind a confirmation; "Close my account" stays disabled, and the server refuses `requestAccountClosure` with kind `invalid`.
+- Given I erase a page, then the stories on it that no one else can see are erased; a story that has other people's pages in it stays with them.
+- When I confirm, then `me().closesAfter` is 14 days away, every other call is refused, others see "Someone" for my name and no new offers reach me, and my pending offers and requests end without a refusal.
+- Given I sign in during the 14 days, then I see "Your account is set to close on <date>" with "Keep my account" and "Sign out"; keeping it restores everything as it was.
+- Then after the 14 days each page with a helper has passed to the earliest helper, my access, connections, account and login are gone, and my stories are still readable by the people in them with my saved teller name.
+- Not: nothing claims backups are erased, and nothing says "forever".
+- Not: a stranger or the closing account can't finish a closure; only the scheduled job can.
 
 #### US-SELF-08 The profile that is me cannot be handed over
 *Side: Both · Priority: MVP · Status: Planned*
@@ -2137,7 +2138,7 @@ Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts` when this
 | 6 | `restoreVersion` does not check that the restorer could have chosen the restored teller and mentions. | A manager of one profile can put back a person who was deliberately removed. | US-VERSION-12 | Item 5 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-VERSION-12). |
 | 7 | Visibility follows the latest content only. A profile edited out loses the story and all its history, including versions it appeared in, and nobody is told. | Any involved party can cut another out silently. | US-VERSION-11 | Item 5 | Open (e2e todo US-VERSION-11). |
 | 8 | At onboarding, a display name or full name over 80 characters hits a table constraint and surfaces as kind `unknown`, not `invalid`. Found also by the e2e suite. | Unhelpful error at the first screen. | US-AUTH-02 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-AUTH-02). |
-| 9 | Deleting a login cascades to `app.accounts` and `app.profile_access`. Profiles the account owned are left with no owner; stories only it could see become invisible to everyone but remain stored. No account-deletion function exists. | Breaks "exactly one owner" and the archive's survival of its author. | US-SELF-07, US-SUCCESSION-06 | Item 6 | Open (e2e todo US-SUCCESSION-06). |
+| 9 | Deleting a login cascades to `app.accounts` and `app.profile_access`. Profiles the account owned are left with no owner; stories only it could see become invisible to everyone but remain stored. No account-deletion function exists. | Breaks "exactly one owner" and the archive's survival of its author. | US-SELF-07, US-SUCCESSION-06 | Item 6 | Closing an account through the app is built (US-SELF-07, 2026-12-13): owned pages pass to a helper or must be handed over or erased first. A login deleted outside that path still cascades (e2e todo US-SUCCESSION-06). |
 | 10 | A signed-out call is refused by a missing grant. `kindFor` checks the Postgres code before the HTTP status, so the kind may be `forbidden` where the contract suggests `unauthenticated`. | The app's "signed out" handling may not trigger from this error. Needs one observed run. | US-AUTH-04 | No | Not re-checked. |
 | 11 | `getStory` and `listStories` return the last title and body of a deleted story, with `isDeleted` true. The "deleted" placeholder is drawn by the app. | Harmless while every viewer can restore; a leak the moment read-only readers exist. | US-DELETE-14, US-AUD-04 | Item 8 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-DELETE-14, US-DELETE-07). |
 | 12 | `storyCount` counts deleted stories, and counts stories for a profile regardless of which the viewer can see. | A manager of Dad sees a count that includes nothing they cannot see today, but that changes with audiences. | US-PEOPLE-03 | No | Open (e2e todo US-PEOPLE-03). |

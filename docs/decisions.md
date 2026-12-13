@@ -179,3 +179,23 @@ Owner input, 2026-12-12. These supersede the parts of earlier entries named belo
 
 **Implementation note.** Batches built in parallel each replaced `edit_story`, `restore_version`, `list_stories` and `get_profile`. `20261212050900_reconcile_decisions.sql` puts their changes back together, so the last migration to run no longer drops another's change.
 - Memories, refined after review (`20261212060100_memory_fixes.sql`): a memory follows the original's people only while its teller can still open the original; once they can't (removed, or they left), it stays with its teller alone. Keeping a story off your page also keeps its memories off it, and that page changes for everyone who views it, helpers included (the copy now says so). A memory is never shareable or invited to; only the current teller's side can change who tells it; answering a memory adds to the original.
+
+## 2026-12-13 — Closing an account
+
+Owner decisions made in chat on 2026-12-13 (US-SELF-07, audit JOY-04). Supersedes the 2026-11-25 item 6 details and the 2026-12-12 line "You says 'Closing your account isn't built yet.'". Built in `20261213010300_account_closure.sql`.
+
+**Stories they wrote stay for the people in them.** Nothing about who can read a story changes. Each version keeps its saved teller name (`teller_display`). The closing account itself is erased.
+
+**Pages they look after.**
+- A page they own with at least one helper passes, when the account closes, to the helper who has helped longest (earliest grant), audited as `ownership.transferred`.
+- A page they own with no helper blocks closing. The close screen lists those pages, and for each offers "Hand over" (the existing offer flow) or "Erase this page" after a confirmation. Their own page can't be handed over (US-SELF-08), so for it the screen offers "Ask someone to help" instead; once it has a helper it passes like any other page.
+- Erasing a page (`api.erase_page`) erases the stories with it that no one else can see and that have nobody else in them who is still looked after, apart from the person's own page, as `purge_story` would. It errs on keeping: a story that involves other people's pages stays with them, and the page then stays only as a name in those stories, looked after by nobody, with its note cleared.
+- Helper roles they hold on other people's pages simply end.
+- If every helper of a page leaves during the 14 days, the page stays, looked after by nobody, rather than blocking the closure.
+
+**Timing: 14 days to change your mind.**
+- `api.request_account_closure()` works only when no page still needs a home (otherwise one plain refusal that names nothing). It sets `accounts.closing_at` and `closes_after = now() + 14 days`.
+- While closing, the account is hidden from others: its name shows as "Someone" where an account name would show, and in stories as the teller name the story saved; it is left out of connections; it receives no offers (a new offer to its email gets the same answer as any email, and it can't see or accept it); its pending offers and requests end at once, and requests to its pages read "This request is closed.", never a refusal.
+- While closing, the account can do nothing but keep the account or sign out (the server refuses every other call). Signing in shows "Your account is set to close on <date>" with "Keep my account" (`api.cancel_account_closure`) and "Sign out".
+- `app.finish_account_closures()` erases accounts past `closes_after`: the page hand-off again, then access, labels, connections, its unused invite links (revoked), the account row and the login (`auth.users`). It is audited as `account.closed` with no actor, target or other personal data. It runs daily at 03:30 UTC with pg_cron (created by the migration where available, as in the local stack); it can't be called by app users (no grant on schema `app`; `service_role` only).
+- Nothing in the app claims backups are erased, and nothing says "forever". Typed email confirmation is not required; a final confirmation alert is.

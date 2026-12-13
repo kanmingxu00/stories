@@ -14,6 +14,8 @@ export type Me = {
   displayName: string;
   selfProfileId: string | null;
   email: string;
+  /** Set while the account is closing: when it will be erased (14 days after asking). */
+  closesAfter?: string | null;
 };
 
 export type ProfileSummary = {
@@ -219,6 +221,10 @@ export type StoryDraft = {
 /** Someone I'm connected with through an accepted invite link (decision B3). */
 export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
 
+/** A page I own that nobody else helps look after. */
+export type PageNeedingHome = { profileId: string; name: string; isSelf: boolean; offerPending: boolean };
+export type AccountClosure = { needsHome: PageNeedingHome[] };
+
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
 
 export class ApiError extends Error {
@@ -314,4 +320,13 @@ export interface StoriesApi {
   acceptStoryInvite(token: string): Promise<string>;
   /** People I'm connected with (made by accepting an invite link). */
   listConnections(): Promise<Connection[]>;
+
+  /** Closing my account: the pages I look after alone, which need a home first. */
+  accountClosure(): Promise<AccountClosure>;
+  /** Start closing (refused while a page needs a home). Returns when it closes. */
+  requestAccountClosure(): Promise<{ closesAfter: string }>;
+  /** Keep my account during the 14 days. */
+  cancelAccountClosure(): Promise<void>;
+  /** Erase a page I alone look after, and its stories no one else can see. */
+  erasePage(profileId: string): Promise<void>;
 }
