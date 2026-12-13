@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 
 import WelcomeScreen from '@/app/(auth)/welcome';
 import type { IncomingOffer, Me, Waiting } from '@/api/contract';
-import { rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
+import { rememberInvite, rememberInviteCode, takePendingInvite } from '@/auth/pendingInvite';
 import { takePendingArrival } from '@/ui/arrival';
 
 const DAD = '00000000-0000-4000-8000-000000000002';
@@ -128,6 +128,24 @@ describe('WelcomeScreen with an invite waiting', () => {
     await renderWelcome();
     expect(await screen.findByText(WAITING)).toBeOnTheScreen();
     expect(screen.getByTestId('display-name')).toBeOnTheScreen();
+  });
+
+  it('keeps Have a code? out of the way of a link', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInvite('a'.repeat(64));
+    await renderWelcome();
+    expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+    expect(screen.queryByTestId('have-a-code')).toBeNull();
+  });
+
+  it('CL-3: a typed code is not yet a story: says it will be checked, and the code can be changed', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInviteCode('K7QM-3XTR');
+    await renderWelcome();
+    expect(await screen.findByText("Add your name and we'll check your code.")).toBeOnTheScreen();
+    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(screen.queryByText(/shared a story/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change code' })).toBeOnTheScreen();
   });
 
   it('US-INVITE-03 says nothing of the kind when no invite is waiting', async () => {

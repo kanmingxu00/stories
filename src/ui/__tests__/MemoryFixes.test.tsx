@@ -30,6 +30,7 @@ jest.mock('expo-router', () => ({
     setParams: jest.fn(),
   },
   useLocalSearchParams: () => mockParams.current,
+  usePreventRemove: () => jest.fn(),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({

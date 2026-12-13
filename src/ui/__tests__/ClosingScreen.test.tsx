@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { ApiProvider, useApis } from '@/api/ApiProvider';
@@ -55,7 +55,7 @@ async function setup(api: Partial<Record<keyof StoriesApi, jest.Mock>>) {
   const client = makeQueryClient();
   // gcTime Infinity: no garbage-collection timers left running after the test.
   const defaults = client.getDefaultOptions();
-  client.setDefaultOptions({ queries: { ...defaults.queries, gcTime: Infinity }, mutations: { gcTime: Infinity } });
+  client.setDefaultOptions({ queries: { ...defaults.queries, gcTime: Infinity, retryDelay: 0 }, mutations: { gcTime: Infinity } });
   clients.push(client);
   await render(
     <QueryClientProvider client={client}>
@@ -66,7 +66,7 @@ async function setup(api: Partial<Record<keyof StoriesApi, jest.Mock>>) {
       </ApiProvider>
     </QueryClientProvider>,
   );
-  return { signOut };
+  return { signOut, client };
 }
 
 describe('US-SELF-07 signed in while the account is set to close', () => {
@@ -81,7 +81,9 @@ describe('US-SELF-07 signed in while the account is set to close', () => {
       listProfiles: jest.fn(async () => []),
     });
     expect(await screen.findByText(/Your account is set to close on/)).toBeOnTheScreen();
-    expect(screen.getByText(/Nothing has been erased yet/)).toBeOnTheScreen();
+    // CL-4: pages erased on the close screen are already gone, so only the account is "not yet".
+    expect(screen.getByText(/Your account hasn't been erased yet/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Nothing has been erased/)).toBeNull();
     expect(screen.queryByText(/as before/)).toBeNull();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Keep my account' }));
@@ -117,5 +119,48 @@ describe('US-SELF-07 signed in while the account is set to close', () => {
     await setup({ me, listProfiles: jest.fn(async () => Promise.reject(new ApiError('forbidden', 'No.'))) });
     expect(await screen.findByText('Home (failed)')).toBeOnTheScreen();
     await waitFor(() => expect(me).toHaveBeenCalledTimes(1));
+  });
+
+  it('CL-5: Keep my account refreshes the account when it was already kept elsewhere', async () => {
+    let closed = true;
+    const me = jest.fn(async () => (closed ? closing : open));
+    // Another phone already kept it: the server says it isn't set to close.
+    const cancel = jest.fn(async () => {
+      closed = false;
+      throw new ApiError('invalid', "Your account isn't set to close.");
+    });
+    await setup({ me, cancelAccountClosure: cancel, listProfiles: jest.fn(async () => []) });
+    await fireEvent.press(await screen.findByRole('button', { name: 'Keep my account' }));
+    expect(await screen.findByText('Home')).toBeOnTheScreen();
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CL-1: a failed refresh of the account once it has loaded', () => {
+  it('keeps the app on screen instead of the full-screen error', async () => {
+    let offline = false;
+    const me = jest.fn(async () => {
+      if (offline) throw new Error('Network request failed');
+      return open;
+    });
+    const { client } = await setup({ me, listProfiles: jest.fn(async () => []) });
+    expect(await screen.findByText('Home')).toBeOnTheScreen();
+    offline = true;
+    // Back from the background with no signal: the refresh fails after its retries.
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['me'] });
+    });
+    expect(client.getQueryState(['me'])?.status).toBe('error');
+    expect(me.mock.calls.length).toBeGreaterThan(1);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByText('Home')).toBeOnTheScreen();
+    expect(screen.queryByText('error')).toBeNull();
+  });
+
+  it('still shows the error when the account never loaded', async () => {
+    await setup({ me: jest.fn(async () => Promise.reject(new Error('Network request failed'))) });
+    expect(await screen.findByText('error')).toBeOnTheScreen();
   });
 });
