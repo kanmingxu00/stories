@@ -52,7 +52,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-PEOPLE-01 | my people list starts with me, then everyone else by what I call them | `profiles.e2e.ts` | real | PEOPLE-01 |
 | US-SELF-05 | the list tells profiles I own from ones I help manage, and holds nothing else | `profiles.e2e.ts` | real | PEOPLE-02 |
 | US-PEOPLE-03 | each person shows how many stories involve them | `profiles.e2e.ts` | real | PEOPLE-03 |
-| US-PEOPLE-02 | searching people by name or relationship is filtered on the device; there is no server search to test here | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
+| US-PEOPLE-02 | searching people by name or relationship is filtered on the device (story search is server-side: US-SEARCH-01) | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
 | US-PEOPLE-08 | the people list is not paginated (docs/architecture.md, known scale limits) | `profiles.e2e.ts` | todo — gap | PEOPLE-05 |
 | US-GHOST-06 | there is no way to delete, archive or merge a ghost profile | `profiles.e2e.ts` | todo — gap | GHOST-09 |
 | US-PEOPLE-03 | storyCount includes deleted stories — confirm that is intended | `profiles.e2e.ts` | todo — gap | PEOPLE-06 |
