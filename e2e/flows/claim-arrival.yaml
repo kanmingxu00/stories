@@ -2,7 +2,7 @@
 # US-CONSENT-05: the claim card says the page becomes his and that Alex stays
 # on to help, with no count of stories.
 # US-CLAIM-11: after "That's me" he lands on the claimed page with one line
-# saying it is his now (real taps, no deep link to the profile).
+# saying it is his now, inline on the page (real taps, no deep link to the profile).
 # Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
 # and Metro on :8082; run with
 #   ./e2e/scripts/flow.sh e2e/flows/claim-arrival.yaml
@@ -56,13 +56,15 @@ name: Claim arrival
 - tapOn:
     id: "finish-onboarding"
 
-# US-CLAIM-11: his own page, with one acknowledgement.
+# US-CLAIM-11 / JOY-R2-04: his own page, with one acknowledgement said
+# inline at the top of the page (not a system alert), put away with Got it.
 - extendedWaitUntil:
     visible: "This is your page now, Walter"
     timeout: 15000
 - assertVisible: "Alex stays on to help."
-- tapOn: "OK"
-# The page lists Walter's stories oldest first; Fishing is further down.
+- tapOn:
+    id: "arrival-ok"
+# The page lists Walter's stories newest first; Fishing may be further down.
 - scrollUntilVisible:
     element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30

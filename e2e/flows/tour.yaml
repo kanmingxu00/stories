@@ -463,7 +463,9 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "This is your page now, Walter"
     timeout: 15000
-- tapOn: "OK"
+- waitForAnimationToEnd
+- tapOn:
+    id: "arrival-ok"
 - extendedWaitUntil:
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000

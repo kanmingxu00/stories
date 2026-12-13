@@ -127,14 +127,14 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
     expect(screen.queryByText(/No account yet|Has an account/)).toBeNull();
   });
 
-  it('keeps sort and filter behind one control, defaults unchanged', async () => {
+  it('keeps order and filter behind one control, newest first by default (RD-06)', async () => {
     mockProfile.current = dad();
     await render(<PersonScreen />);
-    expect(screen.queryByLabelText('Sort')).toBeNull();
+    expect(screen.queryByLabelText('Order')).toBeNull();
     expect(screen.queryByLabelText('Which stories')).toBeNull();
     await fireEvent.press(screen.getByTestId('story-options'));
-    const sort = screen.getByLabelText('Sort');
-    expect(within(sort).getByRole('tab', { name: 'When it happened' })).toBeSelected();
+    const sort = screen.getByLabelText('Order');
+    expect(within(sort).getByRole('tab', { name: 'Newest' })).toBeSelected();
     expect(within(screen.getByLabelText('Which stories')).getByRole('tab', { name: 'All' })).toBeSelected();
   });
 
