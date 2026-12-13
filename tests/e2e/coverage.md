@@ -92,6 +92,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-HOME-01 | a page never holds more than 50 stories, and always at least one | `timelines.e2e.ts` | real | FEED-11 |
 | US-HOME-09 | deleted stories cannot be filtered out of (or into) a list server-side | `timelines.e2e.ts` | todo — gap | FEED-12 |
 | US-BIO-02 | withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended | `timelines.e2e.ts` | todo — gap | FEED-13 |
+| US-CONSENT-03 | the person a story is about keeps it off their own page and puts it back; it stays readable and on every other list, the teller is not told, nobody else can | `timelines.e2e.ts` | real | ACT-03 |
 | US-VERSION-01 | editing adds a new version and leaves the old one untouched | `history.e2e.ts` | real | VER-01 |
 | US-VERSION-03 | history shows who changed what and when, from the reader’s point of view | `history.e2e.ts` | real | VER-02 |
 | US-VERSION-02 | saving without changing anything adds no version | `history.e2e.ts` | real | VER-03 |

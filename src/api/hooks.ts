@@ -256,3 +256,12 @@ export function useIsRemembered(profileId: string) {
   const { api } = useApis();
   return useQuery({ queryKey: ['remembered', profileId], queryFn: () => api.isRemembered(profileId), retry: false });
 }
+
+/** Someone a story is about keeps it off their own page, or puts it back. Their page and book change. */
+export function useKeepOffMyPage() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ storyId, hidden }: { storyId: string; hidden: boolean }) => api.keepOffMyPage(storyId, hidden),
+    ({ storyId }) => [keys.story(storyId), keys.stories(), keys.book()],
+  );
+}
