@@ -48,6 +48,7 @@ jest.mock('@/api/hooks', () => {
     useStory: () => ({ isPending: false, data: mockStory, error: null }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
     useShareStory: idle,
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
     useRestoreVersion: idle,

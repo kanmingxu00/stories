@@ -112,6 +112,9 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     shareStory: (storyId, email) => call('share_story', { p_story: storyId, p_email: email }),
     unshareStory: (storyId, profileId) => call('unshare_story', { p_story: storyId, p_profile: profileId }),
     storyAudience: (storyId) => call('story_audience', { p_story: storyId }),
+    createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
+    acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
+    listConnections: () => call('list_connections'),
   };
 }
 

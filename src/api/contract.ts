@@ -181,6 +181,9 @@ export type StoryDraft = {
   occurred: OccurredDate;
 };
 
+/** Someone I'm connected with through an accepted invite link (decision B3). */
+export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
+
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
 
 export class ApiError extends Error {
@@ -251,4 +254,18 @@ export interface StoriesApi {
   /** Stop sharing with a reader (or, as a reader, leave). */
   unshareStory(storyId: string, profileId: string): Promise<void>;
   storyAudience(storyId: string): Promise<AudienceMember[]>;
+
+  /**
+   * The teller's side makes a single-story invite link (the same rule as
+   * shareStory). Returns the token once; only its hash is kept.
+   */
+  createStoryInvite(storyId: string): Promise<string>;
+  /**
+   * Signed in and onboarded: become a reader of the one story the link is for,
+   * and connect with whoever made it. Returns the story id. A link that is
+   * expired, used, revoked or made up gets one neutral 'invalid' error.
+   */
+  acceptStoryInvite(token: string): Promise<string>;
+  /** People I'm connected with (made by accepting an invite link). */
+  listConnections(): Promise<Connection[]>;
 }
