@@ -20,7 +20,7 @@ import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { InviteLinks } from '@/ui/InviteLinks';
-import { Memories, memoryAudience, memoryAudienceWithoutOriginal } from '@/ui/Memories';
+import { Memories, memoryAudience, memoryAudienceWithoutOriginal, MemoryOf, MemorySavedNote } from '@/ui/Memories';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -28,7 +28,7 @@ import { space } from '@/ui/theme';
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
 
 export default function StoryScreen() {
-  const { id, saved } = useLocalSearchParams<{ id: string; saved?: string }>();
+  const { id, saved, memory } = useLocalSearchParams<{ id: string; saved?: string; memory?: string }>();
   const story = useStory(id);
 
   if (story.isPending) {
@@ -48,7 +48,9 @@ export default function StoryScreen() {
       </Screen>
     );
   }
-  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : <LiveStoryView story={story.data} saved={saved === '1'} />;
+  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : (
+    <LiveStoryView story={story.data} saved={saved === '1'} addedMemory={memory === '1'} />
+  );
 }
 
 function DeletedStoryView({ story }: { story: DeletedStory }) {
@@ -108,7 +110,7 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
   );
 }
 
-function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) {
+function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?: boolean; addedMemory?: boolean }) {
   const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
@@ -119,7 +121,9 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
   return (
     <Screen>
       {saved && story.createdByMe ? <SavedNote people={story.people} /> : null}
+      {addedMemory && !story.isMemory ? <MemorySavedNote story={story} /> : null}
       <View style={{ gap: space.sm }}>
+        {story.isMemory && story.replyTo ? <MemoryOf rootId={story.replyTo} /> : null}
         <StoryMeta story={story} />
         {story.title ? (
           <Text variant="display" accessibilityRole="header">
@@ -147,7 +151,7 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
         <Button
           testID="add-memory"
           label="Add your memory"
-          onPress={() => router.push({ pathname: '/create', params: { replyTo: memoryRoot } })}
+          onPress={() => router.push({ pathname: '/story/[id]/memory', params: { id: memoryRoot } })}
         />
       ) : null}
       {story.isMemory ? null : <Memories storyId={story.id} />}

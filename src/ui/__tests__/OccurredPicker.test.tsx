@@ -50,6 +50,32 @@ describe('US-DATE-05: a story has no date until someone adds one', () => {
     expect(onChange).toHaveBeenLastCalledWith({ from: { year: 1960 }, decade: true });
   });
 
+  it.each(['Month', 'Exact day'])('%s chosen before the year does not invent January', async (choice) => {
+    const onChange = jest.fn();
+    await render(<Harness onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    await fireEvent.press(screen.getByText(choice));
+    await fireEvent.changeText(screen.getByTestId('occurred-year'), '1985');
+    // Only the year so far: the month stays unset until one is picked.
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 1985 } });
+    expect(onChange.mock.lastCall[0].from.month).toBeUndefined();
+    expect(screen.getByText('Jun')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Jun'));
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 1985, month: 6 } });
+  });
+
+  it('Month chosen after the year waits for a month too', async () => {
+    const onChange = jest.fn();
+    await render(<Harness onChange={onChange} />);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    await fireEvent.changeText(screen.getByTestId('occurred-year'), '1985');
+    onChange.mockClear();
+    await fireEvent.press(screen.getByText('Month'));
+    for (const call of onChange.mock.calls) expect(call[0].from.month).toBeUndefined();
+    await fireEvent.press(screen.getByText('Mar'));
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 1985, month: 3 } });
+  });
+
   it('Remove date closes the choices with no date', async () => {
     const onChange = jest.fn();
     await render(<Harness onChange={onChange} />);

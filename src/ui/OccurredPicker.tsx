@@ -14,22 +14,27 @@ const PRECISIONS: { value: Precision; label: string }[] = [
   { value: 'decade', label: 'Decade' },
 ];
 
+/**
+ * The date at a precision, keeping only the parts already known: choosing
+ * Month or Exact day never invents January or the 1st (US-DATE-05). Until a
+ * month is picked the date stays at the year.
+ */
 function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
-  const { year } = date.from;
-  const month = date.from.month ?? 1;
-  const day = date.from.day ?? 1;
+  const { year, month, day } = date.from;
   const circa = date.circa;
   switch (precision) {
     case 'day':
-      return { from: { year, month, day }, circa };
+      return { from: month == null ? { year } : day == null ? { year, month } : { year, month, day }, circa };
     case 'month':
-      return { from: { year, month }, circa };
+      return { from: month == null ? { year } : { year, month }, circa };
     case 'year':
       return { from: { year }, circa };
     case 'decade':
       return { from: { year: Math.floor(year / 10) * 10 }, decade: true, circa };
   }
 }
+
+const RANK: Record<Precision, number> = { year: 0, month: 1, day: 2, decade: -1 };
 
 /**
  * When did it happen? Optional and fuzzy by design (TAP-02). With no date it is
@@ -51,8 +56,9 @@ export function OccurredPicker({
   const [dayText, setDayText] = useState(value?.from.day ? String(value.from.day) : '');
   const error = value ? validateOccurred(value) : null;
   const [open, setOpen] = useState(false);
-  // The precision chosen before a year is typed (used only while there is no date).
-  const [draftPrecision, setDraftPrecision] = useState<Precision>('year');
+  // The precision chosen that the date can't hold yet: before a year is typed,
+  // or Month / Exact day before a month is picked.
+  const [draftPrecision, setDraftPrecision] = useState<Precision>(value ? precisionOf(value) : 'year');
 
   if (value == null && !open) {
     return (
@@ -73,7 +79,9 @@ export function OccurredPicker({
     );
   }
 
-  const precision = value ? precisionOf(value) : draftPrecision;
+  const held = value ? precisionOf(value) : null;
+  const precision =
+    !held || (held !== 'decade' && draftPrecision !== 'decade' && RANK[draftPrecision] > RANK[held]) ? draftPrecision : held;
 
   if (value && !open && !error) {
     return (
@@ -92,17 +100,17 @@ export function OccurredPicker({
     if (value) {
       onChange({ ...value, from: { ...value.from, year: value.decade ? Math.floor(year / 10) * 10 : year } });
     } else {
-      // The first date, written only now that a whole year is typed.
-      const next = withPrecision({ from: { year } }, precision);
-      const day = Number(dayText);
-      onChange(precision === 'day' && day ? { ...next, from: { ...next.from, day } } : next);
+      // The first date, written only now that a whole year is typed. A month (and
+      // any day typed already) joins it once a month is picked.
+      onChange(withPrecision({ from: { year } }, precision));
     }
   };
 
   const setDay = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, 2);
     setDayText(digits);
-    if (digits && value) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
+    // A day only counts once there is a month to hold it.
+    if (digits && value?.from.month != null) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
   };
 
   return (
@@ -115,10 +123,8 @@ export function OccurredPicker({
         options={PRECISIONS}
         value={precision}
         onChange={(p) => {
-          if (!value) {
-            setDraftPrecision(p);
-            return;
-          }
+          setDraftPrecision(p);
+          if (!value) return;
           const next = withPrecision(value, p);
           setYearText(String(next.from.year));
           setDayText(next.from.day ? String(next.from.day) : '');
@@ -150,7 +156,10 @@ export function OccurredPicker({
               key={name}
               label={name}
               selected={value.from.month === i + 1}
-              onPress={() => onChange({ ...value, from: { ...value.from, month: i + 1 } })}
+              onPress={() => {
+                const day = precision === 'day' ? (value.from.day ?? (Number(dayText) || undefined)) : undefined;
+                onChange({ ...value, from: day ? { year: value.from.year, month: i + 1, day } : { year: value.from.year, month: i + 1 } });
+              }}
             />
           ))}
         </ScrollView>

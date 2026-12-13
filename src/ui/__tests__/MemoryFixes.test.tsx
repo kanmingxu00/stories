@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { DeletedStory, LiveStory, ProfileSummary, StoryVersion } from '@/api/contract';
-import CreateScreen from '@/app/(tabs)/create';
 import EditStoryScreen from '@/app/story/[id]/edit';
 import HistoryScreen from '@/app/story/[id]/history';
 import StoryScreen from '@/app/story/[id]/index';
+import AddMemoryScreen from '@/app/story/[id]/memory';
 import { Memories } from '@/ui/Memories';
 
 // A memory is its own story, attached to the original (ACT-04). These are the
@@ -14,6 +14,7 @@ import { Memories } from '@/ui/Memories';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 const mockCreate = jest.fn();
 const mockEdit = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
@@ -22,7 +23,12 @@ const mockMemoryList: { current: LiveStory[] } = { current: [] };
 const mockHistory: { current: StoryVersion[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
-  router: { push: (...args: unknown[]) => mockPush(...args), back: () => mockBack(), setParams: jest.fn() },
+  router: {
+    push: (...args: unknown[]) => mockPush(...args),
+    dismissTo: (...args: unknown[]) => mockDismissTo(...args),
+    back: () => mockBack(),
+    setParams: jest.fn(),
+  },
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -161,7 +167,7 @@ describe("a memory's own page", () => {
     mockParams.current = { id: 'm-priya' };
     await render(<StoryScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { replyTo: 's-root' } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/story/[id]/memory', params: { id: 's-root' } });
   });
 
   it('hides "Add your memory" when the original can no longer be opened', async () => {
@@ -211,9 +217,9 @@ describe('US-MEMORY-02 the memories list says who sees them', () => {
 
 describe('answering a memory', () => {
   it('composes against the original and returns to it after saving', async () => {
-    mockParams.current = { replyTo: 'm-priya' };
+    mockParams.current = { id: 'm-priya' };
     mockCreate.mockResolvedValue('m-new');
-    await render(<CreateScreen />);
+    await render(<AddMemoryScreen />);
     expect(screen.getByTestId('composer-adding-to')).toHaveTextContent('Adding to: The boat in the flood');
     expect(screen.getByTestId('composer-audience')).toHaveTextContent(
       "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.",
@@ -221,7 +227,9 @@ describe('answering a memory', () => {
     await fireEvent.changeText(screen.getByTestId('story-body'), 'The church bell rang all night.');
     await fireEvent.press(screen.getByTestId('submit-story'));
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 's-root' })));
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/story/[id]', params: { id: 's-root' } }));
+    await waitFor(() =>
+      expect(mockDismissTo).toHaveBeenCalledWith({ pathname: '/story/[id]', params: { id: 's-root', memory: '1' } }),
+    );
   });
 });
 
