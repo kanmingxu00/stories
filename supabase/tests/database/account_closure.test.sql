@@ -5,13 +5,14 @@
 -- stories stay with the people in them. Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(30);
+select plan(35);
 
 insert into auth.users (id, email, aud, role) values
   ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated'),
   ('dddddddd-0000-4000-8000-000000000002', 'priya@test.local', 'authenticated', 'authenticated'),
   ('dddddddd-0000-4000-8000-000000000003', 'sam@test.local', 'authenticated', 'authenticated'),
-  ('dddddddd-0000-4000-8000-000000000004', 'ray@test.local', 'authenticated', 'authenticated');
+  ('dddddddd-0000-4000-8000-000000000004', 'ray@test.local', 'authenticated', 'authenticated'),
+  ('dddddddd-0000-4000-8000-000000000005', 'dev@test.local', 'authenticated', 'authenticated');
 
 create function pg_temp.as_user(who text) returns void language plpgsql as $$
 begin
@@ -19,7 +20,8 @@ begin
     when 'alex' then 'dddddddd-0000-4000-8000-000000000001'
     when 'priya' then 'dddddddd-0000-4000-8000-000000000002'
     when 'sam' then 'dddddddd-0000-4000-8000-000000000003'
-    when 'ray' then 'dddddddd-0000-4000-8000-000000000004' end, 'role', 'authenticated')::text, true);
+    when 'ray' then 'dddddddd-0000-4000-8000-000000000004'
+    when 'dev' then 'dddddddd-0000-4000-8000-000000000005' end, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
 end $$;
 grant execute on function pg_temp.as_user(text) to authenticated, anon;
@@ -176,6 +178,58 @@ select ok(exists (select 1 from app.audit_events where action = 'account.closed'
 select pg_temp.as_user('priya');
 select is((select p ->> 'displayName' from jsonb_array_elements(api.get_story(pg_temp.id('walter_story')) -> 'people') p
   where (p ->> 'isTeller')::boolean), 'Alex Rivera', 'Priya still reads Fishing, told by Alex');
+reset role;
+
+-- 6. MD-1: a memory told as the closing writer's own page keeps its people.
+-- Dev (the writer) has Ray helping with his own page; Sam helps with Dev's
+-- Dad and Grandma. Dev tells a story as Dad mentioning Grandma, then adds a
+-- memory told as himself. When the closure finishes, Dev's page passes to
+-- Ray (who can't open the story) and Dad and Grandma to Sam: nothing about
+-- who can read the memory changes.
+select pg_temp.as_user('dev');
+select set_config('t.dev_self', (api.complete_onboarding('Dev', 'Dev Rivera') ->> 'selfProfileId'), true);
+select set_config('t.dev_dad', api.create_profile('Walter Rivera', 'Dad')::text, true);
+select set_config('t.dev_june', api.create_profile('June Rivera', 'Grandma')::text, true);
+select api.grant_manager(pg_temp.id('dev_self'), 'ray@test.local');
+select api.grant_manager(pg_temp.id('dev_dad'), 'sam@test.local');
+select api.grant_manager(pg_temp.id('dev_june'), 'sam@test.local');
+reset role;
+select set_config('t.d_o1', pg_temp.offer_to(pg_temp.id('dev_self'), 'ray@test.local')::text, true);
+select set_config('t.d_o2', pg_temp.offer_to(pg_temp.id('dev_dad'), 'sam@test.local')::text, true);
+select set_config('t.d_o3', pg_temp.offer_to(pg_temp.id('dev_june'), 'sam@test.local')::text, true);
+select pg_temp.as_user('ray');
+select api.respond_offer(pg_temp.id('d_o1'), true);
+reset role;
+select pg_temp.as_user('sam');
+select api.respond_offer(pg_temp.id('d_o2'), true);
+select api.respond_offer(pg_temp.id('d_o3'), true);
+reset role;
+select pg_temp.as_user('dev');
+select set_config('t.garden', api.create_story(pg_temp.id('dev_dad'), 'The garden',
+  format('I planted the garden with @[Grandma](p:%s).', pg_temp.id('dev_june')), '{"from":{"year":1975}}')::text, true);
+select set_config('t.m_garden', api.add_memory(pg_temp.id('garden'), pg_temp.id('dev_self'), '',
+  'I watered the tomatoes.', '{"from":{"year":1975}}')::text, true);
+reset role;
+set constraints all immediate;
+set constraints all deferred;
+select ok(pg_temp.id('dev_dad') = any (select profile_id from app.story_people where story_id = pg_temp.id('m_garden')),
+  'fixture: Dev''s memory is with the story''s people');
+
+select pg_temp.as_user('dev');
+select api.request_account_closure();
+reset role;
+update app.accounts set closes_after = now() - interval '1 minute' where id = 'dddddddd-0000-4000-8000-000000000005';
+select is(app.finish_account_closures(), 1, 'the service finishes Dev''s closure');
+set constraints all immediate;
+set constraints all deferred;
+select is(pg_temp.owner_of(pg_temp.id('dev_self')), 'dddddddd-0000-4000-8000-000000000004'::uuid,
+  'fixture: Dev''s own page passes to Ray, its helper');
+select is((select array_agg(profile_id order by profile_id) from app.story_people
+    where story_id = pg_temp.id('m_garden') and not is_teller),
+  (select array_agg(x order by x) from unnest(array[pg_temp.id('dev_dad'), pg_temp.id('dev_june')]) x),
+  'MD-1: the memory keeps its people after the closure');
+select pg_temp.as_user('sam');
+select lives_ok($$ select api.get_story(pg_temp.id('m_garden')) $$, 'Sam, who helps with Dad and Grandma, can still open it');
 reset role;
 
 select * from finish();

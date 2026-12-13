@@ -8,7 +8,7 @@
 -- Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(22);
+select plan(23);
 
 insert into auth.users (id, email, aud, role) values
   ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated'),
@@ -205,6 +205,8 @@ where id = 'dddddddd-0000-4000-8000-000000000002';
 select app.finish_account_closure('dddddddd-0000-4000-8000-000000000002');
 set constraints all immediate;
 set constraints all deferred;
+select is(coalesce(current_setting('app.finishing_closure', true), ''), '',
+  'MD-1: the closure''s "leave memories as they are" flag ends with the closure');
 select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('sam')), 0,
   'fixture: Sam''s own page is looked after by nobody');
 select ok(pg_temp.id('june') = any (pg_temp.people('m_pie')), 'his memory stays with the people it had');
