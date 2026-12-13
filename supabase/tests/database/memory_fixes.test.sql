@@ -118,8 +118,10 @@ reset role;
 -- F4: only the teller's side changes who tells a memory
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('walter');
+-- Since 20261213030102_authorship.sql (FN-R4-03) someone outside the teller's
+-- side can't change a memory at all, so the refusal comes first from lock_story.
 select throws_ok($$ select api.edit_story(pg_temp.id('mem'), pg_temp.id('walter'), '', 'I remember the water.', '{"from":{"year":1979}}') $$,
-  '42501', 'Only whoever told this memory, or someone who looks after them, can change who tells it.',
+  '42501', 'Only whoever told this memory can change it.',
   'someone in the original cannot take a reader''s memory as their own');
 reset role;
 select pg_temp.as_user('sam');
@@ -136,7 +138,7 @@ reset role;
 select set_config('t.mem2v1', (select id::text from app.story_versions where story_id = pg_temp.id('mem2') and number = 1), true);
 select pg_temp.as_user('walter');
 select throws_ok($$ select api.restore_version(pg_temp.id('mem2'), pg_temp.id('mem2v1')) $$,
-  '42501', 'Only whoever told this memory, or someone who looks after them, can change who tells it.',
+  '42501', 'Only whoever told this memory can change it.',
   'restoring an older version cannot change the teller from outside the teller''s side either');
 reset role;
 select pg_temp.as_user('alex');

@@ -14,6 +14,7 @@ import {
   useKeepOffMyPage,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
+import { canChangeStory } from '@/domain/authorship';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
@@ -58,6 +59,14 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
     return (
       <Screen>
         <EmptyState title="This story has been deleted." body="It was shared with you, and someone in it has deleted it." />
+      </Screen>
+    );
+  }
+  // Only whoever told a memory brings it back or erases it (FN-R4-03; server: app.lock_story).
+  if (!canChangeStory(story)) {
+    return (
+      <Screen>
+        <EmptyState title="This memory has been deleted." body={`Deleted by ${by} on ${formatTimestamp(story.lastEditedAt)}.`} />
       </Screen>
     );
   }
@@ -253,14 +262,18 @@ function SharingCard({ story }: { story: LiveStory }) {
 function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnType<typeof useDeleteStory> }) {
   // At the largest text sizes Edit and History stack, so "History" never splits mid-word (G2.3).
   const half = useStacked() ? null : { flex: 1 };
+  // Only a memory's writer edits or deletes it (FN-R4-03); others can still read its history.
+  const canChange = canChangeStory(story);
   return (
     <>
       {/* Edit and History come first, so they are not a long scroll below sharing (TAP-R2-02). */}
       <Row stack testID="story-actions">
-        <View style={half}>
-          <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
-        </View>
-        <View style={half}>
+        {canChange ? (
+          <View style={half}>
+            <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
+          </View>
+        ) : null}
+        <View style={canChange ? half : null}>
           <Button
             testID="story-history"
             kind="secondary"
@@ -270,16 +283,18 @@ function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnTy
         </View>
       </Row>
       <SharingCard story={story} />
-      <DangerLink
-        testID="delete-story"
-        label="Delete"
-        onPress={() =>
-          Alert.alert('Delete this story?', deleteWarning, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
-          ])
-        }
-      />
+      {canChange ? (
+        <DangerLink
+          testID="delete-story"
+          label="Delete"
+          onPress={() =>
+            Alert.alert('Delete this story?', deleteWarning, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+            ])
+          }
+        />
+      ) : null}
     </>
   );
 }

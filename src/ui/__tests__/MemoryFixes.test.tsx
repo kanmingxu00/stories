@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import type { LiveStory, ProfileSummary } from '@/api/contract';
+import type { DeletedStory, LiveStory, ProfileSummary, StoryVersion } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import EditStoryScreen from '@/app/story/[id]/edit';
+import HistoryScreen from '@/app/story/[id]/history';
 import StoryScreen from '@/app/story/[id]/index';
 import { Memories } from '@/ui/Memories';
 
@@ -18,6 +19,7 @@ const mockEdit = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
 const mockStories: { current: Record<string, LiveStory> } = { current: {} };
 const mockMemoryList: { current: LiveStory[] } = { current: [] };
+const mockHistory: { current: StoryVersion[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args), back: () => mockBack(), setParams: jest.fn() },
@@ -69,6 +71,7 @@ jest.mock('@/api/hooks', () => {
     useEditStory: () => ({ mutateAsync: (args: unknown) => mockEdit(args), error: null, isPending: false }),
     useCreateProfile: idle,
     useConnections: () => ({ data: [] }),
+    useStoryHistory: () => ({ isPending: false, data: mockHistory.current, error: null, refetch: jest.fn() }),
   };
 });
 
@@ -138,6 +141,7 @@ beforeEach(() => {
   mockEdit.mockReset();
   mockStories.current = { 's-root': original, 'm-priya': priyasMemory };
   mockMemoryList.current = [];
+  mockHistory.current = [];
   mockProfiles.current = [mockSelf];
 });
 
@@ -236,19 +240,111 @@ describe('editing a memory', () => {
     await waitFor(() => expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'm-priya' })));
   });
 
-  it("keeps the teller fixed for someone not on the teller's side", async () => {
-    // Alex is in the original, so he can edit Priya's memory, but only Priya's side may change who tells it.
+  it("is refused, with a plain sentence, for someone not on the teller's side (FN-R4-03)", async () => {
     mockProfiles.current = [person({ id: 'p-alex', name: 'Alex Rivera', isGhost: false, isSelf: true })];
-    mockStories.current['m-priya'] = {
-      ...priyasMemory,
-      createdByMe: false,
+    mockStories.current['m-priya'] = alexSeesPriyasMemory;
+    mockParams.current = { id: 'm-priya' };
+    await render(<EditStoryScreen />);
+    expect(screen.getByText('Only whoever told this memory can change it.')).toBeTruthy();
+    expect(screen.queryByTestId('submit-story')).toBeNull();
+  });
+});
+
+// Alex is in the original, so the server counts him in Priya's memory, but only
+// Priya's side wrote it (owner decision 2026-12-13, FN-R4-03).
+const alexSeesPriyasMemory: LiveStory = {
+  ...priyasMemory,
+  createdByMe: false,
+  people: [
+    { ...priyasMemory.people[0], isSelf: false, canOpen: false },
+    { ...ALEX, isTeller: false, isSelf: true, canOpen: true },
+    WALTER,
+  ],
+};
+
+describe("US-MEMORY-01 only a memory's writer changes it (FN-R4-03)", () => {
+  it('hides Edit and Delete from someone else in the original, who keeps "Keep off my page"', async () => {
+    mockStories.current['m-priya'] = alexSeesPriyasMemory;
+    mockParams.current = { id: 'm-priya' };
+    await render(<StoryScreen />);
+    expect(screen.queryByTestId('edit-story')).toBeNull();
+    expect(screen.queryByTestId('delete-story')).toBeNull();
+    expect(screen.getByTestId('keep-off-page')).toBeTruthy();
+    expect(screen.getByTestId('story-history')).toBeTruthy();
+  });
+
+  it('shows Edit and Delete to its writer', async () => {
+    mockParams.current = { id: 'm-priya' };
+    await render(<StoryScreen />);
+    expect(screen.getByTestId('edit-story')).toBeTruthy();
+    expect(screen.getByTestId('delete-story')).toBeTruthy();
+  });
+
+  it('offers no Restore on a deleted memory to someone who did not write it', async () => {
+    const deleted: DeletedStory = {
+      ...alexSeesPriyasMemory,
+      isDeleted: true,
+      title: null,
+      body: null,
+      occurred: null,
+      tellerProfileId: null,
+    };
+    mockStories.current['m-priya'] = deleted as unknown as LiveStory;
+    mockParams.current = { id: 'm-priya' };
+    await render(<StoryScreen />);
+    expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+    expect(screen.queryByTestId('purge-story')).toBeNull();
+  });
+
+  const version = (n: number): StoryVersion => ({
+      id: `v${n}`,
+      number: n,
+      kind: 'content',
+      createdAt: '2026-12-01T00:00:00Z',
+      editorName: 'Priya Rivera',
+      editedByMe: false,
+      title: '',
+      body: `Version ${n} words.`,
+      occurred: null,
+      tellerProfileId: 'p-priya',
+      tellerName: 'Priya Rivera',
+      tellerIsMe: false,
+      restoredFromNumber: null,
+    });
+
+  it('offers no "Restore this version" in the history to someone who did not write it', async () => {
+    mockHistory.current = [version(2), version(1)];
+    mockStories.current['m-priya'] = alexSeesPriyasMemory;
+    mockParams.current = { id: 'm-priya' };
+    await render(<HistoryScreen />);
+    expect(screen.getByText('Version 1 words.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restore this version' })).toBeNull();
+  });
+
+  it('offers "Restore this version" in the history to its writer', async () => {
+    mockHistory.current = [version(2), version(1)];
+    mockParams.current = { id: 'm-priya' };
+    await render(<HistoryScreen />);
+    expect(screen.getByRole('button', { name: 'Restore this version' })).toBeTruthy();
+  });
+});
+
+describe("MC-1 only the teller's side changes who tells a story", () => {
+  it("keeps the teller fixed when editing a story told by someone you don't look after", async () => {
+    // Alex is mentioned in Priya's story (a connection), so he may edit its words, not take it over.
+    mockProfiles.current = [person({ id: 'p-alex', name: 'Alex Rivera', isGhost: false, isSelf: true })];
+    mockStories.current['s-priya'] = {
+      ...original,
+      id: 's-priya',
+      body: 'Priya and @[Alex](p:p-alex) at the lake.',
+      tellerProfileId: 'p-priya',
+      access: 'coowner',
       people: [
-        { ...priyasMemory.people[0], isSelf: false, canOpen: false },
+        { id: 'p-priya', displayName: 'Priya Rivera', isTeller: true, isSelf: false, canOpen: false },
         { ...ALEX, isTeller: false, isSelf: true, canOpen: true },
-        WALTER,
       ],
     };
-    mockParams.current = { id: 'm-priya' };
+    mockParams.current = { id: 's-priya' };
     await render(<EditStoryScreen />);
     expect(screen.queryByRole('button', { name: 'Me' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Priya Rivera' })).toBeTruthy();

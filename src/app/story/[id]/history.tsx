@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert } from 'react-native';
 
-import { useRestoreVersion, useStoryHistory } from '@/api/hooks';
+import { useRestoreVersion, useStory, useStoryHistory } from '@/api/hooks';
+import { canChangeStory } from '@/domain/authorship';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
@@ -11,6 +12,9 @@ export default function HistoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const history = useStoryHistory(id);
   const restore = useRestoreVersion();
+  // Only a memory's writer restores a version of it (FN-R4-03; server: app.lock_story).
+  const story = useStory(id);
+  const canRestore = !!story.data && canChangeStory(story.data);
 
   if (history.isPending) {
     return (
@@ -62,7 +66,7 @@ export default function HistoryScreen() {
             </Text>
             {v.title ? <Text variant="heading">{v.title}</Text> : null}
             {v.body ? <MentionText body={v.body} /> : null}
-            {v.id !== currentId ? (
+            {canRestore && v.id !== currentId ? (
               <Button
                 kind="secondary"
                 small

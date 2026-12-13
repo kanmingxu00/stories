@@ -63,6 +63,7 @@ jest.mock('@/api/hooks', () => {
       refetch: mockRefetchWaiting,
     }),
     useStoryHistory: () => ({ ...mockState.history, isPending: false }),
+    useStory: () => ({ data: undefined, error: null, isPending: false, refetch: jest.fn() }),
     useSearchStories: () => ({ data: [], isPending: false, error: null, refetch: jest.fn() }),
     useRestoreVersion: idle,
     useCreateStory: idle,
