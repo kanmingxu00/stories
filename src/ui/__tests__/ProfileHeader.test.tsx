@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 
 import type { ProfileDetail } from '@/api/contract';
 import PersonScreen from '@/app/person/[id]/index';
-import { arrive } from '@/ui/arrival';
+import { arrive, noteArrival, takeArrival } from '@/ui/arrival';
 
 /**
  * RD-05, TAP-05: a person's page reads like a profile (avatar, name, who looks
@@ -159,19 +159,25 @@ describe('RD-06: filtering lives on the person page', () => {
 });
 
 describe('JOY-R2-04: arriving on your page after a claim', () => {
-  it('arrive() opens the page with the acknowledgement in the route, no alert', () => {
+  it('arrive() opens the page with only its id in the link, no alert', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     arrive({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
     expect(alert).not.toHaveBeenCalled();
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/person/[id]',
-      params: { id: DAD_ID, arrived: '1', first: 'Walter', from: 'Alex', keep: '1' },
-    });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/person/[id]', params: { id: DAD_ID } });
     alert.mockRestore();
   });
 
-  it('says it inline at the top of the page until Got it', async () => {
+  it('a link alone cannot make the page say it is yours', async () => {
+    takeArrival(DAD_ID); // nothing left over from arrive() above
     mockParams.current = { id: DAD_ID, arrived: '1', first: 'Walter', from: 'Alex', keep: '1' };
+    mockProfile.current = dad({ isSelf: true, label: null, managers: [] });
+    await render(<PersonScreen />);
+    expect(screen.queryByText(/This is your page now/)).toBeNull();
+  });
+
+  it('says it inline at the top of the page until Got it', async () => {
+    mockParams.current = { id: DAD_ID };
+    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
     mockMe.current = { id: 'acc-walter', selfProfileId: DAD_ID };
     mockProfile.current = dad({
       label: null,
@@ -188,7 +194,8 @@ describe('JOY-R2-04: arriving on your page after a claim', () => {
   });
 
   it('says nothing about Alex staying when they did not', async () => {
-    mockParams.current = { id: DAD_ID, arrived: '1', first: 'Walter', from: 'Alex', keep: '0' };
+    mockParams.current = { id: DAD_ID };
+    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: false });
     mockProfile.current = dad({ isSelf: true, label: null, managers: [] });
     await render(<PersonScreen />);
     expect(screen.getByText('This is your page now, Walter')).toBeTruthy();

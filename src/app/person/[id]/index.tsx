@@ -14,7 +14,7 @@ import {
   useUpdateProfile,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { arrivalFromParams, type ArrivalParams } from '@/ui/arrival';
+import { takeArrival } from '@/ui/arrival';
 import { Avatar } from '@/ui/Avatar';
 import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text, useStacked } from '@/ui/components';
 import { RememberControl, rememberedLine } from '@/ui/Remembered';
@@ -72,7 +72,6 @@ function lookedAfterLine(profile: ProfileDetail, meId: string): string | null {
 
 function Person({ profile }: { profile: ProfileDetail }) {
   const me = useMeOrThrow();
-  const params = useLocalSearchParams<ArrivalParams>();
   const id = profile.id;
   // Newest first, like any profile; "When it happened" (oldest first) is one tap away (RD-06).
   const [sort, setSort] = useState<StorySort>('created');
@@ -92,7 +91,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
   return (
     <Screen onRefresh={() => stories.refetch()}>
       <Stack.Screen options={{ title: heading }} />
-      <ArrivalNote params={params} />
+      <ArrivalNote profileId={id} />
       <View testID="profile-header" style={{ gap: space.sm }}>
         <Row stack style={{ gap: space.md, alignItems: stacked ? 'flex-start' : 'center' }}>
           <View testID="profile-avatar">
@@ -207,9 +206,9 @@ function Person({ profile }: { profile: ProfileDetail }) {
 }
 
 /** After "That's me": said once, inline, at the top of the page (US-CLAIM-11, JOY-R2-04). */
-function ArrivalNote({ params }: { params: ArrivalParams }) {
+function ArrivalNote({ profileId }: { profileId: string }) {
   const [seen, setSeen] = useState(false);
-  const arrival = arrivalFromParams(params);
+  const [arrival] = useState(() => takeArrival(profileId));
   if (!arrival || seen) return null;
   return (
     <Card>

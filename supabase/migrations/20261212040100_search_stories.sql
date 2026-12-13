@@ -34,7 +34,9 @@ begin
             select 1 from app.story_audience a
             join app.profile_access pa on pa.profile_id = a.profile_id and pa.account_id = me
             where a.story_id = s.id))
-        and (v.title ilike pat escape '\' or v.body ilike pat escape '\')
+        -- Match the words people see: "@[Dad](p:<id>)" is searched as "Dad".
+        and (v.title ilike pat escape '\'
+          or regexp_replace(v.body, '@\[([^]]*)\]\(p:[^)]*\)', '\1', 'g') ilike pat escape '\')
       order by s.created_at desc, s.id desc
       limit page_size
     ) x
