@@ -199,7 +199,7 @@ describe('SELF: closing an account', () => {
     // and nothing else works until the account is kept.
     const again = await signIn(ray.email);
     expect((await again.api.me())?.closesAfter).toBe(closesAfter);
-    expect(await kind(again.api.listProfiles())).toBe('forbidden');
+    expect(await kind(again.api.listProfiles())).toBe('closing');
 
     await again.api.cancelAccountClosure();
     expect((await again.api.me())?.closesAfter).toBeNull();

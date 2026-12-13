@@ -1394,6 +1394,7 @@ As Sam, manager of Dad only, I want to fix a typo in a story told by Alex that m
 - Not: Sam adding a mention of Uncle Ray fails with `forbidden`. Sam changing the teller to Grandma fails with `forbidden`.
 - Then Sam may change the teller to Dad or to Sam's own profile, provided at least one other person remains.
 
+- 2026-12-13 (MC-1): changing who tells a story now needs a role on the current teller, because the teller's side may share it. A co-owner can no longer switch the teller to a page they look after.
 #### US-VERSION-06 See who last changed a story
 *Side: Both · Priority: MVP · Status: Built — `getStory` (`lastEditorName`, `lastEditedAt`, `lastEditedByMe`, `createdByName`)*
 
@@ -2432,7 +2433,7 @@ Cast: Alex owns Dad, Grandma, Ray. Sam manages Dad. Robin is unrelated. Error ki
 | US-VERSION-02 | `editStory` | — | Identical (after trim) → `invalid`, count unchanged | VER-03 |
 | US-VERSION-03 | `storyHistory` | Newest first; kinds; editor names; deleted entry has nulls | Robin → `not_found` | VER-02 |
 | US-VERSION-04 | `restoreVersion` | Adds version with `restoredFromNumber`; old versions remain | Same as current → `invalid`; deleted-kind → `invalid`; other story's version → `invalid`; Robin → `not_found` | VER-07, -08, -12 (todo) |
-| US-VERSION-05 | `editStory` | Co-owner keeps existing teller and mentions; may switch teller to a profile they manage | Adds unmanaged mention → `forbidden`; teller to unmanaged → `forbidden` | VER-05 |
+| US-VERSION-05 | `editStory` | Co-owner keeps existing teller and mentions; changing the teller needs a role on the current teller (MC-1, 2026-12-13) | Adds unmanaged mention → `forbidden`; teller to unmanaged → `forbidden` | VER-05 |
 | US-VERSION-06 | `getStory` | `createdByMe`, `lastEditedByMe`, `lastEditorName` relative to reader | — | STORY-05 |
 | US-VERSION-07 | `editStory` | Two editors, two consecutive versions, both restorable | — | VER-09, -10 (todo) |
 | US-DELETE-01 | `deleteStory` | `isDeleted`; count +1; history newest is `deleted`; still listed to owners and managers | Robin → `not_found` | DEL-01 |
