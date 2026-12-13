@@ -69,18 +69,24 @@ name: Stories screens
     centerElement: true
 - tapOn:
     id: "add-memory"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "composer-adding-to"
-    timeout: 15000
+    centerElement: true
+    timeout: 20000
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-body
 - inputText: "She hid the first biscuit for whoever came down first."
 - takeScreenshot: 06-memory-composer
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    centerElement: true
 - tapOn:
-    id: "submit-story-keyboard"
+    id: "submit-story"
 - scrollUntilVisible:
     element:
       id: "memory-saved-note"

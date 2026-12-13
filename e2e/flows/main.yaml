@@ -371,9 +371,13 @@ name: Stories end to end
     env:
       ID: story-body
 - inputText: "He packed a thermos of cocoa and forgot the bait."
-# Save rides on the keyboard while typing.
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    centerElement: true
 - tapOn:
-    id: "submit-story-keyboard"
+    id: "submit-story"
 - extendedWaitUntil:
     visible:
       id: "memory-saved-note"
