@@ -233,6 +233,11 @@ describe('US-CONSENT-03: keep a story about me off my page', () => {
       draft(alex.selfId, `${tok('Dad', dad)} rowed us to the church in the flood.`, { title: 'The boat in the flood' }),
     );
     await alex.api.shareStory(flood, sam.email);
+    // access/F2: a memory added to the story leaves Walter's page with it.
+    await sam.api.createStory({
+      ...draft(sam.selfId, 'I remember the water on the stairs.', { title: 'Water on the stairs' }),
+      replyTo: flood,
+    });
 
     const email = emailFor('Walter', 'timelines-keepoff');
     await alex.api.offerProfile(dad, email, 'claim', true);
@@ -250,13 +255,17 @@ describe('US-CONSENT-03: keep a story about me off my page', () => {
     });
 
     expect(await visibleTitles(walter.api, dad)).toContain('The boat in the flood');
+    expect(await visibleTitles(walter.api, dad)).toContain('Water on the stairs');
     expect((await walter.api.getStory(flood)).keptOffMyPage).toBe(false);
     await walter.api.keepOffMyPage(flood, true);
     expect((await walter.api.getStory(flood)).keptOffMyPage).toBe(true);
 
-    // Off Walter's page, for everyone who opens it.
+    // Off Walter's page, for everyone who opens it, with its memories.
     expect(await visibleTitles(walter.api, dad)).not.toContain('The boat in the flood');
     expect(await visibleTitles(alex.api, dad)).not.toContain('The boat in the flood');
+    expect(await visibleTitles(walter.api, dad)).not.toContain('Water on the stairs');
+    expect(await visibleTitles(alex.api, dad)).not.toContain('Water on the stairs');
+    expect(await visibleTitles(walter.api)).toContain('Water on the stairs');
     // Everywhere else it stays, and it is still readable.
     expect(await visibleTitles(walter.api)).toContain('The boat in the flood');
     expect(await visibleTitles(alex.api)).toContain('The boat in the flood');

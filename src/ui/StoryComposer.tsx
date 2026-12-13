@@ -30,7 +30,12 @@ export type ComposerInitial = {
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
 
 /** The story a memory is being added to (ACT-04). Its people are fixed: the server copies them. */
-export type ComposerReplyTo = { title: string; people: { id: string; displayName: string }[] };
+export type ComposerReplyTo = {
+  title: string;
+  people: { id: string; displayName: string }[];
+  /** Words before the title; "Adding to" by default. Editing a memory says "A memory of". */
+  heading?: string;
+};
 
 /**
  * Story editor. Pure UI: the screen supplies people and persistence, which
@@ -47,6 +52,7 @@ export function StoryComposer({
   onCreatePerson,
   onSubmit,
   replyTo,
+  tellerFixed = false,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -65,6 +71,8 @@ export function StoryComposer({
   onSubmit: (draft: StoryDraft) => Promise<void>;
   /** Adding a memory to this story: no mention is needed and the people are shown fixed. */
   replyTo?: ComposerReplyTo;
+  /** Only the starting teller is offered (a memory's teller changes only on the teller's side; server rule). */
+  tellerFixed?: boolean;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -93,12 +101,13 @@ export function StoryComposer({
   }, [profiles, knownNames]);
 
   const tellers = useMemo(() => {
+    if (tellerFixed && initial.tellerProfileId) return [initial.tellerProfileId];
     // A memory is told by you, or by someone already in the story you look after (server rule).
     const ids = profiles
       .filter((p) => !replyTo || p.isSelf || replyTo.people.some((r) => r.id === p.id))
       .map((p) => p.id);
     return initial.tellerProfileId && !ids.includes(initial.tellerProfileId) ? [...ids, initial.tellerProfileId] : ids;
-  }, [profiles, initial.tellerProfileId, replyTo]);
+  }, [profiles, initial.tellerProfileId, replyTo, tellerFixed]);
 
   const typed = activeMentionQuery(plain, cursor);
   // A mention that's already been picked shouldn't reopen the picker.
@@ -164,7 +173,7 @@ export function StoryComposer({
     <View style={{ gap: space.xl }}>
       {replyTo ? (
         <Text testID="composer-adding-to" variant="heading">
-          Adding to: {replyTo.title || 'this story'}
+          {replyTo.heading ?? 'Adding to'}: {replyTo.title || 'this story'}
         </Text>
       ) : null}
       <View style={{ gap: space.sm }}>

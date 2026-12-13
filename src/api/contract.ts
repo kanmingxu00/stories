@@ -135,6 +135,10 @@ type StoryBase = {
   sharedByName?: string | null;
   /** Only from getStory: the viewer kept this story off their own page. */
   keptOffMyPage?: boolean;
+  /** A memory added to another story (ACT-04). It is never shared further. */
+  isMemory?: boolean;
+  /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
+  replyTo?: string | null;
 };
 
 export type LiveStory = StoryBase & {
@@ -282,7 +286,8 @@ export interface StoriesApi {
   storyAudience(storyId: string): Promise<AudienceMember[]>;
   /**
    * For someone the story is about (not its teller): keep it off their own
-   * page, or put it back. Everyone else still sees it where they did.
+   * page, or put it back. It leaves that page for anyone who views it (helpers
+   * too), along with its memories; it stays everywhere else.
    */
   keepOffMyPage(storyId: string, hidden: boolean): Promise<void>;
 

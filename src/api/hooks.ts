@@ -4,11 +4,12 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, OfferKind, RequestKind, StoryDraft } from './contract';
+import type { ListStoriesParams, OfferKind, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -75,13 +76,26 @@ export function useStoryHistory(id: string) {
   return useQuery({ queryKey: keys.history(id), queryFn: () => api.storyHistory(id), retry: false });
 }
 
-function useInvalidating<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, touched: (args: TArgs) => QueryKey[]) {
+function useInvalidating<TArgs, TResult>(
+  fn: (args: TArgs) => Promise<TResult>,
+  touched: (args: TArgs, client: QueryClient) => QueryKey[],
+) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (_result, args) => Promise.all(touched(args).map((queryKey) => client.invalidateQueries({ queryKey }))),
+    onSuccess: (_result, args) => Promise.all(touched(args, client).map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
 }
+
+/**
+ * A memory's changes also refresh the original it was added to, and so its
+ * Memories list (['story', root, 'memories']) (merge/C3). The root is read
+ * from the memory already on screen.
+ */
+const memoryStoryKeys = (id: string, client: QueryClient): QueryKey[] => {
+  const s = client.getQueryData<Story>(keys.story(id));
+  return s?.isMemory && s.replyTo ? [...storyKeys(id), keys.story(s.replyTo)] : storyKeys(id);
+};
 
 // Story changes affect lists, the story, its history, per-person counts and
 // every book the story is in (a story can be in several people's books).
@@ -105,25 +119,34 @@ export function useCreateStory() {
 
 export function useEditStory() {
   const { api } = useApis();
-  return useInvalidating(({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft), ({ id }) => storyKeys(id));
+  return useInvalidating(
+    ({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft),
+    ({ id }, client) => memoryStoryKeys(id, client),
+  );
 }
 
 export function useDeleteStory() {
   const { api } = useApis();
-  return useInvalidating((id: string) => api.deleteStory(id), (id) => storyKeys(id));
+  return useInvalidating((id: string) => api.deleteStory(id), (id, client) => memoryStoryKeys(id, client));
 }
 
 export function useRestoreVersion() {
   const { api } = useApis();
   return useInvalidating(
     ({ storyId, versionId }: { storyId: string; versionId: string }) => api.restoreVersion(storyId, versionId),
-    ({ storyId }) => storyKeys(storyId),
+    ({ storyId }, client) => memoryStoryKeys(storyId, client),
   );
 }
 
 export function usePurgeStory() {
   const { api } = useApis();
-  return useInvalidating((id: string) => api.purgeStory(id), () => storyKeys());
+  return useInvalidating(
+    (id: string) => api.purgeStory(id),
+    (id, client) => {
+      const s = client.getQueryData<Story>(keys.story(id));
+      return s?.isMemory && s.replyTo ? [...storyKeys(), keys.story(s.replyTo)] : storyKeys();
+    },
+  );
 }
 
 export function useCreateProfile() {

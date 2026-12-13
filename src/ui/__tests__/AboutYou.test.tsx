@@ -154,3 +154,31 @@ describe('aboutYouStory', () => {
     expect(aboutYouStory([deleted, toldAsMe], ME, new Set(), NOW)).toBeNull();
   });
 });
+
+// ux/F4, merge/C4 (decision review 2026-12-12): only a story that is really
+// about you, and never a bare colon when it has no title.
+describe('About you: memories and untitled stories', () => {
+  it('skips a memory someone added to a story you are in', () => {
+    const memory = story({ id: 'm', title: 'Grandpa and the radio', isMemory: true, replyTo: 's-root' });
+    expect(aboutYouStory([memory], ME, new Set(), NOW)).toBeNull();
+  });
+
+  it('skips a story where your profile is there only as its teller', () => {
+    const asTeller = story({
+      id: 't2',
+      people: [
+        { id: ME, displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true },
+        { id: DAD, displayName: 'Walter Rivera', isTeller: false, isSelf: false, canOpen: true },
+      ],
+    });
+    expect(aboutYouStory([asTeller], ME, new Set(), NOW)).toBeNull();
+  });
+
+  it('an untitled story shows its first words instead of an empty title', async () => {
+    given([story({ id: 'u', title: '', body: 'We found candles in the shed.' })]);
+    await render(<AboutYou />);
+    await act(async () => {});
+    expect(screen.getByText('Walter Rivera wrote about you: We found candles in the shed.')).toBeTruthy();
+    expect(screen.queryByText(/about you: $/)).toBeNull();
+  });
+});

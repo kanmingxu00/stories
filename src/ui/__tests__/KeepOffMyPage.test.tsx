@@ -71,7 +71,9 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   ...over,
 });
 
-const EXPLAIN = "It stays where it is for everyone else. It just won't be on your page.";
+// ux/F2: the page itself changes for everyone who views it (its helpers too), so say exactly that.
+const EXPLAIN = "It stays everywhere else. It just won't be on your page, for you or anyone who views it.";
+const KEPT = "It's off your page, for you and anyone who views it. It stays everywhere else.";
 
 beforeEach(() => {
   mockKeepOff.mockClear();
@@ -96,6 +98,7 @@ describe('US-CONSENT-03 keep a story about me off my page', () => {
   it('once kept off, it offers to put it back', async () => {
     mockStory.current = story({ keptOffMyPage: true });
     await render(<StoryScreen />);
+    expect(screen.getByText(KEPT)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Keep off my page' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Show on my page' }));
     expect(mockKeepOff).toHaveBeenCalledWith({ storyId: 's1', hidden: false });

@@ -6,6 +6,7 @@ import type { ProfileSummary, StoryDraft } from '@/api/contract';
 import { useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
 import { Button, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen, LoadError } from '@/ui/ErrorState';
+import { memoryAudience } from '@/ui/Memories';
 import { promptText } from '@/ui/NextStory';
 import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
@@ -64,7 +65,8 @@ export default function CreateScreen() {
           onCreatePerson={(name) => createProfile.mutateAsync({ name })}
           onSave={async (draft) => {
             await createStory.mutateAsync(draft);
-            const storyId = seed.replyTo as string;
+            // The story it was added to: the original, even when answering a memory (ux/F5).
+            const storyId = draft.replyTo ?? (seed.replyTo as string);
             setSeed((s) => ({ n: s.n + 1 }));
             router.push({ pathname: '/story/[id]', params: { id: storyId } });
           }}
@@ -138,6 +140,28 @@ function MemoryComposer({
     );
   }
   const story = original.data;
+  // A memory of a memory is added to the original (api.add_memory re-roots), so
+  // compose against the original's title and people (ux/F5).
+  if (story.isMemory) {
+    if (story.replyTo && story.replyTo !== storyId) {
+      return (
+        <MemoryComposer
+          storyId={story.replyTo}
+          profiles={profiles}
+          self={self}
+          onCreatePerson={onCreatePerson}
+          onSave={onSave}
+          onCancel={onCancel}
+        />
+      );
+    }
+    return (
+      <>
+        <Text muted>This memory can&apos;t take memories of its own.</Text>
+        <Button kind="secondary" label="Write a new story instead" onPress={onCancel} />
+      </>
+    );
+  }
   if (story.isDeleted) {
     return (
       <>
@@ -158,7 +182,7 @@ function MemoryComposer({
           title: story.title,
           people: story.people.map((p) => ({ id: p.id, displayName: p.isSelf ? 'You' : p.displayName })),
         }}
-        audience="Only the people in that story will see this. It can't be shared further."
+        audience={memoryAudience}
         onCreatePerson={onCreatePerson}
         onSubmit={(draft) => onSave({ ...draft, replyTo: story.id })}
       />

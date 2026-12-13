@@ -11,7 +11,14 @@ import { LoadError } from './ErrorState';
 import { MentionText, tellerName } from './story';
 import { space } from './theme';
 
-const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * Who can see a memory (ux/F6): the original's people, and whoever looks after
+ * them (the server's story_people + profile_access rule). Never shared further.
+ */
+export const memoryAudience =
+  "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.";
+
+const capitalise =(s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * Memories others added to a story (ACT-04, decision B7): compact cards under

@@ -5,6 +5,7 @@ import { View } from 'react-native';
 
 import type { LiveStory, Story } from '@/api/contract';
 import { useMe, useStories } from '@/api/hooks';
+import { storyHeading } from '@/domain/book';
 
 import { Avatar } from './Avatar';
 import { Button, Card, Row, Text } from './components';
@@ -17,8 +18,9 @@ const KEEP = 100;
 const storageKey = (accountId: string) => `stories.aboutYou.dismissed.${accountId}`;
 
 /**
- * The newest story someone else wrote that includes your own profile, from the
- * last 14 days, that you haven't dismissed. Never more than one (G3).
+ * The newest story someone else wrote about your own profile (you are one of
+ * its people, not its teller; memories don't count), from the last 14 days,
+ * that you haven't dismissed. Never more than one (G3).
  */
 export function aboutYouStory(
   stories: Story[],
@@ -29,8 +31,11 @@ export function aboutYouStory(
   const since = now.getTime() - RECENT_MS;
   for (const s of stories) {
     if (s.isDeleted) continue;
+    // A memory is about the original's people, not you (ux/F4).
+    if (s.isMemory) continue;
     if (s.createdByMe || s.tellerProfileId === selfProfileId) continue;
-    if (!s.people.some((p) => p.id === selfProfileId)) continue;
+    // Only a story you are in as someone it is about, not as its teller.
+    if (!s.people.some((p) => p.id === selfProfileId && !p.isTeller)) continue;
     if (dismissed.has(s.id)) continue;
     if (new Date(s.createdAt).getTime() < since) continue;
     return s;
@@ -80,7 +85,8 @@ function AboutYouCard({ self, accountId }: { self: string; accountId: string }) 
   const story = aboutYouStory(items, self, new Set(ids));
   if (!story) return null;
   const teller = story.people.find((p) => p.isTeller)?.displayName ?? story.createdByName ?? 'Someone';
-  const line = `${teller} wrote about you: ${story.title}`;
+  // Titles are optional: an untitled story shows its first words (merge/C4).
+  const line = `${teller} wrote about you: ${storyHeading(story)}`;
   return (
     <View testID="about-you">
       <Card>

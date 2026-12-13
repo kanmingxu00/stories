@@ -311,6 +311,28 @@ describe('US-MEMORY: adding your memory to a story', () => {
     expect(await kind(sam.api.getStory(memory))).toBe('not_found');
   });
 
+  // access/F3, ux/F1 (decision review 2026-12-12): a memory says it is one, and no link is made for it.
+  it('US-MEMORY-02: a memory is not offered for sharing and no invite link is made for it', async () => {
+    const got = await dev.api.getStory(memory);
+    expect(got.isMemory).toBe(true);
+    expect(got.replyTo).toBe(original);
+    expect(got.canShare).toBe(false);
+    expect(await refusal(dev.api.createStoryInvite(memory))).toEqual({
+      kind: 'invalid',
+      message: "A memory can't be shared further.",
+    });
+  });
+
+  // ux/F5 (decision review 2026-12-12): answering a memory answers the original.
+  it('US-MEMORY-01: a memory added to a memory is attached to the original', async () => {
+    const again = await june.api.createStory({ ...draft(june.selfId, 'Grandpa let us paint it blue.'), replyTo: memory });
+    const got = await june.api.getStory(again);
+    expect(got.isMemory).toBe(true);
+    expect(got.replyTo).toBe(original);
+    expect((await priya.api.listMemories(original)).map((m) => m.id)).toEqual([memory, again]);
+    expect(await priya.api.listMemories(memory)).toEqual([]);
+  });
+
   it("US-MEMORY-01: someone who can't read a story can't add to it, and learns nothing about it", async () => {
     const stranger = await signUp('Walter', 'memories');
     const ghost = await refusal(stranger.api.createStory({ ...draft(stranger.selfId, 'I was there.'), replyTo: nobody() }));

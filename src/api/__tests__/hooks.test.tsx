@@ -34,7 +34,7 @@ function setup() {
   client.setQueryData(['story', 's1'], {});
   const invalidated = (id: string) => client.getQueryState(['book', id])?.isInvalidated;
   const storyInvalidated = () => client.getQueryState(['story', 's1'])?.isInvalidated;
-  return { wrapper, invalidated, storyInvalidated };
+  return { wrapper, invalidated, storyInvalidated, client };
 }
 
 describe('book cache', () => {
@@ -58,6 +58,21 @@ describe('book cache', () => {
     const { result } = await renderHook(() => useUpdateProfile(), { wrapper });
     await act(() => result.current.mutateAsync({ id: 'walter', name: 'Walt Rivera', bio: '' }));
     expect(invalidated('walter')).toBe(true);
+  });
+});
+
+// merge/C3: a memory's changes also refresh the original's Memories list (['story', root, 'memories']).
+describe('memory changes', () => {
+  it.each([
+    ['deleted', (h: { del: ReturnType<typeof useDeleteStory> }) => h.del.mutateAsync('m1')],
+    ['edited', (h: { edit: ReturnType<typeof useEditStory> }) => h.edit.mutateAsync({ id: 'm1', draft: {} as never })],
+  ] as const)('invalidate the original story when a memory is %s', async (_what, run) => {
+    const { wrapper, client } = setup();
+    client.setQueryData(['story', 'm1'], { id: 'm1', isMemory: true, replyTo: 'root' });
+    client.setQueryData(['story', 'root', 'memories'], []);
+    const { result } = await renderHook(() => ({ del: useDeleteStory(), edit: useEditStory() }), { wrapper });
+    await act(() => (run as (h: typeof result.current) => Promise<unknown>)(result.current));
+    expect(client.getQueryState(['story', 'root', 'memories'])?.isInvalidated).toBe(true);
   });
 });
 
