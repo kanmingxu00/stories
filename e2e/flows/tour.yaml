@@ -196,8 +196,7 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
     timeout: 10000
-- tapOn: "When it happened"
-- waitForAnimationToEnd
+# Home is one feed, newest first (RD-01); "when it happened" ordering is on a person's page.
 - runFlow:
     file: common/tab.yaml
     env:

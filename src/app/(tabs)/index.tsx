@@ -1,28 +1,49 @@
-import { useState } from 'react';
+import { router } from 'expo-router';
+import { Pressable } from 'react-native';
 
-import type { StorySort } from '@/api/contract';
 import { useStories } from '@/api/hooks';
-import { Screen, Segmented } from '@/ui/components';
+import { Screen, Text } from '@/ui/components';
 import { NextStep, StarterQuestion } from '@/ui/NextStory';
 import { StoryList } from '@/ui/story';
+import { radius, space, useTheme } from '@/ui/theme';
 import { WaitingBanner } from '@/ui/Waiting';
 
+/** Field-like button at the top of the feed; finding a person or a story lives in Search (RD-01). */
+function SearchButton() {
+  const t = useTheme();
+  return (
+    <Pressable
+      testID="home-search"
+      accessibilityRole="button"
+      accessibilityLabel="Search"
+      accessibilityHint="Find people and stories."
+      onPress={() => router.navigate('/people')}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        justifyContent: 'center',
+        paddingHorizontal: space.md,
+        paddingVertical: space.sm,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: t.border,
+        backgroundColor: t.surfaceSunken,
+        opacity: pressed ? 0.85 : 1,
+      })}>
+      <Text variant="ui" muted>
+        Search people and stories
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Home: one feed of the stories you can read, newest first (RD-01). */
 export default function HomeScreen() {
-  const [sort, setSort] = useState<StorySort>('created');
-  const stories = useStories({ sort, direction: 'desc' });
+  const stories = useStories({ sort: 'created', direction: 'desc' });
 
   return (
     <Screen tab title="Stories" subtitle="Memories of the people in your life." onRefresh={() => stories.refetch()}>
+      <SearchButton />
       <WaitingBanner />
-      <Segmented
-        label="Sort stories"
-        value={sort}
-        onChange={setSort}
-        options={[
-          { value: 'created', label: 'Recently added' },
-          { value: 'occurred', label: 'When it happened' },
-        ]}
-      />
       {stories.data?.pages.some((p) => p.items.length > 0) ? <NextStep /> : null}
       <StoryList
         pages={stories.data?.pages}

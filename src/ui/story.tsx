@@ -6,6 +6,7 @@ import { listAudience } from '@/domain/audience';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
 
+import { Avatar } from './Avatar';
 import { Button, Card, Chip, Text } from './components';
 import { LoadError } from './ErrorState';
 import { space, useTheme } from './theme';
@@ -66,6 +67,34 @@ export const cardAudience = "Visible to the people in it, anyone it's shared wit
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** "about Grandma June · 1962": who the story is about besides the teller, and when (RD-02). */
+export function storyByline(story: LiveStory): string {
+  const about = story.people.filter((p) => !p.isTeller).map((p) => (p.isSelf ? 'you' : p.displayName));
+  const who =
+    about.length === 0 ? '' : about.length === 1 ? about[0] : `${about.slice(0, -1).join(', ')} and ${about[about.length - 1]}`;
+  const when = formatOccurred(story.occurred);
+  return who ? `about ${who} · ${when}` : when;
+}
+
+/** A feed post's header: the teller's initials and name, then who it is about and when (RD-02). */
+function StoryCardHeader({ story }: { story: LiveStory }) {
+  const teller = story.people.find((p) => p.isTeller);
+  const name = capitalise(tellerName(story));
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      <Avatar name={teller?.displayName ?? name} />
+      <View style={{ flex: 1, flexShrink: 1 }}>
+        <Text variant="ui" style={{ fontWeight: '700' }}>
+          {name}
+        </Text>
+        <Text variant="caption" muted>
+          {storyByline(story)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>". */
 export function storyCardLabel(story: LiveStory): string {
   const parts = [
@@ -106,16 +135,16 @@ export function StoryCard({ story }: { story: Story }) {
   }
   return (
     <Card onPress={open} accessibilityLabel={storyCardLabel(story)}>
+      <StoryCardHeader story={story} />
+      {story.title ? <Text variant="title">{story.title}</Text> : null}
+      <View style={{ gap: space.xs }}>
+        <MentionText body={story.body} numberOfLines={4} />
+      </View>
       {story.access === 'reader' ? (
         <Text variant="ui" color="accent" style={{ fontWeight: '600' }}>
           Shared with you
         </Text>
       ) : null}
-      <StoryMeta story={story} />
-      {story.title ? <Text variant="title">{story.title}</Text> : null}
-      <View style={{ gap: space.xs }}>
-        <MentionText body={story.body} numberOfLines={4} />
-      </View>
       {story.versionCount > 1 ? (
         <Text variant="caption" muted>
           Edited
