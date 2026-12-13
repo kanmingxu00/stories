@@ -118,6 +118,8 @@ type StoryBase = {
   lookedAfterBy?: string[];
   /** Only from getStory, for a reader: who shared it with them (not who wrote it). */
   sharedByName?: string | null;
+  /** Only from getStory: the viewer kept this story off their own page. */
+  keptOffMyPage?: boolean;
 };
 
 export type LiveStory = StoryBase & {
@@ -251,4 +253,9 @@ export interface StoriesApi {
   /** Stop sharing with a reader (or, as a reader, leave). */
   unshareStory(storyId: string, profileId: string): Promise<void>;
   storyAudience(storyId: string): Promise<AudienceMember[]>;
+  /**
+   * For someone the story is about (not its teller): keep it off their own
+   * page, or put it back. Everyone else still sees it where they did.
+   */
+  keepOffMyPage(storyId: string, hidden: boolean): Promise<void>;
 }

@@ -11,6 +11,7 @@ import {
   useStory,
   useStoryAudience,
   useUnshareStory,
+  useKeepOffMyPage,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
@@ -125,6 +126,7 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
           : ''}
       </Text>
       {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
+      {story.people.some((p) => p.isSelf && !p.isTeller) ? <KeepOffMyPage story={story} /> : null}
     </Screen>
   );
 }
@@ -277,5 +279,30 @@ function DangerLink({ label, onPress, testID, disabled }: { label: string; onPre
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * For someone this story is about (not its teller): keep it off their own page,
+ * or put it back. The server checks the same rule (api.keep_off_my_page). The
+ * teller is not told (ACT-03; US-CONSENT-03).
+ */
+function KeepOffMyPage({ story }: { story: LiveStory }) {
+  const keep = useKeepOffMyPage();
+  const kept = story.keptOffMyPage === true;
+  return (
+    <View testID="keep-off-my-page" style={{ gap: space.sm }}>
+      <Text muted>
+        {kept ? "It's off your page. Everyone else still sees it where they did." : "It stays where it is for everyone else. It just won't be on your page."}
+      </Text>
+      <Button
+        testID={kept ? 'show-on-my-page' : 'keep-off-page'}
+        kind="secondary"
+        small
+        label={kept ? 'Show on my page' : 'Keep off my page'}
+        disabled={keep.isPending}
+        onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
+      />
+    </View>
   );
 }

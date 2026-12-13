@@ -112,6 +112,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     shareStory: (storyId, email) => call('share_story', { p_story: storyId, p_email: email }),
     unshareStory: (storyId, profileId) => call('unshare_story', { p_story: storyId, p_profile: profileId }),
     storyAudience: (storyId) => call('story_audience', { p_story: storyId }),
+    keepOffMyPage: (storyId, hidden) => call('keep_off_my_page', { p_story: storyId, p_hidden: hidden }),
   };
 }
 
