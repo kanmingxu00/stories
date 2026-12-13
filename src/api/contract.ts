@@ -40,11 +40,18 @@ export type ProfileDetail = ProfileSummary & {
   /** Owner only: the live offer to give this profile to someone. */
   pendingOffer: SentOffer | null;
   /**
-   * Only for the owner who sent it: their latest offer on this profile, if it
-   * was refused in the last 30 days and no newer offer has been made.
+   * Only for the owner who sent it: their latest "this is you" / "look after
+   * them" offer on this profile, if it was refused in the last 30 days and no
+   * newer such offer has been made.
    */
   lastOfferAnswer?: OfferAnswer | null;
-  /** Owner only: people asked to help look after this profile who haven't answered yet. */
+  /**
+   * Only for the owner who sent it: their latest ask to help look after this
+   * profile, if it was refused in the last 30 days and that email hasn't been
+   * asked again since. Shown with the helpers, apart from lastOfferAnswer.
+   */
+  lastHelperAnswer?: OfferAnswer | null;
+  /** Owner only: people asked to help look after this profile who haven't answered yet and don't already help. */
   pendingHelpers?: SentOffer[];
 };
 

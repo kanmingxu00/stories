@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
 import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
@@ -17,6 +18,34 @@ export function waitingCount(w: Waiting | undefined): number {
 
 /** Refusing anything waiting for you uses this one word (D9). */
 const REFUSE = 'No thanks';
+
+/**
+ * Offers put aside with "Not now", for as long as the app is open. Nothing is
+ * sent: the sender is never told a "not now" as a no (ux/F3).
+ */
+let notNow: ReadonlySet<string> = new Set();
+const notNowListeners = new Set<() => void>();
+function putAside(offerId: string) {
+  notNow = new Set(notNow).add(offerId);
+  notNowListeners.forEach((l) => l());
+}
+function useNotNow(): ReadonlySet<string> {
+  return useSyncExternalStore(
+    (l) => {
+      notNowListeners.add(l);
+      return () => notNowListeners.delete(l);
+    },
+    () => notNow,
+  );
+}
+/** What's waiting, without the offers put aside for now. */
+function useShownWaiting() {
+  const waiting = useWaiting();
+  const aside = useNotNow();
+  const w = waiting.data;
+  const shown = w && aside.size > 0 ? { ...w, offers: w.offers.filter((o) => !aside.has(o.id)) } : w;
+  return { waiting, w: shown };
+}
 
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
@@ -114,11 +143,15 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
             onPress={() => accept().catch(fail)}
           />
         )}
+        {cantJoin ? (
+          // They can't say yes yet, so "Not now" puts it aside without answering (ux/F3).
+          <Button testID={`not-now-offer-${offer.profileName}`} small kind="secondary" label="Not now" onPress={() => putAside(offer.id)} />
+        ) : null}
         <Button
           testID={`decline-offer-${offer.profileName}`}
           small
           kind="secondary"
-          label={REFUSE}
+          label={cantJoin ? 'Not me' : REFUSE}
           onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)}
         />
       </Row>
@@ -155,10 +188,9 @@ function RequestCard({ request }: { request: IncomingRequest }) {
 
 /** Everything waiting on me, my own pending asks, and recent answers to them. Renders nothing when empty. */
 export function WaitingList() {
-  const waiting = useWaiting();
+  const { waiting, w } = useShownWaiting();
   const profiles = useProfiles();
   const withdraw = useWithdrawRequest();
-  const w = waiting.data;
   const mine = w?.myRequests.filter((r) => r.status === 'pending') ?? [];
   // What I call them if I can open their page now, else the name I saw when I asked (FN-R2-01).
   const nameOf = (r: MyRequest) => profiles.data?.find((p) => p.id === r.profileId)?.name ?? r.profileName ?? undefined;
@@ -193,8 +225,8 @@ export function WaitingList() {
 
 /** Home's nudge when someone is waiting on an answer. */
 export function WaitingBanner() {
-  const waiting = useWaiting();
-  const summary = waitingSummary(waiting.data);
+  const { w } = useShownWaiting();
+  const summary = waitingSummary(w);
   if (!summary) return null;
   return (
     <Card onPress={() => router.push('/you')} accessibilityLabel={`${summary}, waiting for you`}>

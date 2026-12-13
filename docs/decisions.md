@@ -163,6 +163,7 @@ Owner input, 2026-12-12. These supersede the parts of earlier entries named belo
 - The person a story is about can "Keep off my page". It stays where it is for everyone else, and the teller is not told. A removal request comes later.
 - Hand over and add-as-helper now go through offers the other person accepts; nothing changes until they do (supersedes the immediate grant of 2026-10-30). Approving a request from someone who already has a role is refused, and their matching requests close.
 - If someone claiming a page already has stories on their own page, "That's me" is hidden: joining two pages isn't built.
+- On that card the choices are "Not now", which puts the offer aside in app memory and tells the sender nothing, and "Not me", a real refusal that the sender sees as "X said they're not Y". A refused hand-over and a refused helper ask are told to the owner separately (`lastOfferAnswer` with the hand-over, `lastHelperAnswer` with the helpers). Letting someone help ends the owner's own waiting ask to them. Handing over warns that it replaces a waiting "this is you" offer.
 - On screens, people "look after" or "help look after" a page. The words Owner and Manager appear only in confirmation alerts.
 
 **Memories (narrows B7).** "Add your memory" replies are seen by the original story's people only (not its readers-by-share). They follow the original's people when those change, and can't be shared further.
