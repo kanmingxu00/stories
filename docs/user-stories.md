@@ -2186,7 +2186,7 @@ The feature list was built separately from the story list, from these sources: C
 | F28 | Successor, inactivity takeover, death report | D, D25 item 7 | Planned | US-SUCCESSION-01 to -04, -07, US-SELF-06 |
 | F29 | Server withholds deleted content; 30-day announced purge | D25 item 8 | Partly built: the server withholds deleted content (`20261126000000_rules_hardening.sql`); permanent delete is still immediate and unannounced | US-DELETE-07, -09, -14, US-HOME-09, US-VERSION-08 |
 | F30 | Names follow access | D25 item 9 | Built differently: labels end with the access they were set under (`20261126000000_rules_hardening.sql`); names are nicknames instead of following access (owner input 2026-11-26, `20261126030000_names_are_nicknames.sql`) | US-PRIVACY-09, -10 |
-| F31 | "Passed away" marker; remembered profiles cannot be claimed | D25 item 10 | Planned | US-MEMORIAL-01, -03 to -05 |
+| F31 | "Passed away" marker; remembered profiles cannot be claimed | D25 item 10 | Built (2026-12-12: owner-only marker, claim blocked; life years optional) | US-MEMORIAL-01, -03 to -05 |
 | F32 | Errors that do not reveal existence | C, D | Built | US-PRIVACY-01, -02 |
 | F33 | Tables unreachable; API-only surface | C, A | Built | US-PRIVACY-04, -05, -06, US-AUTH-04 |
 | F34 | Audit trail | C, A, X | Built (write only) | US-OPS-01, -02, US-DELETE-12 |

@@ -1,6 +1,8 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
+import { ApiError } from '@/api/contract';
+
 import { Button, EmptyState, Text } from './components';
 import { space } from './theme';
 
@@ -15,6 +17,15 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
       <Button kind="secondary" small label="Try again" onPress={onRetry} />
     </View>
   );
+}
+
+/**
+ * Whether trying again could help: a dropped connection or an unexpected
+ * failure, not a page that isn't there or isn't theirs (FN-R2-02, D10).
+ */
+export function canRetry(error: Error | null | undefined): boolean {
+  if (!error) return false;
+  return !(error instanceof ApiError) || error.kind === 'network' || error.kind === 'unknown';
 }
 
 /**

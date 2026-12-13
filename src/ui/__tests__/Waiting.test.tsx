@@ -46,6 +46,7 @@ const mine = (over: Partial<MyRequest> = {}): MyRequest => ({
   id: 'm1',
   kind: 'manage',
   profileId: JUNE,
+  profileName: null,
   status: 'pending',
   createdAt: '2026-12-01T00:00:00Z',
   ...over,
@@ -72,6 +73,20 @@ describe('WaitingList', () => {
     mockWaiting = { offers: [], requests: [], myRequests: [mine({ status: 'declined' })] };
     await render(<WaitingList />);
     expect(screen.getByText(/said no thanks/i)).toBeOnTheScreen();
+  });
+
+  // FN-R2-01 / JOY-R2-02: the asker can't open June's page, so the name comes with the answer.
+  it('US-NOTIF-02 names the person in a declined request, using the name the asker saw', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [mine({ status: 'declined', profileName: 'June Rivera' })] };
+    await render(<WaitingList />);
+    expect(screen.getByText('They said no thanks to you helping look after June Rivera')).toBeOnTheScreen();
+    expect(screen.queryByText(/them$/)).toBeNull();
+  });
+
+  it('US-NOTIF-02 names the person in a pending request', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [mine({ profileName: 'June Rivera' })] };
+    await render(<WaitingList />);
+    expect(screen.getByText(/You asked to help look after June Rivera · waiting/)).toBeOnTheScreen();
   });
 
   it('shows an approved request, naming the person when known', async () => {

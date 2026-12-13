@@ -23,6 +23,7 @@ export default function AskScreen() {
           label="What you're asking"
           value={kind}
           onChange={setKind}
+          disabled={ask.isSuccess}
           options={[
             { value: 'manage', label: 'Let me help' },
             { value: 'claim', label: 'This is me' },
@@ -34,6 +35,7 @@ export default function AskScreen() {
         label="Note (optional)"
         value={note}
         onChangeText={setNote}
+        editable={!ask.isSuccess}
         placeholder={asking === 'claim' ? "It's me, I go by Walt now" : "I'm family"}
       />
       {ask.error ? <Text color="danger">{ask.error.message}</Text> : null}

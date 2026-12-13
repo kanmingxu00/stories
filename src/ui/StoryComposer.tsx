@@ -39,9 +39,12 @@ export function StoryComposer({
   submitLabel,
   focusBody = false,
   audience,
+  prompt,
   onCreatePerson,
   onSubmit,
 }: {
+  /** A question to answer, shown above the story; never put into the story itself. */
+  prompt?: string;
   initial: ComposerInitial;
   /** People the signed-in account owns or manages. */
   profiles: ProfileSummary[];
@@ -163,12 +166,24 @@ export function StoryComposer({
         ) : null}
       </View>
 
-      <Field testID="story-title" label="Title (optional)" value={title} onChangeText={setTitle} placeholder="The summer of the flood" />
+      <Field
+        testID="story-title"
+        label="Title (optional)"
+        value={title}
+        onChangeText={setTitle}
+        placeholder="The summer of the flood"
+        inputAccessoryViewID={keyboardBarId}
+      />
 
       <View style={{ gap: space.xs }}>
         <Text variant="overline" muted>
           Story
         </Text>
+        {prompt ? (
+          <Text testID="composer-prompt" muted style={{ fontStyle: 'italic' }}>
+            {prompt}
+          </Text>
+        ) : null}
         {/* Above the input so the keyboard never covers the suggestions. */}
         {active ? (
           <Card style={{ padding: space.sm, gap: 0 }}>

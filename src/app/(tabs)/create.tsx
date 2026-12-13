@@ -6,29 +6,33 @@ import { useCreateProfile, useCreateStory, useProfiles } from '@/api/hooks';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import { Screen } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
+import { promptText } from '@/ui/NextStory';
 import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
 export default function CreateScreen() {
   const profiles = useProfiles();
   const createStory = useCreateStory();
   const createProfile = useCreateProfile();
-  const params = useLocalSearchParams<{ about?: string; teller?: string }>();
+  const params = useLocalSearchParams<{ about?: string; teller?: string; prompt?: string }>();
   // Who the next story is by/about. Taken from the link once, then the link is
   // cleared, so clearing it later can never wipe a draft that is being typed.
-  const [seed, setSeed] = useState<{ n: number; about?: string; teller?: string }>({
+  const [seed, setSeed] = useState<{ n: number; about?: string; teller?: string; prompt?: string }>({
     n: 0,
     about: params.about,
     teller: params.teller,
+    prompt: params.prompt,
   });
-  const link = `${params.about ?? ''}|${params.teller ?? ''}`;
+  const link = `${params.about ?? ''}|${params.teller ?? ''}|${params.prompt ?? ''}`;
   const [lastLink, setLastLink] = useState(link);
   if (link !== lastLink) {
     setLastLink(link);
-    if (params.about || params.teller) setSeed((s) => ({ n: s.n + 1, about: params.about, teller: params.teller }));
+    if (params.about || params.teller || params.prompt)
+      setSeed((s) => ({ n: s.n + 1, about: params.about, teller: params.teller, prompt: params.prompt }));
   }
   useEffect(() => {
-    if (params.about || params.teller) router.setParams({ about: undefined, teller: undefined });
-  }, [params.about, params.teller]);
+    if (params.about || params.teller || params.prompt)
+      router.setParams({ about: undefined, teller: undefined, prompt: undefined });
+  }, [params.about, params.teller, params.prompt]);
 
   if (!profiles.data) {
     return (
@@ -43,6 +47,10 @@ export default function CreateScreen() {
   const teller = list.find((p) => p.id === seed.teller)?.id ?? self?.id ?? null;
   const about = list.find((p) => p.id === seed.about && !p.isSelf);
   const aboutName = about ? (about.label ?? about.name) : null;
+  // Opened about someone, or to write down a story someone else told: start typing straight away.
+  const toldBySomeoneElse = teller != null && teller === seed.teller && teller !== self?.id;
+  // The starter question Home asked, kept above the story (ACT-R2-02); resolved by key, never from link text.
+  const prompt = promptText(seed.prompt, aboutName);
 
   const initial: ComposerInitial = {
     tellerProfileId: teller,
@@ -59,7 +67,8 @@ export default function CreateScreen() {
         initial={initial}
         profiles={list}
         submitLabel="Save story"
-        focusBody={!!about}
+        prompt={prompt}
+        focusBody={!!about || toldBySomeoneElse}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
         onSubmit={async (draft) => {
           const id = await createStory.mutateAsync(draft);

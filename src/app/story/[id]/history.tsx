@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert } from 'react-native';
 import { useRestoreVersion, useStoryHistory } from '@/api/hooks';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Screen, Text } from '@/ui/components';
-import { CantOpen } from '@/ui/ErrorState';
+import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { MentionText } from '@/ui/story';
 
 export default function HistoryScreen() {
@@ -22,7 +22,10 @@ export default function HistoryScreen() {
   if (!history.data) {
     return (
       <Screen>
-        <CantOpen body={history.error?.message ?? "You can't see this story's history."} />
+        <CantOpen
+          body={history.error?.message ?? "You can't see this story's history."}
+          onRetry={canRetry(history.error) ? () => history.refetch() : undefined}
+        />
       </Screen>
     );
   }

@@ -55,6 +55,12 @@ export function waitingSummary(w: Waiting | undefined): string | null {
   return `${listNames(names)} asked you something`;
 }
 
+/** Something I asked that hasn't been answered yet. */
+function askedText(r: MyRequest, name: string | undefined): string {
+  if (r.kind === 'claim') return name ? `You asked for ${name}'s profile` : 'You asked for your profile';
+  return name ? `You asked to help look after ${name}` : 'You asked to help';
+}
+
 /** The answer to something I asked, for the 30 days the server returns it. */
 function answerText(r: MyRequest, name: string | undefined): string | null {
   const who = name ?? 'them';
@@ -88,7 +94,7 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
       <Text variant="heading">{title}</Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
       <Text muted>{offerMeaning(offer)}</Text>
-      <Row>
+      <Row stack testID={`offer-actions-${offer.profileName}`}>
         <Button
           testID={`accept-offer-${offer.profileName}`}
           small
@@ -115,7 +121,7 @@ function RequestCard({ request }: { request: IncomingRequest }) {
     <Card>
       <Text variant="heading">{title}</Text>
       {request.note ? <Text muted>“{request.note}”</Text> : null}
-      <Row>
+      <Row stack testID={`request-actions-${request.fromName}`}>
         <Button
           testID={`approve-request-${request.fromName}`}
           small
@@ -142,9 +148,10 @@ export function WaitingList() {
   const withdraw = useWithdrawRequest();
   const w = waiting.data;
   const mine = w?.myRequests.filter((r) => r.status === 'pending') ?? [];
-  const nameOf = (id: string) => profiles.data?.find((p) => p.id === id)?.name;
+  // What I call them if I can open their page now, else the name I saw when I asked (FN-R2-01).
+  const nameOf = (r: MyRequest) => profiles.data?.find((p) => p.id === r.profileId)?.name ?? r.profileName ?? undefined;
   const answers = (w?.myRequests ?? [])
-    .map((r) => ({ id: r.id, text: answerText(r, nameOf(r.profileId)) }))
+    .map((r) => ({ id: r.id, text: answerText(r, nameOf(r)) }))
     .filter((a): a is { id: string; text: string } => a.text !== null);
   if (!w && waiting.error) return <LoadError what="what's waiting for you" onRetry={() => waiting.refetch()} />;
   if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
@@ -160,8 +167,8 @@ export function WaitingList() {
         <RequestCard key={r.id} request={r} />
       ))}
       {mine.map((r) => (
-        <Row key={r.id} style={{ justifyContent: 'space-between' }}>
-          <Text muted>You asked{r.kind === 'claim' ? ' for your profile' : ' to help'} · waiting</Text>
+        <Row key={r.id} stack style={{ justifyContent: 'space-between' }}>
+          <Text muted style={{ flexShrink: 1 }}>{askedText(r, nameOf(r))} · waiting</Text>
           <Button small kind="ghost" label="Withdraw" onPress={() => withdraw.mutateAsync(r.id).catch(fail)} />
         </Row>
       ))}

@@ -58,9 +58,8 @@ name: Person page actions
     env:
       ID: give-email
 - inputText: ${OFFER_EMAIL || 'walter@example.com'}
-- runFlow: common/dismiss_keyboard.yaml
-- tapOn:
-    id: "send-offer"
+# Return sends the offer (TAP-R2-01).
+- pressKey: Enter
 - extendedWaitUntil:
     visible: "Offered to Dad"
     timeout: 10000

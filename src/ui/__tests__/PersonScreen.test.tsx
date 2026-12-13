@@ -163,4 +163,24 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
     await waitFor(() => expect(mockCancel).toHaveBeenCalledWith({ offerId: 'offer-1', profileId: DAD_ID }));
     expect(await screen.findByText('No connection. Try again.')).toBeOnTheScreen();
   });
+
+  // ACT-R2-01 (US-CLAIM-06): the sender hears a refusal, once, in plain words, and can offer again.
+  it('US-CLAIM-06 tells the sender when a "this is you" offer was refused', async () => {
+    mockProfile.current = dad({ lastOfferAnswer: { kind: 'claim', who: 'walter@example.com', decidedAt: '2026-12-10T00:00:00Z' } });
+    await render(<PersonScreen />);
+    expect(screen.getByText("walter@example.com said they're not Dad.")).toBeOnTheScreen();
+    expect(screen.getByTestId('give-profile')).toBeOnTheScreen();
+  });
+
+  it('US-CLAIM-06 tells the sender when an offer to look after them was refused', async () => {
+    mockProfile.current = dad({ lastOfferAnswer: { kind: 'owner', who: 'sam@example.com', decidedAt: '2026-12-10T00:00:00Z' } });
+    await render(<PersonScreen />);
+    expect(screen.getByText('sam@example.com said no thanks to looking after Dad.')).toBeOnTheScreen();
+  });
+
+  it('says nothing about a refusal while a new offer is waiting', async () => {
+    mockProfile.current = dad({ pendingOffer: offer(), lastOfferAnswer: null });
+    await render(<PersonScreen />);
+    expect(screen.queryByText(/said no thanks|said they're not/)).toBeNull();
+  });
 });

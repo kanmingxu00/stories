@@ -15,8 +15,8 @@ import {
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
-import { CantOpen } from '@/ui/ErrorState';
+import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
+import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -37,7 +37,10 @@ export default function StoryScreen() {
   if (!story.data) {
     return (
       <Screen>
-        <CantOpen body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
+        <CantOpen
+          body={story.error?.message ?? "This story doesn't exist or you don't have access."}
+          onRetry={canRetry(story.error) ? () => story.refetch() : undefined}
+        />
       </Screen>
     );
   }
@@ -69,8 +72,8 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
         onPress={() => restore.mutateAsync({ storyId: story.id, versionId: story.currentVersionId }).catch(fail)}
       />
       <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />
-      <Button
-        kind="danger"
+      <DangerLink
+        testID="purge-story"
         label="Delete permanently"
         disabled={!story.canPurge}
         onPress={() =>
@@ -223,29 +226,35 @@ function SharingCard({ story }: { story: LiveStory }) {
 }
 
 function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnType<typeof useDeleteStory> }) {
+  // At the largest text sizes Edit and History stack, so "History" never splits mid-word (G2.3).
+  const half = useStacked() ? null : { flex: 1 };
   return (
     <>
+      {/* Edit and History come first, so they are not a long scroll below sharing (TAP-R2-02). */}
+      <Row stack testID="story-actions">
+        <View style={half}>
+          <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
+        </View>
+        <View style={half}>
+          <Button
+            testID="story-history"
+            kind="secondary"
+            label={`History (${story.versionCount})`}
+            onPress={() => router.push(`/story/${story.id}/history`)}
+          />
+        </View>
+      </Row>
       <SharingCard story={story} />
-      <View style={{ gap: space.sm }}>
-        <Row style={{ flexWrap: 'wrap' }}>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
-          </View>
-          <View style={{ flexGrow: 1, flexBasis: 140 }}>
-            <Button kind="secondary" label={`History (${story.versionCount})`} onPress={() => router.push(`/story/${story.id}/history`)} />
-          </View>
-        </Row>
-        <DangerLink
-          testID="delete-story"
-          label="Delete"
-          onPress={() =>
-            Alert.alert('Delete this story?', deleteWarning, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
-            ])
-          }
-        />
-      </View>
+      <DangerLink
+        testID="delete-story"
+        label="Delete"
+        onPress={() =>
+          Alert.alert('Delete this story?', deleteWarning, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
+          ])
+        }
+      />
     </>
   );
 }
@@ -254,15 +263,17 @@ function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnTy
  * A quiet text-only destructive action, so Delete never outweighs the story or
  * the main action. TODO: move into Button as a 'ghost danger' kind (components.tsx).
  */
-function DangerLink({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
+function DangerLink({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       hitSlop={6}
       style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-      <Text color="danger" style={{ fontWeight: '600' }}>
+      <Text color={disabled ? 'textMuted' : 'danger'} style={{ fontWeight: '600' }}>
         {label}
       </Text>
     </Pressable>

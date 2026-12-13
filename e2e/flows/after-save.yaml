@@ -92,6 +92,7 @@ name: After save next step
     element: "Delete"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Delete"
 - tapOn: "Delete story"
 - waitForAnimationToEnd

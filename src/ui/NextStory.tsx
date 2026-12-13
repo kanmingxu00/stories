@@ -10,9 +10,24 @@ import type { ProfileSummary, StoryPerson } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { Button, Card, EmptyState, Text } from '@/ui/components';
 
-/** Composer link for a story about this person, or a plain one. */
-export const writeAbout = (id?: string) =>
-  id ? router.push({ pathname: '/create', params: { about: id } }) : router.push('/create');
+/** Prompts the composer can show, by key, so a link can never put arbitrary text on screen. */
+export type PromptKey = 'starter';
+
+/** The starter question, naming the person when there is one (US-PROMPT-02). */
+export function starterPrompt(name: string | null): string {
+  return name ? `What did ${name} teach you?` : 'What is one thing you remember about a parent or grandparent?';
+}
+
+/** The composer's prompt line for a link's `prompt` param, or nothing. */
+export function promptText(key: string | undefined, name: string | null): string | undefined {
+  return key === 'starter' ? starterPrompt(name) : undefined;
+}
+
+/** Composer link for a story about this person, or a plain one, optionally carrying a prompt. */
+export const writeAbout = (id?: string, prompt?: PromptKey) => {
+  const params = { ...(id ? { about: id } : {}), ...(prompt ? { prompt } : {}) };
+  return Object.keys(params).length ? router.push({ pathname: '/create', params }) : router.push('/create');
+};
 
 /** The story's first person other than you, preferring one you can open. */
 export function storySubject(people: StoryPerson[]): StoryPerson | undefined {
@@ -53,12 +68,42 @@ export function StarterQuestion() {
   return (
     <View testID="starter-question">
       <EmptyState
-        title={name ? `What did ${name} teach you?` : 'What is one thing you remember about a parent or grandparent?'}
+        title={starterPrompt(name)}
         body="Start with someone you love. Every story here is about another person."
         action={
-          <Button label={name ? `Write a story about ${name}` : 'Write a story'} onPress={() => writeAbout(person?.id)} />
+          <Button
+            label={name ? `Write a story about ${name}` : 'Write a story'}
+            onPress={() => writeAbout(person?.id, 'starter')}
+          />
         }
       />
+    </View>
+  );
+}
+
+/**
+ * Who a populated Home suggests next (ACT-06): the person with the fewest
+ * stories, so nobody is left out; ties keep the list's order (by name). The
+ * number is only used to choose and is never shown (G3).
+ */
+export function nextPerson(list: ProfileSummary[]): ProfileSummary | undefined {
+  let best: ProfileSummary | undefined;
+  for (const p of list) {
+    if (p.isSelf) continue;
+    if (!best || p.storyCount < best.storyCount) best = p;
+  }
+  return best;
+}
+
+/** Populated Home: one quiet, named way into the next story. Nothing when there is nobody else yet. */
+export function NextStep() {
+  const profiles = useProfiles();
+  const person = nextPerson(profiles.data ?? []);
+  if (!person) return null;
+  const name = person.label ?? person.name;
+  return (
+    <View testID="home-next-step">
+      <Button kind="ghost" small label={`Write a story about ${name}`} onPress={() => writeAbout(person.id)} />
     </View>
   );
 }

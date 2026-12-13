@@ -19,12 +19,14 @@ name: Stories screens
     element: "Story: Saturday mornings in the kitchen\\..*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 02-home-sam
 - tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
     element: "Ask about June Rivera"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 03-story-coowner-sam
 - tapOn: "Ask about June Rivera"
 - scrollUntilVisible:
@@ -32,6 +34,7 @@ name: Stories screens
       id: "send-ask"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 04-ask
 - runFlow:
     file: common/focus.yaml
@@ -45,6 +48,7 @@ name: Stories screens
     element: "Sent.*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 05-ask-sent
 - scrollUntilVisible:
     element:
@@ -69,6 +73,7 @@ name: Stories screens
     element: ".* waiting for you"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 10-home
 - scroll
 - takeScreenshot: 11-home-scrolled
@@ -77,6 +82,7 @@ name: Stories screens
     visibilityPercentage: 30
     timeout: 60000
     direction: UP
+    centerElement: true
 # Bring it fully clear of the status bar: a tap there only scrolls to the top.
 - scrollUntilVisible:
     element: ".* waiting for you"
@@ -88,6 +94,7 @@ name: Stories screens
     element: "Waiting for you"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 12-you-waiting
 - scroll
 - takeScreenshot: 13-you-scrolled
@@ -99,12 +106,14 @@ name: Stories screens
     element: "Dad(, .*)?"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 14-people
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Write a story about Dad"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 15-person
 - scroll
 - takeScreenshot: 16-person-scrolled
@@ -118,6 +127,7 @@ name: Stories screens
     visibilityPercentage: 30
     timeout: 60000
     direction: UP
+    centerElement: true
 - tapOn:
     id: "make-book"
 - scrollUntilVisible:
@@ -125,6 +135,7 @@ name: Stories screens
       id: "save-book"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 19-book
 - tapOn:
     point: "9%,9%"
@@ -134,6 +145,7 @@ name: Stories screens
       id: "give-profile"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - scrollUntilVisible:
@@ -141,6 +153,7 @@ name: Stories screens
       id: "send-offer"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 20-give
 - tapOn:
     id: "modal-cancel"
@@ -153,24 +166,32 @@ name: Stories screens
     element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "edit-story"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 21-story
 - scroll
 - takeScreenshot: 22-story-scrolled
+# Edit and History sit above the sharing card (TAP-R2-02).
 - scrollUntilVisible:
-    element: "History \\(2\\)"
+    element:
+      id: "story-history"
+    direction: UP
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "History \\(2\\)"
+    centerElement: true
+- tapOn:
+    id: "story-history"
 - scrollUntilVisible:
     element: "Version 1"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 23-history
 - tapOn:
     point: "9%,9%"
@@ -180,6 +201,7 @@ name: Stories screens
       id: "edit-story"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "edit-story"
 - scrollUntilVisible:
@@ -187,6 +209,7 @@ name: Stories screens
       id: "story-body"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 24-edit
 - tapOn:
     id: "modal-cancel"
@@ -200,6 +223,7 @@ name: Stories screens
       id: "story-body"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 25-create
 - runFlow:
     file: common/focus.yaml
@@ -210,12 +234,14 @@ name: Stories screens
     element: "Dad · Walter Rivera"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 26-create-mention-picker
 - tapOn: "Dad · Walter Rivera"
 - scrollUntilVisible:
     element: "About:"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - runFlow: common/dismiss_composer_keyboard.yaml
 - takeScreenshot: 27-create-ready
 - scroll
@@ -226,6 +252,7 @@ name: Stories screens
       id: "submit-story"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -237,11 +264,13 @@ name: Stories screens
     element: "Delete"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn: "Delete"
 - scrollUntilVisible:
     element: "Delete this story?"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 37-delete-confirm
 - tapOn: "Delete story"
 - waitForAnimationToEnd
@@ -255,6 +284,7 @@ name: Stories screens
       id: "save-person"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 29-person-new
 - tapOn:
     id: "modal-cancel"
@@ -270,6 +300,7 @@ name: Stories screens
       id: "give-profile"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - runFlow:
@@ -277,13 +308,13 @@ name: Stories screens
     env:
       ID: give-email
 - inputText: ${NEW_EMAIL}
-- runFlow: common/dismiss_keyboard.yaml
-- tapOn:
-    id: "send-offer"
+# Return sends the offer (TAP-R2-01).
+- pressKey: Enter
 - scrollUntilVisible:
     element: "Cancel offer"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 39-offer-pending
 - runFlow:
     file: common/tab.yaml
@@ -303,6 +334,7 @@ name: Stories screens
     element: "We sent a 6-digit code.*"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 30-code
 - runScript:
     file: scripts/code.js
@@ -319,6 +351,7 @@ name: Stories screens
       id: "claim-yes"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 31-claim-card
 - tapOn:
     id: "claim-no"
@@ -327,6 +360,7 @@ name: Stories screens
       id: "display-name"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 31-welcome
 - runFlow:
     file: common/focus.yaml
@@ -339,6 +373,7 @@ name: Stories screens
       id: "starter-question"
     visibilityPercentage: 30
     timeout: 60000
+    centerElement: true
 - takeScreenshot: 32-home-empty
 - runFlow:
     file: common/tab.yaml
