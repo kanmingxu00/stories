@@ -21,7 +21,7 @@ name: People and You
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "(.*, )?Walter Rivera"
     timeout: 15000
@@ -78,7 +78,7 @@ name: People and You
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "Who would you like to write about?"
     timeout: 10000

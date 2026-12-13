@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(80);
+select plan(97);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -291,6 +291,51 @@ select is((select count(*)::int from app.audit_events where profile_id = pg_temp
 select pg_temp.as_user('stranger');
 select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() -> 'myRequests') r
   where r ->> 'id' = current_setting('t.loureq')), 'Dev Rivera', 'the closed request still names him for the asker');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- RD-04: story search finds only stories the caller can read, never deleted
+-- ones, matches the query literally, and needs at least 2 characters.
+-- ---------------------------------------------------------------------------
+create function pg_temp.found(q text, k text) returns boolean language sql as $$
+  select exists (select 1 from jsonb_array_elements(api.search_stories(q)) r where r ->> 'id' = current_setting('t.' || k))
+$$;
+grant execute on function pg_temp.found(text, text) to authenticated, anon;
+
+select pg_temp.as_user('owner');
+select set_config('t.lakeday', api.create_story(pg_temp.id('me'), 'Lake day',
+  pg_temp.tok('Aunt Priya', 'rosa') || ' caught 100% of the fish_in the cooler.', '{"from":{"year":1994}}')::text, true);
+select set_config('t.lakegone', api.create_story(pg_temp.id('me'), 'Lake again',
+  pg_temp.tok('Aunt Priya', 'rosa') || ' rowed to the far shore.', '{"from":{"year":1995}}')::text, true);
+select api.delete_story(pg_temp.id('lakegone'));
+select set_config('t.pie', api.create_story(pg_temp.id('me'), 'Pie contest',
+  pg_temp.tok('Aunt Priya', 'rosa') || ' won with a rhubarb pie.', '{"from":{"year":2001}}')::text, true);
+select api.share_story(pg_temp.id('pie'), 'stranger@test.local');
+select ok(pg_temp.found('LAKE DAY', 'lakeday'), 'search matches a title, ignoring case');
+select ok(pg_temp.found('cooler', 'lakeday'), 'search matches a word in the text');
+select ok(not pg_temp.found('lake', 'lakegone'), 'a deleted story is never found');
+select ok(not pg_temp.found('far shore', 'lakegone'), 'not even by its old text');
+select ok(pg_temp.found('100%', 'lakeday'), 'a literal % still matches itself');
+select ok(not pg_temp.found('1%f', 'lakeday'), '% is not a wildcard');
+select ok(pg_temp.found('fish_in', 'lakeday'), 'a literal _ still matches itself');
+select ok(not pg_temp.found('f_sh', 'lakeday'), '_ is not a wildcard');
+select is(api.search_stories('l'), '[]'::jsonb, 'one character returns nothing');
+select is(api.search_stories('   '), '[]'::jsonb, 'blank returns nothing');
+select is(api.search_stories(null), '[]'::jsonb, 'null returns nothing');
+reset role;
+select pg_temp.as_user('manager');
+select ok(pg_temp.found('cooler', 'lakeday'), 'a manager of someone in the story finds it');
+reset role;
+select pg_temp.as_user('stranger');
+select ok(not pg_temp.found('cooler', 'lakeday'), 'a stranger does not find a story they cannot read');
+select ok(pg_temp.found('rhubarb', 'pie'), 'a reader finds a story shared with them');
+select is((select count(*)::int from jsonb_array_elements(api.search_stories('lake'))), 0, 'a stranger finds nothing about the lake');
+reset role;
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.search_stories('lake') $$, '42501', 'Finish setting up your account first.', 'search needs an account');
+reset role;
+set local role anon;
+select throws_ok($$ select api.search_stories('lake') $$, '42501', null, 'anon cannot search');
 reset role;
 
 select * from finish();

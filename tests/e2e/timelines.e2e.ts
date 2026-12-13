@@ -156,6 +156,28 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect((await tess.api.listStories({ profileId: crowd, sort: 'created', direction: 'asc' })).items).toHaveLength(20);
   }, 120000);
 
+  it('US-SEARCH-01 (RD-04): search finds a story by a word in its text for a reader, and not for a stranger', async () => {
+    const sam = await signUp('Sam', 'timelines-search');
+    const ray = await signUp('Ray', 'timelines-search');
+    const dev = await tess.api.createProfile({ name: 'Dev Rivera', label: 'Uncle Dev' });
+    const ids = (items: Story[]) => items.map((s) => s.id);
+    const rowing = await tess.api.createStory(
+      draft(tess.selfId, `${tok('Uncle Dev', dev)} rowed us out to the lighthouse at dawn.`, { title: 'Rowing' }),
+    );
+    await tess.api.shareStory(rowing, sam.email);
+
+    expect(ids(await tess.api.searchStories('LIGHTHOUSE'))).toContain(rowing);
+    expect(ids(await sam.api.searchStories('lighthouse'))).toEqual([rowing]);
+    const found = (await sam.api.searchStories('lighthouse'))[0];
+    expect(found.access).toBe('reader');
+    expect(await ray.api.searchStories('lighthouse')).toEqual([]);
+    expect(await sam.api.searchStories('l')).toEqual([]);
+    expect(await sam.api.searchStories('%%')).toEqual([]);
+
+    await tess.api.deleteStory(rowing);
+    expect(ids(await tess.api.searchStories('lighthouse'))).not.toContain(rowing);
+  });
+
   it.todo('US-HOME-09 (gap): deleted stories cannot be filtered out of (or into) a list server-side (was FEED-12)');
   it.todo('US-BIO-02 (gap): withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended (was FEED-13)');
 });

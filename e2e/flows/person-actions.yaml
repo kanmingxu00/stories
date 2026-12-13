@@ -17,7 +17,7 @@ name: Person page actions
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
     visible: "Write a story about Dad"
