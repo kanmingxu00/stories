@@ -157,8 +157,8 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     });
 
     it('US-DATE-03: dates that cannot exist are refused (was DATE-04)', async () => {
+      // No date at all (null) is allowed: see US-DATE-05 below (TAP-02).
       const impossible: unknown[] = [
-        null,
         {},
         { from: {} },
         { from: { month: 7 } },
@@ -209,7 +209,10 @@ describe('STORY, MENTION, DATE: composing a story', () => {
         expect(await kind(ada.api.createStory(draft(ada.selfId, body, { occurred: { from } })))).toBe('invalid');
       }
     });
-    it.todo('US-DATE-05 (gap, UI only): the date defaults to today in the composer; nothing server-side to test (was DATE-08)');
+    it('US-DATE-05 (TAP-02): a story can be saved with no date, and reads back with none (was DATE-08)', async () => {
+      const id = await ada.api.createStory({ ...draft(ada.selfId, about()), occurred: null });
+      expect((await ada.api.getStory(id)).occurred).toBeNull();
+    });
   });
 
   describe('seen by someone else', () => {

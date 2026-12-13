@@ -23,7 +23,8 @@ export type ComposerInitial = {
   title: string;
   plain: string;
   mentions: DraftMention[];
-  occurred: OccurredDate;
+  /** null: no date yet; the writer adds one only if they want to (TAP-02). */
+  occurred: OccurredDate | null;
 };
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
@@ -64,7 +65,7 @@ export function StoryComposer({
   const [title, setTitle] = useState(initial.title);
   const [plain, setPlain] = useState(initial.plain);
   const [mentions, setMentions] = useState<DraftMention[]>(initial.mentions);
-  const [occurred, setOccurred] = useState<OccurredDate>(initial.occurred);
+  const [occurred, setOccurred] = useState<OccurredDate | null>(initial.occurred);
   const [cursor, setCursor] = useState(initial.plain.length);
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
   const [submitError, setSubmitError] = useState<string | null>(null);

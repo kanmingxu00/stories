@@ -128,7 +128,8 @@ export type LiveStory = StoryBase & {
   isDeleted: false;
   title: string;
   body: string;
-  occurred: OccurredDate;
+  /** null: no date yet (TAP-02). */
+  occurred: OccurredDate | null;
   tellerProfileId: string;
 };
 
@@ -182,7 +183,8 @@ export type StoryDraft = {
   title: string;
   /** Serialized body with mention tokens. */
   body: string;
-  occurred: OccurredDate;
+  /** null: no date yet; it can be added later (TAP-02). */
+  occurred: OccurredDate | null;
 };
 
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';

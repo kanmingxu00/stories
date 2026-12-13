@@ -178,6 +178,44 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(ids(await tess.api.searchStories('lighthouse'))).not.toContain(rowing);
   });
 
+  it('US-DATE-05 (TAP-02): a story with no date saves, and comes last by when it happened, either way round', async () => {
+    const ray = await tess.api.createProfile({ name: 'Ray Rivera', label: 'Grandpa Ray' });
+    const story = (title: string, occurred: OccurredDate | null) =>
+      tess.api.createStory(draft(tess.selfId, `${tok('Grandpa Ray', ray)} ${title}`, { title, occurred }));
+    await story('Garden', { from: { year: 1971 } });
+    const noDate = await story('No date yet', null);
+    const other = await story('Also undated', null);
+    await story('Harbour', { from: { year: 1958 } });
+
+    expect((await tess.api.getStory(noDate)).occurred).toBeNull();
+    // Undated pair in id order after the dated ones, both directions.
+    const undated = [[noDate, 'No date yet'], [other, 'Also undated']].sort(([a], [b]) => (a < b ? -1 : 1));
+    const ascTail = undated.map(([, t]) => t);
+    const descTail = [...undated].reverse().map(([, t]) => t);
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'asc' }))).toEqual(['Harbour', 'Garden', ...ascTail]);
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'desc' }))).toEqual(['Garden', 'Harbour', ...descTail]);
+    // Created order is by when it was added, date or not.
+    expect(titles(await list({ profileId: ray, sort: 'created', direction: 'desc' }))).toEqual([
+      'Harbour',
+      'Also undated',
+      'No date yet',
+      'Garden',
+    ]);
+    // Paging one at a time crosses from dated to undated with no repeats or gaps.
+    for (const direction of ['asc', 'desc'] as const) {
+      const pages = await walk({ profileId: ray, sort: 'occurred', direction, limit: 1 });
+      expect(titles(pages.flat())).toEqual(titles(await list({ profileId: ray, sort: 'occurred', direction })));
+    }
+
+    // A date can be added, and taken away again; an unchanged missing date is "nothing has changed".
+    const same = draft(tess.selfId, `${tok('Grandpa Ray', ray)} No date yet`, { title: 'No date yet', occurred: null });
+    expect(await refusal(tess.api.editStory(noDate, same))).toEqual({ kind: 'invalid', message: 'Nothing has changed.' });
+    await tess.api.editStory(noDate, { ...same, occurred: { from: { year: 1940 } } });
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'asc' }))[0]).toBe('No date yet');
+    await tess.api.editStory(noDate, same);
+    expect((await tess.api.getStory(noDate)).occurred).toBeNull();
+  });
+
   it.todo('US-HOME-09 (gap): deleted stories cannot be filtered out of (or into) a list server-side (was FEED-12)');
   it.todo('US-BIO-02 (gap): withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended (was FEED-13)');
 });

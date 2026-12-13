@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import type { LiveStory, StoryPerson } from '@/api/contract';
 import { Chip, SectionHeader } from '@/ui/components';
 import { listAudience } from '@/domain/audience';
-import { MentionText, StoryCard, StoryList, StoryPersonChip, storyCardLabel } from '@/ui/story';
+import { MentionText, StoryCard, StoryList, StoryMeta, StoryPersonChip, storyByline, storyCardLabel } from '@/ui/story';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
@@ -139,5 +139,29 @@ describe('US-CLAIM-06: a chip says what it does', () => {
     await render(<Chip label="Grandma" />);
     expect(screen.getByText('Grandma')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+// TAP-02: a story with no date yet shows no empty date anywhere.
+describe('a story with no date yet', () => {
+  const ME = '00000000-0000-4000-8000-000000000001';
+  const undated = () =>
+    story({
+      occurred: null,
+      tellerProfileId: ME,
+      people: [
+        { id: ME, displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true },
+        { id: DAD, displayName: 'Dad', isTeller: false, isSelf: false, canOpen: true },
+      ],
+    });
+
+  it('the byline is just who it is about, and the meta just who told it', async () => {
+    expect(storyByline(undated())).toBe('about Dad');
+    await render(<StoryMeta story={undated()} />);
+    expect(screen.getByText('Told by you')).toBeOnTheScreen();
+  });
+
+  it('the card is read without a date', () => {
+    expect(storyCardLabel(undated())).toMatch(/^Story: Fishing at the lake\. Told by you\. /);
   });
 });

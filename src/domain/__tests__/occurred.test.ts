@@ -46,3 +46,15 @@ describe('occurred dates', () => {
     expect(validateOccurred({ from: { year: 2026, month: 10, day: 31 } }, now)).toBeNull();
   });
 });
+
+// TAP-02: a story has no date until someone sets one.
+describe('no date yet', () => {
+  it('formats and speaks as nothing, so callers can hide the date', () => {
+    expect(formatOccurred(null)).toBe('');
+    expect(spokenOccurred(null)).toBe('');
+  });
+
+  it('is valid: the date is optional', () => {
+    expect(validateOccurred(null, now)).toBeNull();
+  });
+});
