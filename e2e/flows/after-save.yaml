@@ -18,7 +18,7 @@ name: After save next step
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - tapOn: "Write a story about Dad"
 - extendedWaitUntil:

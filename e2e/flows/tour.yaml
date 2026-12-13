@@ -50,7 +50,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Add a person"
 - runFlow:
     file: common/focus.yaml
@@ -73,7 +73,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Add a person"
 - runFlow:
     file: common/focus.yaml
@@ -96,7 +96,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "Profiles you own"
     timeout: 10000
@@ -142,7 +142,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - tapOn: "Write down a story Dad told"
 - runFlow:
@@ -202,7 +202,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
@@ -311,7 +311,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
@@ -339,7 +339,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "You help manage"
     timeout: 10000
@@ -419,7 +419,7 @@ name: Stories tour
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Manager: Rhea"

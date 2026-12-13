@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -49,6 +50,18 @@ export function useStories(params: Omit<ListStoriesParams, 'cursor'>) {
     queryFn: ({ pageParam }) => api.listStories({ ...params, cursor: pageParam }),
     initialPageParam: null as ListStoriesParams['cursor'],
     getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
+/** Server story search. Shorter than 2 characters never calls the server. Lives under ['stories'], so story changes refresh it. */
+export function useSearchStories(query: string) {
+  const { api } = useApis();
+  const q = query.trim();
+  return useQuery({
+    queryKey: [...keys.stories(), 'search', q] as const,
+    queryFn: () => api.searchStories(q),
+    enabled: q.length >= 2,
+    placeholderData: keepPreviousData,
   });
 }
 
