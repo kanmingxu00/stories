@@ -7,8 +7,8 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import type { Cursor, LiveStory } from '@/api/contract';
-import { useProfile } from '@/api/hooks';
-import { bookHtml } from '@/domain/book';
+import { keys, useProfile } from '@/api/hooks';
+import { bookHtml, storyHeading } from '@/domain/book';
 import { formatOccurred } from '@/domain/occurred';
 import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
@@ -26,7 +26,7 @@ export default function BookScreen() {
 
   // Every story the caller can read, in the order it happened.
   const all = useQuery({
-    queryKey: ['book', id],
+    queryKey: keys.book(id),
     queryFn: async () => {
       const stories: LiveStory[] = [];
       let cursor: Cursor | null = null;
@@ -100,8 +100,8 @@ export default function BookScreen() {
           {error ? <Text color="danger">{error}</Text> : null}
           <View style={{ gap: space.xs }}>
             {stories.map((s) => (
-              <Text key={s.id} accessibilityLabel={`In the book: ${s.title}`}>
-                {s.title}
+              <Text key={s.id} accessibilityLabel={`In the book: ${storyHeading(s)}, ${formatOccurred(s.occurred)}`}>
+                {storyHeading(s)}
                 <Text muted> · {formatOccurred(s.occurred)}</Text>
               </Text>
             ))}

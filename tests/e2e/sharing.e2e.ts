@@ -104,3 +104,79 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     expect((await rhea.api.listProfiles()).map((p) => p.id)).toEqual([rhea.selfId]);
   });
 });
+
+/**
+ * Area AUD / DELETE: what the story screen says about who can see a story is
+ * never narrower than the truth (FN-01, FN-05, JOY-17 of 2026-12-12).
+ * Alex owns Dad (Walter Rivera) and Mom (June Rivera); Sam manages Dad; Ray
+ * manages Mom; June is a cousin a story gets shared with.
+ */
+describe('AUD, DELETE: the story screen tells the truth about its audience', () => {
+  let alex: User;
+  let sam: User;
+  let ray: User;
+  let june: User;
+  let dad: string;
+  let mom: string;
+  let fishing: string; // told by Alex, about Dad
+  let picnic: string; // told by Alex, about Dad and Mom
+  let whistle: string; // Dad's own story, written down by Alex
+
+  beforeAll(async () => {
+    alex = await signUp('Alex', 'audience');
+    sam = await signUp('Sam', 'audience');
+    ray = await signUp('Ray', 'audience');
+    june = await signUp('June', 'audience');
+    dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
+    mom = await alex.api.createProfile({ name: 'June Rivera', label: 'Mom' });
+    await alex.api.grantManager(dad, sam.email);
+    await alex.api.grantManager(mom, ray.email);
+    fishing = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} taught me to fish.`, { title: 'Fishing trip' }));
+    picnic = await alex.api.createStory(
+      draft(alex.selfId, `${tok('Dad', dad)} and ${tok('Mom', mom)} packed a picnic.`, { title: 'Picnic' }),
+    );
+    whistle = await alex.api.createStory(draft(dad, `${tok('Mom', mom)} taught me to whistle.`, { title: 'Whistling' }));
+  });
+
+  it('US-AUD-07: a manager of Dad is named in the audience of a story about Dad, and can read it', async () => {
+    expect((await alex.api.getStory(fishing)).lookedAfterBy).toEqual(['Sam']);
+    expect(await visibleTitles(sam.api)).toContain('Fishing trip');
+    expect((await sam.api.getStory(fishing)).lookedAfterBy).toEqual(['Alex']);
+    expect((await alex.api.getStory(picnic)).lookedAfterBy).toEqual(['Sam', 'Ray']);
+    // Nobody is named from a profile the viewer can't open: Sam doesn't look after Mom, so Ray stays unnamed.
+    expect((await sam.api.getStory(picnic)).lookedAfterBy).toEqual(['Alex']);
+  });
+
+  it('US-AUD-04: the reader note names who actually shared it, not who wrote it', async () => {
+    // Dad told it and Alex wrote it down; Sam looks after Dad, so Sam is on the teller's side and may share it.
+    await sam.api.shareStory(whistle, june.email);
+    expect(await june.api.getStory(whistle)).toMatchObject({
+      access: 'reader',
+      createdByName: 'Alex',
+      sharedByName: 'Sam',
+      lookedAfterBy: [],
+    });
+    expect((await alex.api.getStory(whistle)).sharedByName).toBeNull();
+  });
+
+  it('US-DELETE-01: the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back', async () => {
+    // "The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted."
+    await alex.api.shareStory(fishing, june.email);
+    await alex.api.deleteStory(fishing);
+    for (const u of [alex, sam]) {
+      expect(await u.api.getStory(fishing)).toMatchObject({ isDeleted: true, access: 'coowner', title: null, body: null });
+    }
+    expect(await june.api.getStory(fishing)).toMatchObject({ isDeleted: true, access: 'reader', title: null, body: null });
+    // "You, or anyone who looks after the people in it, can bring it back from History."
+    await sam.api.restoreVersion(fishing, (await sam.api.getStory(fishing)).currentVersionId);
+    expect((await june.api.getStory(fishing)).isDeleted).toBe(false);
+
+    // Three or more people: the same holds, and it can't be erased yet, which the warning never promises.
+    await alex.api.deleteStory(picnic);
+    for (const u of [alex, sam, ray]) {
+      expect(await u.api.getStory(picnic)).toMatchObject({ isDeleted: true, canPurge: false });
+    }
+    await ray.api.restoreVersion(picnic, (await ray.api.getStory(picnic)).currentVersionId);
+    expect((await alex.api.getStory(picnic)).isDeleted).toBe(false);
+  });
+});

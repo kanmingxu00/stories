@@ -46,6 +46,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
   const id = profile.id;
   const [sort, setSort] = useState<StorySort>('occurred');
   const [filter, setFilter] = useState<Filter>('all');
+  const [showOptions, setShowOptions] = useState(false);
   const withMe = filter === 'withMe' && !profile.isSelf && me.selfProfileId ? me.selfProfileId : undefined;
   const stories = useStories({ profileId: id, withProfileId: withMe, sort, direction: sort === 'occurred' ? 'asc' : 'desc' });
 
@@ -76,30 +77,47 @@ function Person({ profile }: { profile: ProfileDetail }) {
             onPress={() => router.push({ pathname: '/create', params: { teller: id } })}
           />
         ) : null}
+        <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
+        {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}
       </View>
 
       <View style={{ gap: space.sm }}>
-        <SectionHeader title="Stories" />
-        {!profile.isSelf && me.selfProfileId ? (
-          <Segmented
-            label="Which stories"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'all', label: 'All' },
-              { value: 'withMe', label: 'With you' },
-            ]}
-          />
-        ) : null}
-        <Segmented
-          label="Sort"
-          value={sort}
-          onChange={setSort}
-          options={[
-            { value: 'occurred', label: 'When it happened' },
-            { value: 'created', label: 'When added' },
-          ]}
+        <SectionHeader
+          title="Stories"
+          action={
+            <Button
+              testID="story-options"
+              kind="ghost"
+              small
+              label={showOptions ? 'Done' : 'Sort and filter'}
+              onPress={() => setShowOptions((v) => !v)}
+            />
+          }
         />
+        {showOptions ? (
+          <>
+            {!profile.isSelf && me.selfProfileId ? (
+              <Segmented
+                label="Which stories"
+                value={filter}
+                onChange={setFilter}
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'withMe', label: 'With you' },
+                ]}
+              />
+            ) : null}
+            <Segmented
+              label="Sort"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: 'occurred', label: 'When it happened' },
+                { value: 'created', label: 'When added' },
+              ]}
+            />
+          </>
+        ) : null}
         <StoryList
           pages={stories.data?.pages}
           hasNextPage={stories.hasNextPage}
@@ -107,10 +125,8 @@ function Person({ profile }: { profile: ProfileDetail }) {
           fetchNextPage={() => stories.fetchNextPage()}
           empty={<Text muted>No stories yet.</Text>}
         />
-        <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
       </View>
 
-      {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}
       {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
       <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
       <DetailsEditor profile={profile} />
@@ -275,15 +291,16 @@ function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: strin
   }
   return (
     <Card>
-      <Text variant="heading">Offered to {offer.email}</Text>
-      <Text muted>
-        {offer.kind === 'claim' ? `As ${heading}` : `To look after ${heading}`} · waiting for them to accept
-      </Text>
+      <Text variant="heading">{offer.kind === 'claim' ? `Offered to ${heading}` : `Offer to look after ${heading}`}</Text>
+      <Text muted>For {offer.email}</Text>
+      <Text>{"We don't send them anything. Let them know, and they can accept when they sign in to Stories with this email."}</Text>
+      {cancel.error ? <Text color="danger">{cancel.error.message}</Text> : null}
       <Button
         kind="ghost"
         small
-        label="Cancel offer"
-        onPress={() => cancel.mutateAsync({ offerId: offer.id, profileId: profile.id }).catch(() => {})}
+        label={cancel.isPending ? 'Cancelling…' : 'Cancel offer'}
+        disabled={cancel.isPending}
+        onPress={() => cancel.mutate({ offerId: offer.id, profileId: profile.id })}
       />
     </Card>
   );

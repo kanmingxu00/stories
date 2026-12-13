@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 
-import type { IncomingOffer, IncomingRequest, Waiting } from '@/api/contract';
-import { useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
+import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
+import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
 
 import { Button, Card, Row, Text } from './components';
 import { space } from './theme';
@@ -13,12 +13,52 @@ export function waitingCount(w: Waiting | undefined): number {
   return w ? w.offers.length + w.requests.length : 0;
 }
 
+/** Refusing anything waiting for you uses this one word (D9). */
+const REFUSE = 'No thanks';
+
+const offerTitle = (offer: IncomingOffer) =>
+  offer.kind === 'claim'
+    ? `${offer.fromName} says ${offer.profileName} is you`
+    : `${offer.fromName} wants you to look after ${offer.profileName}`;
+
+const requestTitle = (request: IncomingRequest) =>
+  request.kind === 'claim'
+    ? `${request.fromName} says they're ${request.profileName}`
+    : `${request.fromName} asks to help look after ${request.profileName}`;
+
+/** "Sam", "Sam and Priya", "Sam, Priya and Dev". */
+function listNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Who and what is waiting, in words: names, never a number (D8, G3). */
+export function waitingSummary(w: Waiting | undefined): string | null {
+  if (!w) return null;
+  const items = [...w.offers.map(offerTitle), ...w.requests.map(requestTitle)];
+  if (items.length === 0) return null;
+  if (items.length === 1) return items[0];
+  const names = [...new Set([...w.offers.map((o) => o.fromName), ...w.requests.map((r) => r.fromName)])];
+  return `${listNames(names)} asked you something`;
+}
+
+/** The answer to something I asked, for the 30 days the server returns it. */
+function answerText(r: MyRequest, name: string | undefined): string | null {
+  const who = name ?? 'them';
+  if (r.status === 'approved') {
+    return r.kind === 'claim' ? `${name ? `${name}'s` : 'Your'} profile is yours now` : `You now help look after ${who}`;
+  }
+  if (r.status === 'declined') {
+    return r.kind === 'claim'
+      ? `They said no thanks to giving you ${name ? `${name}'s profile` : 'your profile'}`
+      : `They said no thanks to you helping look after ${who}`;
+  }
+  return null;
+}
+
 function OfferCard({ offer }: { offer: IncomingOffer }) {
   const respond = useRespondOffer();
-  const title =
-    offer.kind === 'claim'
-      ? `${offer.fromName} says ${offer.profileName} is you`
-      : `${offer.fromName} wants you to look after ${offer.profileName}`;
+  const title = offerTitle(offer);
   const detail = [
     `${offer.storyCount} ${offer.storyCount === 1 ? 'story' : 'stories'}`,
     offer.keepSender ? `${offer.fromName} stays on to help` : null,
@@ -35,10 +75,17 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
         <Button
           testID={`accept-offer-${offer.profileName}`}
           small
+          kind="secondary"
           label={offer.kind === 'claim' ? "That's me" : 'Accept'}
           onPress={() => respond.mutateAsync({ offerId: offer.id, accept: true }).catch(fail)}
         />
-        <Button small kind="ghost" label="No thanks" onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)} />
+        <Button
+          testID={`decline-offer-${offer.profileName}`}
+          small
+          kind="secondary"
+          label={REFUSE}
+          onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)}
+        />
       </Row>
     </Card>
   );
@@ -46,10 +93,7 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
 
 function RequestCard({ request }: { request: IncomingRequest }) {
   const respond = useRespondRequest();
-  const title =
-    request.kind === 'claim'
-      ? `${request.fromName} says they're ${request.profileName}`
-      : `${request.fromName} asks to help look after ${request.profileName}`;
+  const title = requestTitle(request);
   return (
     <Card>
       <Text variant="heading">{title}</Text>
@@ -58,22 +102,34 @@ function RequestCard({ request }: { request: IncomingRequest }) {
         <Button
           testID={`approve-request-${request.fromName}`}
           small
+          kind="secondary"
           label={request.kind === 'claim' ? 'Give it to them' : 'Let them help'}
           onPress={() => respond.mutateAsync({ requestId: request.id, approve: true }).catch(fail)}
         />
-        <Button small kind="ghost" label="Decline" onPress={() => respond.mutateAsync({ requestId: request.id, approve: false }).catch(fail)} />
+        <Button
+          testID={`decline-request-${request.fromName}`}
+          small
+          kind="secondary"
+          label={REFUSE}
+          onPress={() => respond.mutateAsync({ requestId: request.id, approve: false }).catch(fail)}
+        />
       </Row>
     </Card>
   );
 }
 
-/** Everything waiting on me, plus my own pending asks. Renders nothing when empty. */
+/** Everything waiting on me, my own pending asks, and recent answers to them. Renders nothing when empty. */
 export function WaitingList() {
   const waiting = useWaiting();
+  const profiles = useProfiles();
   const withdraw = useWithdrawRequest();
   const w = waiting.data;
   const mine = w?.myRequests.filter((r) => r.status === 'pending') ?? [];
-  if (!w || (waitingCount(w) === 0 && mine.length === 0)) return null;
+  const nameOf = (id: string) => profiles.data?.find((p) => p.id === id)?.name;
+  const answers = (w?.myRequests ?? [])
+    .map((r) => ({ id: r.id, text: answerText(r, nameOf(r.profileId)) }))
+    .filter((a): a is { id: string; text: string } => a.text !== null);
+  if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="overline" muted>
@@ -91,6 +147,9 @@ export function WaitingList() {
           <Button small kind="ghost" label="Withdraw" onPress={() => withdraw.mutateAsync(r.id).catch(fail)} />
         </Row>
       ))}
+      {answers.map((a) => (
+        <Text key={a.id}>{a.text}</Text>
+      ))}
     </View>
   );
 }
@@ -98,11 +157,11 @@ export function WaitingList() {
 /** Home's nudge when someone is waiting on an answer. */
 export function WaitingBanner() {
   const waiting = useWaiting();
-  const n = waitingCount(waiting.data);
-  if (n === 0) return null;
+  const summary = waitingSummary(waiting.data);
+  if (!summary) return null;
   return (
-    <Card onPress={() => router.push('/you')} accessibilityLabel={`${n} waiting for you`}>
-      <Text variant="heading">{n === 1 ? '1 thing is waiting for you' : `${n} things are waiting for you`}</Text>
+    <Card onPress={() => router.push('/you')} accessibilityLabel={`${summary}, waiting for you`}>
+      <Text variant="heading">{summary}</Text>
     </Card>
   );
 }

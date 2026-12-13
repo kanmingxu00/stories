@@ -2,10 +2,12 @@
 # sometimes swallowed by Expo Go, so tap again if the field isn't focused yet.
 appId: host.exp.Exponent
 ---
-# At large text sizes the field can be below the fold.
+# At large text sizes the field can be below the fold, and a field that is
+# only just "visible" can sit under the floating tab bar, so centre it.
 - scrollUntilVisible:
     element:
       id: ${ID}
+    centerElement: true
     timeout: 10000
 - tapOn:
     id: ${ID}

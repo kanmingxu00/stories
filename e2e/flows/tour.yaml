@@ -195,6 +195,8 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits"
     timeout: 10000
+- tapOn:
+    id: "story-options"
 - tapOn: "With you"
 - waitForAnimationToEnd
 - tapOn: "All"
@@ -381,6 +383,8 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Sent.*"
     timeout: 10000
+- tapOn:
+    id: "ask-done"
 - waitForAnimationToEnd
 - stopRecording
 - runFlow: common/sign_out.yaml

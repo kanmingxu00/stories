@@ -10,6 +10,7 @@ import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { Button, EmptyState, Screen } from '@/ui/components';
+import { modalOptions } from '@/ui/modal';
 import { useTheme } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -74,13 +75,14 @@ function Navigator() {
         </Stack.Protected>
         <Stack.Protected guard={session.status === 'ready'}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="person/new" options={{ presentation: 'modal', title: 'Add a person' }} />
+          {/* Give and ask draw their own large heading, so their header title stays empty. */}
+          <Stack.Screen name="person/new" options={modalOptions('Add a person')} />
           <Stack.Screen name="person/[id]/index" options={{ title: '' }} />
-          <Stack.Screen name="person/[id]/give" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="person/[id]/give" options={modalOptions('')} />
           <Stack.Screen name="person/[id]/book" options={{ title: '' }} />
-          <Stack.Screen name="ask/[id]" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="ask/[id]" options={modalOptions('')} />
           <Stack.Screen name="story/[id]/index" options={{ title: '' }} />
-          <Stack.Screen name="story/[id]/edit" options={{ presentation: 'modal', title: 'Edit story' }} />
+          <Stack.Screen name="story/[id]/edit" options={modalOptions('Edit story')} />
           <Stack.Screen name="story/[id]/history" options={{ title: 'History' }} />
         </Stack.Protected>
       </Stack>

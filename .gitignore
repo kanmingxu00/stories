@@ -48,3 +48,6 @@ e2e/supabase/templates/
 e2e/supabase/.temp/
 e2e/artifacts/
 e2e/supabase/.branches/
+
+# agent worktrees
+.claude/worktrees/

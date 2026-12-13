@@ -1,0 +1,33 @@
+import { router, type NativeStackNavigationOptions } from 'expo-router';
+import { Pressable, StyleSheet } from 'react-native';
+
+import { Text } from '@/ui/components';
+import { space, useTheme } from '@/ui/theme';
+
+/** Closes a sheet without saving; swipe-down still works too. */
+export function CancelButton() {
+  const t = useTheme();
+  return (
+    <Pressable
+      testID="modal-cancel"
+      onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+      accessibilityRole="button"
+      accessibilityLabel="Cancel"
+      hitSlop={6}
+      style={({ pressed }) => [styles.cancel, { opacity: pressed ? 0.6 : 1 }]}>
+      <Text style={{ color: t.accent, fontSize: 17 }}>Cancel</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Options shared by every modal sheet (add person, give, ask, edit story):
+ * a worded one-tap Cancel, so nothing needs a swipe (G2.8, WCAG 2.5.7).
+ */
+export function modalOptions(title: string): NativeStackNavigationOptions {
+  return { presentation: 'modal', title, headerLeft: () => <CancelButton /> };
+}
+
+const styles = StyleSheet.create({
+  cancel: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: space.xs },
+});

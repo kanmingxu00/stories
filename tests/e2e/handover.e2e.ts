@@ -77,6 +77,25 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await refusal(bea.api.respondOffer(second.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
     });
 
+    it('US-OFFER-03 / US-CLAIM-06: a transfer ends the pending offer; the new owner never sees it and it cannot come back', async () => {
+      const ray = await alma.api.createProfile({ name: 'Ray Hale (offer ends)' });
+      const sent = await alma.api.offerProfile(ray, cole.email, 'owner', true);
+      await alma.api.transferOwnership(ray, { accountId: bea.accountId });
+
+      // Bea owns Ray now; Alma's offer is not hers to show or cancel.
+      expect((await bea.api.getProfile(ray)).pendingOffer).toBeNull();
+      expect((await cole.api.waiting()).offers.map((o) => o.id)).not.toContain(sent.id);
+      expect(await refusal(cole.api.respondOffer(sent.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+
+      // Ray goes back to Alma: the old offer stays ended.
+      await bea.api.transferOwnership(ray, { accountId: alma.accountId });
+      expect((await alma.api.getProfile(ray)).pendingOffer).toBeNull();
+      expect((await cole.api.waiting()).offers.map((o) => o.id)).not.toContain(sent.id);
+      expect(await refusal(cole.api.respondOffer(sent.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+      expect((await alma.api.getProfile(ray)).role).toBe('owner');
+      expect(await kind(cole.api.getProfile(ray))).toBe('not_found');
+    });
+
     it('US-OFFER-04: accepting "look after them" makes the recipient the owner; the giver can choose to step away', async () => {
       const aunt = await alma.api.createProfile({ name: 'Iris Hale', label: 'Aunt Iris' });
       await story(alma, alma.selfId, `${tok('Aunt Iris', aunt)} sewed my coat.`, 'Coat');
