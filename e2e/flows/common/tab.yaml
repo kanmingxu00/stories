@@ -1,4 +1,4 @@
-# Switch to a tab from anywhere. Needs TAB (its label: Home, People, Write,
+# Switch to a tab from anywhere. Needs TAB (its label: Home, Search, Write,
 # You). Pushed screens hide the tab bar and a deep link doesn't pop them, so
 # tap the back arrow (top left) until the tab bar shows, like a person would.
 appId: host.exp.Exponent

@@ -29,6 +29,7 @@ jest.mock('@/ui/Waiting', () => ({ WaitingList: () => null }));
 
 jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: jest.fn() }),
+  useSearchStories: () => ({ data: undefined, isPending: false, error: null, refetch: jest.fn() }),
   useCreateProfile: () => ({ mutateAsync: (args: unknown) => mockCreate(args), isPending: false, error: null }),
 }));
 

@@ -232,6 +232,12 @@ export interface StoriesApi {
   respondRequest(requestId: string, approve: boolean, keepMe?: boolean): Promise<void>;
 
   listStories(params: ListStoriesParams): Promise<Page<Story>>;
+  /**
+   * Stories the caller can read whose current title or text contains the
+   * query (case-insensitive), newest first. Deleted stories are left out.
+   * Under 2 characters returns nothing.
+   */
+  searchStories(query: string): Promise<Story[]>;
   getStory(id: string): Promise<Story>;
   storyHistory(id: string): Promise<StoryVersion[]>;
   createStory(draft: StoryDraft): Promise<string>;

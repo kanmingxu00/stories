@@ -101,7 +101,7 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - scrollUntilVisible:
     element: "Dad(, .*)?"
     visibilityPercentage: 30
@@ -293,7 +293,7 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
@@ -378,7 +378,7 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - takeScreenshot: 33-people-empty
 - runFlow:
     file: common/tab.yaml

@@ -54,6 +54,7 @@ jest.mock('@/api/hooks', () => {
       refetch: mockRefetchWaiting,
     }),
     useStoryHistory: () => ({ ...mockState.history, isPending: false }),
+    useSearchStories: () => ({ data: [], isPending: false, error: null, refetch: jest.fn() }),
     useRestoreVersion: idle,
     useCreateStory: idle,
     useCreateProfile: idle,
@@ -139,9 +140,9 @@ describe('People search (US-PEOPLE-02)', () => {
   it('US-PEOPLE-02 says No one matches when a search finds nobody', async () => {
     mockState.profiles = { data: [self, dad], error: null };
     await render(<PeopleScreen />);
-    await fireEvent.changeText(screen.getByPlaceholderText('Name or relationship'), 'Priya');
+    await fireEvent.changeText(screen.getByPlaceholderText('Search people and stories'), 'Priya');
     expect(screen.getByText(/No one matches/)).toBeOnTheScreen();
-    await fireEvent.changeText(screen.getByPlaceholderText('Name or relationship'), 'Dad');
+    await fireEvent.changeText(screen.getByPlaceholderText('Search people and stories'), 'Dad');
     expect(screen.queryByText(/No one matches/)).toBeNull();
   });
 });

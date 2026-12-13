@@ -19,7 +19,7 @@ name: Modal sheets close with Cancel
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 # Add a person
 - scrollUntilVisible:
     element: "Add a person"

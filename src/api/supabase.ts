@@ -93,6 +93,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
         p_cursor: p.cursor ?? null,
         p_limit: p.limit ?? 20,
       }),
+    searchStories: (query) => call('search_stories', { p_query: query, p_limit: 20 }),
     getStory: (id) => call('get_story', { p_story: id }),
     storyHistory: (id) => call('story_history', { p_story: id }),
     createStory: (d) =>

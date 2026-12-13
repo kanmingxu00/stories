@@ -1,6 +1,7 @@
-# Guard for TAP-05, TAP-12, FN-03, FN-09 (person page actions).
+# Guard for TAP-05, TAP-12, FN-03, FN-09, RD-05, RD-06 (person page actions).
 # US-EXPORT-03 / US-CLAIM-06: Make a book and Give are reachable from Dad's
-# page with no scroll; sort and filter sit behind one control; the pending
+# page with no scroll, in one row under a profile header that says who looks
+# after them in words; order and filter sit behind one control; the pending
 # offer card leads with the person and says nothing was sent.
 # Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
 # and Metro on :8082 as in stories-improve O2; run directly with
@@ -17,11 +18,12 @@ name: Person page actions
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
     visible: "Write a story about Dad"
     timeout: 15000
+- assertVisible: "Looked after by you.*"
 
 # Both actions are on the first screen: tapOn with no scroll step before it.
 - assertVisible:
@@ -32,11 +34,18 @@ name: Person page actions
 - assertNotVisible: "When it happened"
 - tapOn:
     id: "story-options"
+- assertVisible: "Newest"
 - assertVisible: "When it happened"
 - assertVisible: "With you"
+# RD-06 / FN-R2-03: an applied order stays visible once the options close.
+- tapOn: "When it happened"
 - tapOn:
     id: "story-options"
-- assertNotVisible: "When it happened"
+- assertVisible:
+    id: "story-options-summary"
+- tapOn: "Clear"
+- assertNotVisible:
+    id: "story-options-summary"
 
 # US-EXPORT-03: the book in one tap.
 - tapOn:

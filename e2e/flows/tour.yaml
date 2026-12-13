@@ -50,7 +50,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Add a person"
 - runFlow:
     file: common/focus.yaml
@@ -73,7 +73,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Add a person"
 - runFlow:
     file: common/focus.yaml
@@ -96,7 +96,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "Profiles you own"
     timeout: 10000
@@ -142,7 +142,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - tapOn: "Write down a story Dad told"
 - runFlow:
@@ -196,13 +196,12 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
     timeout: 10000
-- tapOn: "When it happened"
-- waitForAnimationToEnd
+# Home is one feed, newest first (RD-01); "when it happened" ordering is on a person's page.
 - runFlow:
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
@@ -311,7 +310,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
@@ -339,7 +338,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       ROUTE: /people
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "You help manage"
     timeout: 10000
@@ -419,7 +418,7 @@ name: Stories tour
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Manager: Rhea"
@@ -463,7 +462,9 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "This is your page now, Walter"
     timeout: 15000
-- tapOn: "OK"
+- waitForAnimationToEnd
+- tapOn:
+    id: "arrival-ok"
 - extendedWaitUntil:
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000

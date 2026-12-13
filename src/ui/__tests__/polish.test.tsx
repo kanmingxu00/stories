@@ -182,7 +182,7 @@ describe('FN-R2-03: an applied filter stays visible when the options are closed'
     expect(mockStories).toHaveBeenLastCalledWith(expect.objectContaining({ withProfileId: 'me' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Clear' }));
     expect(screen.queryByTestId('story-options-summary')).toBeNull();
-    expect(mockStories).toHaveBeenLastCalledWith(expect.objectContaining({ withProfileId: undefined, sort: 'occurred' }));
+    expect(mockStories).toHaveBeenLastCalledWith(expect.objectContaining({ withProfileId: undefined, sort: 'created' }));
   });
 
   it('a non-default sort is shown too', async () => {
@@ -190,9 +190,9 @@ describe('FN-R2-03: an applied filter stays visible when the options are closed'
     mockProfile.current = walter();
     await render(<PersonScreen />);
     await fireEvent.press(screen.getByTestId('story-options'));
-    await fireEvent.press(screen.getByRole('tab', { name: 'When added' }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'When it happened' }));
     await fireEvent.press(screen.getByTestId('story-options'));
-    expect(screen.getByTestId('story-options-summary')).toHaveTextContent(/when added/i);
+    expect(screen.getByTestId('story-options-summary')).toHaveTextContent(/when it happened/i);
   });
 });
 

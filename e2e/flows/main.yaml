@@ -272,7 +272,7 @@ name: Stories end to end
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - tapOn: "Dad(, .*)?"
 # A person's stories as a book (the PDF itself opens the system share sheet,
 # which we don't drive).
@@ -323,7 +323,7 @@ name: Stories end to end
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: People
+      TAB: Search
 - extendedWaitUntil:
     visible: "Profiles you own"
     timeout: 10000
