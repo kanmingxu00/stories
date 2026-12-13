@@ -1,14 +1,14 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Alert, useColorScheme } from 'react-native';
+import { Alert, AppState, useColorScheme } from 'react-native';
 
 import { ApiProvider, useApis } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
-import { useAcceptStoryInvite, useCancelAccountClosure } from '@/api/hooks';
+import { keys, useAcceptStoryInvite, useCancelAccountClosure } from '@/api/hooks';
 import { acceptPendingInvite } from '@/auth/pendingInvite';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { arrive, takePendingArrival } from '@/ui/arrival';
@@ -18,17 +18,32 @@ import { useTheme } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync();
 
-function makeQueryClient() {
-  return new QueryClient({
+// Coming back to the app refetches what is stale (react-query can't see app focus in React Native).
+focusManager.setEventListener((setFocused) => {
+  const sub = AppState.addEventListener('change', (state) => setFocused(state === 'active'));
+  return () => sub.remove();
+});
+
+export function makeQueryClient() {
+  // The account was set to close, perhaps on another device (CL-2): refresh me,
+  // so the session moves to the closing screen.
+  const onError = (error: unknown) => {
+    if (error instanceof ApiError && error.kind === 'closing') void client.invalidateQueries({ queryKey: keys.me });
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
         // Don't retry permission or not-found errors; they won't change.
         retry: (count, error) =>
-          count < 2 && !(error instanceof ApiError && ['forbidden', 'not_found', 'invalid'].includes(error.kind)),
+          count < 2 &&
+          !(error instanceof ApiError && ['forbidden', 'not_found', 'invalid', 'closing'].includes(error.kind)),
       },
     },
   });
+  return client;
 }
 
 function Navigator() {
@@ -120,13 +135,17 @@ function Navigator() {
 }
 
 /** Signed in while the account is set to close (US-SELF-07): keep it, or sign out. */
-function ClosingScreen({ closesAfter }: { closesAfter: string }) {
+export function ClosingScreen({ closesAfter }: { closesAfter: string }) {
   const { auth } = useApis();
   const keep = useCancelAccountClosure();
   const day = new Date(closesAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <Screen title={`Your account is set to close on ${day}`}>
-      <Text>{"Nothing has been erased yet. If you've changed your mind, keep your account and carry on as before."}</Text>
+      <Text>
+        {
+          "Nothing has been erased yet. Anything that was waiting for an answer ended when you chose to close. If you've changed your mind, keep your account."
+        }
+      </Text>
       {keep.error ? <Text color="danger">{keep.error.message}</Text> : null}
       <Button testID="keep-account" label="Keep my account" disabled={keep.isPending} onPress={() => keep.mutate()} />
       <Button testID="closing-sign-out" kind="secondary" label="Sign out" onPress={() => void auth.signOut()} />

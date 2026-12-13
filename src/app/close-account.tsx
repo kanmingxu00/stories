@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, View } from 'react-native';
 
 import type { PageNeedingHome } from '@/api/contract';
@@ -11,51 +12,80 @@ import { space } from '@/ui/theme';
  * Close my account (US-SELF-07). Says plainly what stays and what goes, lists
  * the pages nobody else helps look after (each needs a home first), and closes
  * only after a final confirmation. The server refuses too while a page needs a
- * home; this screen only makes that visible.
+ * home; this screen only makes that visible. Your own page is never erased
+ * here: you can choose to have it erased when the account closes (the server
+ * does it then, and keeping the account keeps it).
  */
 export default function CloseAccountScreen() {
   const closure = useAccountClosure();
   const request = useRequestAccountClosure();
   const erase = useErasePage();
+  const [eraseOwn, setEraseOwn] = useState(false);
   const needsHome = closure.data?.needsHome ?? [];
-  const ready = closure.data !== undefined && needsHome.length === 0;
+  const ready = closure.data !== undefined && needsHome.every((p) => p.isSelf && eraseOwn);
 
   const confirmClose = () =>
     Alert.alert('Close your account?', 'It closes in 14 days. Until then, sign in and choose Keep my account to stay.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Yes, close my account', style: 'destructive', onPress: () => request.mutate() },
+      { text: 'Yes, close my account', style: 'destructive', onPress: () => request.mutate(eraseOwn) },
     ]);
 
+  // Says exactly what api.erase_page does (CL-1).
   const confirmErase = (page: PageNeedingHome) =>
-    Alert.alert(
-      page.isSelf ? 'Erase your page?' : `Erase ${page.name}'s page?`,
-      'The page and the stories on it that only you can see are erased now, for everyone in Stories. Stories other people can see stay with them.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Yes, erase', style: 'destructive', onPress: () => erase.mutate(page.profileId) },
-      ],
-    );
+    page.isSelf
+      ? Alert.alert(
+          'Erase your page when your account closes?',
+          'Nothing is erased now. When your account closes, your page and the stories only you can see that are just about you are erased. Any other story stays, with you in it as a name only. If you keep your account, your page stays.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Yes, when it closes', style: 'destructive', onPress: () => setEraseOwn(true) },
+          ],
+        )
+      : Alert.alert(
+          `Erase ${page.name}'s page?`,
+          `Stories only you can see that are just about ${page.name} are erased now, for everyone in Stories. Any other story stays, with ${page.name} in it as a name only.`,
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Yes, erase', style: 'destructive', onPress: () => erase.mutate(page.profileId) },
+          ],
+        );
 
   return (
     <Screen title="Close your account" onRefresh={() => closure.refetch()}>
       <Card>
-        <Text variant="heading">What stays</Text>
+        <Text variant="heading" accessibilityRole="header">
+          What stays
+        </Text>
         <Text>Stories you told stay with the people in them, shown as told by you.</Text>
         <Text>Pages you look after with a helper pass to the person who has helped longest.</Text>
       </Card>
       <Card>
-        <Text variant="heading">What goes</Text>
+        <Text variant="heading" accessibilityRole="header">
+          What goes
+        </Text>
         <Text>Your sign-in, name, email and connections. You stop helping with other people&apos;s pages.</Text>
+        <Text>
+          Right away, anything waiting for an answer, to or from you, ends, and so do invite links nobody has used yet.
+          Until you keep your account, others see you as Someone.
+        </Text>
       </Card>
       <Text>You have 14 days to change your mind.</Text>
 
       {closure.error && !closure.data ? <LoadError what="your pages" onRetry={() => closure.refetch()} /> : null}
       {needsHome.length > 0 ? (
         <Card>
-          <Text variant="heading">These pages need a home first</Text>
+          <Text variant="heading" accessibilityRole="header">
+            These pages need a home first
+          </Text>
           <Text muted>Nobody else helps look after them. Hand each one over, or erase it.</Text>
           {needsHome.map((page) => (
-            <PageRow key={page.profileId} page={page} onErase={() => confirmErase(page)} />
+            <PageRow
+              key={page.profileId}
+              page={page}
+              erasedAtClose={page.isSelf && eraseOwn}
+              onErase={() => confirmErase(page)}
+              onKeep={() => setEraseOwn(false)}
+            />
           ))}
         </Card>
       ) : null}
@@ -73,20 +103,54 @@ export default function CloseAccountScreen() {
   );
 }
 
-function PageRow({ page, onErase }: { page: PageNeedingHome; onErase: () => void }) {
+function PageRow({
+  page,
+  erasedAtClose,
+  onErase,
+  onKeep,
+}: {
+  page: PageNeedingHome;
+  erasedAtClose: boolean;
+  onErase: () => void;
+  onKeep: () => void;
+}) {
+  const whose = page.isSelf ? 'your page' : `${page.name}'s page`;
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="ui" style={{ fontWeight: '600' }}>
         {page.name}
       </Text>
       {page.offerPending ? <Text muted>Waiting for them to say yes.</Text> : null}
+      {erasedAtClose ? <Text muted>Your page is erased when your account closes.</Text> : null}
       <Row style={{ flexWrap: 'wrap', gap: space.sm }}>
         {page.isSelf ? (
-          <Button kind="secondary" small label="Ask someone to help" onPress={() => router.push(`/person/${page.profileId}`)} />
+          <Button
+            kind="secondary"
+            small
+            label="Ask someone to help"
+            accessibilityLabel="Ask someone to help with your page"
+            onPress={() => router.push(`/person/${page.profileId}`)}
+          />
         ) : (
-          <Button kind="secondary" small label="Hand over" onPress={() => router.push(`/person/${page.profileId}/give`)} />
+          <Button
+            kind="secondary"
+            small
+            label="Hand over"
+            accessibilityLabel={`Hand over ${whose}`}
+            onPress={() => router.push(`/person/${page.profileId}/give`)}
+          />
         )}
-        <Button kind="secondary" small label="Erase this page" onPress={onErase} />
+        {erasedAtClose ? (
+          <Button kind="secondary" small label="Keep my page" accessibilityLabel="Keep your page" onPress={onKeep} />
+        ) : (
+          <Button
+            kind="secondary"
+            small
+            label="Erase this page"
+            accessibilityLabel={page.isSelf ? 'Erase your page when your account closes' : `Erase ${whose}`}
+            onPress={onErase}
+          />
+        )}
       </Row>
     </View>
   );

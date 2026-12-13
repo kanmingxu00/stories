@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import type { AccountClosure } from '@/api/contract';
@@ -26,7 +26,7 @@ let mockClosure: AccountClosure;
 jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: [], isPending: false, refetch: jest.fn() }),
   useAccountClosure: () => ({ data: mockClosure, error: null, isPending: false, refetch: jest.fn() }),
-  useRequestAccountClosure: () => ({ mutate: () => mockRequest(), error: null, isPending: false }),
+  useRequestAccountClosure: () => ({ mutate: (eraseOwn: boolean) => mockRequest(eraseOwn), error: null, isPending: false }),
   useErasePage: () => ({ mutate: (id: string) => mockErase(id), error: null, isPending: false }),
 }));
 
@@ -51,13 +51,18 @@ describe('US-SELF-07 closing an account', () => {
     const close = screen.getByTestId('close-account-confirm');
     expect(close).toBeDisabled();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Hand over' }));
+    await fireEvent.press(screen.getByRole('button', { name: "Hand over Grandma's page" }));
     expect(mockPush).toHaveBeenCalledWith('/person/june/give');
 
     const alert = jest.spyOn(Alert, 'alert');
-    await fireEvent.press(screen.getByRole('button', { name: 'Erase this page' }));
-    const [title, , buttons] = alert.mock.calls[0];
+    await fireEvent.press(screen.getByRole('button', { name: "Erase Grandma's page" }));
+    const [title, body, buttons] = alert.mock.calls[0];
     expect(title).toBe("Erase Grandma's page?");
+    // CL-1: says exactly what the server does; a story that names someone else stays.
+    expect(body).toBe(
+      'Stories only you can see that are just about Grandma are erased now, for everyone in Stories. ' +
+        'Any other story stays, with Grandma in it as a name only.',
+    );
     buttons!.find((b) => b.text === 'Yes, erase')!.onPress!();
     expect(mockErase).toHaveBeenCalledWith('june');
     alert.mockRestore();
@@ -66,9 +71,46 @@ describe('US-SELF-07 closing an account', () => {
   it('asks for a helper, not a hand-over, for your own page', async () => {
     mockClosure = { needsHome: [{ profileId: 'me', name: 'Alex Rivera', isSelf: true, offerPending: false }] };
     await render(<CloseAccountScreen />);
-    expect(screen.queryByRole('button', { name: 'Hand over' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Ask someone to help' }));
+    expect(screen.queryByRole('button', { name: /Hand over/ })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ask someone to help with your page' }));
     expect(mockPush).toHaveBeenCalledWith('/person/me');
+  });
+
+  it('AC-4: your own page is erased only when the account closes, never now', async () => {
+    mockClosure = { needsHome: [{ profileId: 'me', name: 'Alex Rivera', isSelf: true, offerPending: false }] };
+    await render(<CloseAccountScreen />);
+    const close = screen.getByTestId('close-account-confirm');
+    expect(close).toBeDisabled();
+
+    const alert = jest.spyOn(Alert, 'alert');
+    await fireEvent.press(screen.getByRole('button', { name: 'Erase your page when your account closes' }));
+    const [title, body, buttons] = alert.mock.calls[0];
+    expect(title).toBe('Erase your page when your account closes?');
+    expect(body).toMatch(/^Nothing is erased now\./);
+    expect(body).toMatch(/If you keep your account, your page stays\./);
+    await act(async () => buttons!.find((b) => b.text === 'Yes, when it closes')!.onPress!());
+    expect(mockErase).not.toHaveBeenCalled();
+    expect(screen.getByText('Your page is erased when your account closes.')).toBeOnTheScreen();
+    expect(close).not.toBeDisabled();
+
+    await fireEvent.press(close);
+    alert.mock.calls[1][2]!.find((b) => b.text === 'Yes, close my account')!.onPress!();
+    expect(mockRequest).toHaveBeenCalledWith(true);
+    alert.mockRestore();
+  });
+
+  it('CL-6: section headings are headers for VoiceOver', async () => {
+    mockClosure = { needsHome: [{ profileId: 'june', name: 'Grandma', isSelf: false, offerPending: false }] };
+    await render(<CloseAccountScreen />);
+    for (const name of ['What stays', 'What goes', 'These pages need a home first']) {
+      expect(screen.getByRole('header', { name })).toBeOnTheScreen();
+    }
+  });
+
+  it('CL-3: says that waiting offers and requests end at once, and how others see you', async () => {
+    await render(<CloseAccountScreen />);
+    expect(screen.getByText(/Right away, anything waiting for an answer, to or from you, ends/)).toBeOnTheScreen();
+    expect(screen.getByText(/others see you as Someone/)).toBeOnTheScreen();
   });
 
   it('closes only after a final confirmation once every page has a home', async () => {
@@ -82,7 +124,7 @@ describe('US-SELF-07 closing an account', () => {
     expect(title).toBe('Close your account?');
     expect(body).toMatch(/14 days/);
     buttons!.find((b) => b.text === 'Yes, close my account')!.onPress!();
-    expect(mockRequest).toHaveBeenCalled();
+    expect(mockRequest).toHaveBeenCalledWith(false);
     alert.mockRestore();
   });
 

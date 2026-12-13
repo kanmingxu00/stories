@@ -7,9 +7,11 @@ import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi } from './co
  * database enforces permissions, so this layer only maps names and errors.
  */
 
-type PgError = { code?: string; message?: string; status?: number };
+type PgError = { code?: string; message?: string; hint?: string | null; status?: number };
 
 function kindFor(error: PgError): ApiErrorKind {
+  // The account is set to close (app.current_account).
+  if (error.hint === 'account_closing') return 'closing';
   switch (error.code) {
     case '42501':
       return 'forbidden';
@@ -128,7 +130,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     storyInvites: (storyId) => call('story_invites', { p_story: storyId }),
     revokeStoryInvite: (inviteId) => call('revoke_story_invite', { p_invite: inviteId }),
     accountClosure: () => call('account_closure'),
-    requestAccountClosure: () => call('request_account_closure'),
+    requestAccountClosure: (eraseOwnPage) => call('request_account_closure', { p_erase_own_page: eraseOwnPage ?? false }),
     cancelAccountClosure: () => call('cancel_account_closure'),
     erasePage: (profileId) => call('erase_page', { p_profile: profileId }),
   };
