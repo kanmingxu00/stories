@@ -4,12 +4,14 @@ import type { ReactElement } from 'react';
 
 import type { ProfileDetail, SentOffer } from '@/api/contract';
 import PersonScreen from '@/app/person/[id]/index';
+import { noteArrival } from '@/ui/arrival';
 
 const DAD_ID = '00000000-0000-4000-8000-000000000002';
 const ME = { id: 'acc-alex', selfProfileId: '00000000-0000-4000-8000-000000000001' };
 
 const mockProfile: { current: ProfileDetail } = { current: undefined as unknown as ProfileDetail };
 const mockCancel = jest.fn();
+const mockRefetch = jest.fn();
 
 /** Real react-query, so a failed cancel surfaces as mutation.error the way it does in the app. */
 const render = (ui: ReactElement) =>
@@ -42,7 +44,7 @@ jest.mock('@/api/hooks', () => {
     mentions: [],
   });
   return {
-    useProfile: () => ({ isPending: false, data: mockProfile.current, error: null }),
+    useProfile: () => ({ isPending: false, data: mockProfile.current, error: null, refetch: mockRefetch }),
     useStories: () => ({
       data: { pages: [{ items: [story(1), story(2), story(3)] }] },
       hasNextPage: false,
@@ -111,6 +113,7 @@ function order(...ids: string[]) {
 
 beforeEach(() => {
   mockCancel.mockReset();
+  mockRefetch.mockReset();
 });
 
 describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
@@ -182,5 +185,55 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
     mockProfile.current = dad({ pendingOffer: offer(), lastOfferAnswer: null });
     await render(<PersonScreen />);
     expect(screen.queryByText(/said no thanks|said they're not/)).toBeNull();
+  });
+});
+
+const helperAsk = { id: 'h1', email: 'priya@example.com', kind: 'manager' as const, keepSender: true, expiresAt: '2027-01-01T00:00:00Z' };
+
+describe('Who looks after Dad, from the header (TAP-R4-08, FN-R4-06, VC-R4-14)', () => {
+  it('US-MANAGE-01 the roles line brings the helper section up above the stories, without scrolling', async () => {
+    mockProfile.current = dad({ managers: [{ id: 'acc-sam', displayName: 'Sam Rivera' }] });
+    await render(<PersonScreen />);
+    expect(order('access-email', 'story-card')).toEqual(['story-card', 'access-email']);
+    const roles = screen.getByTestId('profile-roles');
+    expect(roles).toHaveTextContent('Looked after by you and Sam Rivera');
+    await fireEvent.press(roles);
+    expect(order('profile-roles', 'access-email', 'story-card')).toEqual(['profile-roles', 'access-email', 'story-card']);
+    expect(screen.getAllByTestId('access-email')).toHaveLength(1);
+  });
+
+  it('US-MANAGE-08 a failed Cancel ask shows the server message and refreshes the row away', async () => {
+    mockProfile.current = dad({ pendingHelpers: [helperAsk] });
+    mockCancel.mockRejectedValueOnce(new Error('This offer has ended.'));
+    mockRefetch.mockImplementation(async () => {
+      mockProfile.current = dad({ pendingHelpers: [], managers: [{ id: 'acc-priya', displayName: 'Priya Rivera' }] });
+    });
+    const view = await render(<PersonScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask' }));
+    expect(await screen.findByText('This offer has ended.')).toBeOnTheScreen();
+    await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
+    await view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <PersonScreen />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/Asked priya@example.com to help/)).toBeNull();
+  });
+
+  it('names the helper ask Cancel ask, not a bare Cancel', async () => {
+    mockProfile.current = dad({ pendingHelpers: [helperAsk] });
+    await render(<PersonScreen />);
+    expect(screen.getByRole('button', { name: 'Cancel ask' })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  });
+});
+
+describe('Arrival note (VC-R4-15)', () => {
+  it('US-CLAIM-11 Got it is a quiet ghost link, not a primary button', async () => {
+    mockProfile.current = dad();
+    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+    await render(<PersonScreen />);
+    expect(screen.getByText('This is your page now, Walter')).toBeOnTheScreen();
+    expect(screen.getByTestId('arrival-ok')).toHaveStyle({ backgroundColor: 'transparent' });
   });
 });
