@@ -79,14 +79,35 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       await stig.api.respondOffer(offer.id, false);
       expect(await kind(stig.api.getProfile(gran))).toBe('not_found');
       expect(await refusal(stig.api.respondOffer(offer.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
-      expect((await oona.api.getProfile(gran)).lastOfferAnswer).toMatchObject({ kind: 'manager', who: stig.email });
+      // Told in the helpers card, apart from any answer to handing the page over (consent/CR-1).
+      expect((await oona.api.getProfile(gran)).lastHelperAnswer).toMatchObject({ kind: 'manager', who: stig.email });
+      expect((await oona.api.getProfile(gran)).lastOfferAnswer).toBeNull();
 
       await oona.api.grantManager(gran, stig.email);
+      // Asked again: the old no is no longer the latest word.
+      expect((await oona.api.getProfile(gran)).lastHelperAnswer).toBeNull();
       const [again] = (await oona.api.getProfile(gran)).pendingHelpers ?? [];
       await oona.api.cancelOffer(again.id);
       expect((await stig.api.waiting()).offers).toEqual([]);
       expect(await refusal(stig.api.respondOffer(again.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
       expect(await managersOf(oona, gran)).toEqual([]);
+    });
+
+    it('US-MANAGE-08: letting someone help who was also asked ends the ask, so they are not shown as still waiting (consent/CR-2)', async () => {
+      const aunt = await oona.api.createProfile({ name: 'Ray Marsh', label: 'Uncle Ray' });
+      const id = await oona.api.createStory(draft(oona.selfId, `${tok('Uncle Ray', aunt)} sang.`, { title: 'Singing' }));
+      await oona.api.shareStory(id, stig.email);
+      await oona.api.grantManager(aunt, stig.email);
+      const rid = await stig.api.requestProfile(aunt, 'manage');
+      await oona.api.respondRequest(rid, true);
+
+      const page = await oona.api.getProfile(aunt);
+      expect(page.managers.map((m) => m.id)).toEqual([stig.accountId]);
+      expect(page.pendingHelpers).toEqual([]);
+      expect((await stig.api.waiting()).offers).toEqual([]);
+      // Stepping down doesn't bring the old ask back to life.
+      await stig.api.revokeManager(aunt, stig.accountId);
+      expect((await stig.api.waiting()).offers).toEqual([]);
     });
 
     it('US-MANAGE-02: a manager can tell stories as the profile and work on its stories, within the people they manage (was MGR-04)', async () => {

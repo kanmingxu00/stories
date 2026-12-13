@@ -172,6 +172,23 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       await alma.api.cancelOffer(again.id);
       expect((await alma.api.getProfile(ray)).lastOfferAnswer).toBeNull();
     });
+
+    it('US-CLAIM-06: a refused hand-over and a refused helper ask are each told, neither hiding the other (consent/CR-1)', async () => {
+      const aunt = await alma.api.createProfile({ name: 'Dev Rivera', label: 'Cousin Dev' });
+      const handOver = await alma.api.offerProfile(aunt, bea.email, 'owner', true);
+      await bea.api.respondOffer(handOver.id, false);
+      await alma.api.grantManager(aunt, cole.email);
+      const [ask] = (await cole.api.waiting()).offers.filter((o) => o.profileId === aunt);
+      await cole.api.respondOffer(ask.id, false);
+
+      const told = await alma.api.getProfile(aunt);
+      expect(told.lastOfferAnswer).toEqual({ kind: 'owner', who: bea.email, decidedAt: expect.any(String) });
+      expect(told.lastHelperAnswer).toEqual({ kind: 'manager', who: cole.email, decidedAt: expect.any(String) });
+      // Only the owner who asked is told.
+      await alma.api.grantManager(aunt, bea.email);
+      await acceptOffer(bea, aunt);
+      expect(await bea.api.getProfile(aunt)).toMatchObject({ lastOfferAnswer: null, lastHelperAnswer: null });
+    });
   });
 
   describe('requests', () => {

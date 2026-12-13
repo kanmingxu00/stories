@@ -275,10 +275,12 @@ function AccessCard({
     if (email.trim() && (await attempt(() => grant.mutateAsync({ profileId: profile.id, email })))) setEmail('');
   };
 
+  // Handing over takes the place of a waiting "this is you" / "look after them" offer (ux/F7).
+  const replaces = profile.pendingOffer ? `This replaces your offer to ${profile.pendingOffer.email}. ` : '';
   const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
     Alert.alert(
       `Hand over ${profile.name}'s page to ${name}?`,
-      `Nothing changes until ${name} says yes. Then ${name} becomes the owner and decides who else can help, and you won't be able to open this page unless they add you back.`,
+      `${replaces}Nothing changes until ${name} says yes. Then ${name} becomes the owner and decides who else can help, and you won't be able to open this page unless they add you back.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -334,6 +336,8 @@ function AccessCard({
           />
         </Row>
       ))}
+      {/* A no to helping is told here, on any page the owner looks after (consent/CR-1, G3). */}
+      {isOwner && profile.lastHelperAnswer ? <Text muted>{refusedLine(profile.lastHelperAnswer, heading)}</Text> : null}
       {helpers.length > 0 ? (
         <Text variant="caption" muted>
           {"We don't send them anything, so let them know. They can say yes under You when they sign in to Stories with that email."}
