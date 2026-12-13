@@ -3,7 +3,8 @@ import { ActivityIndicator, Alert } from 'react-native';
 
 import { useRestoreVersion, useStoryHistory } from '@/api/hooks';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
-import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
+import { Button, Card, Screen, Text } from '@/ui/components';
+import { CantOpen } from '@/ui/ErrorState';
 import { MentionText } from '@/ui/story';
 
 export default function HistoryScreen() {
@@ -21,7 +22,7 @@ export default function HistoryScreen() {
   if (!history.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={history.error?.message ?? "You can't see this story's history."} />
+        <CantOpen body={history.error?.message ?? "You can't see this story's history."} />
       </Screen>
     );
   }
@@ -33,7 +34,7 @@ export default function HistoryScreen() {
   return (
     <Screen subtitle="Every change is kept. Restoring copies an old version forward.">
       {versions.map((v) => {
-        const heading = `Version ${v.number}${v.id === currentId ? ' · current' : ''}`.toUpperCase();
+        const heading = `Version ${v.number}${v.id === currentId ? ' · current' : ''}`;
         if (v.kind === 'deleted') {
           return (
             <Card key={v.id}>

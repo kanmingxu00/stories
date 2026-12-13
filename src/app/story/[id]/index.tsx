@@ -15,14 +15,16 @@ import {
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, Chip, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
-import { MentionText, StoryMeta } from '@/ui/story';
+import { Button, Card, EmptyState, Field, Row, Screen, Text } from '@/ui/components';
+import { CantOpen } from '@/ui/ErrorState';
+import { SavedNote } from '@/ui/NextStory';
+import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
 
 export default function StoryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, saved } = useLocalSearchParams<{ id: string; saved?: string }>();
   const story = useStory(id);
 
   if (story.isPending) {
@@ -35,11 +37,11 @@ export default function StoryScreen() {
   if (!story.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
+        <CantOpen body={story.error?.message ?? "This story doesn't exist or you don't have access."} />
       </Screen>
     );
   }
-  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : <LiveStoryView story={story.data} />;
+  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : <LiveStoryView story={story.data} saved={saved === '1'} />;
 }
 
 function DeletedStoryView({ story }: { story: DeletedStory }) {
@@ -91,31 +93,26 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
   );
 }
 
-function LiveStoryView({ story }: { story: LiveStory }) {
+function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) {
   const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
 
   return (
     <Screen>
+      {saved && story.createdByMe ? <SavedNote people={story.people} /> : null}
       <View style={{ gap: space.sm }}>
         <StoryMeta story={story} />
-        {story.title ? <Text variant="display">{story.title}</Text> : null}
+        {story.title ? (
+          <Text variant="display" accessibilityRole="header">
+            {story.title}
+          </Text>
+        ) : null}
       </View>
       <MentionText body={story.body} openable={openable} />
       <Row style={{ flexWrap: 'wrap' }}>
         {story.people.map((p) => (
-          <Chip
-            key={p.id}
-            label={p.isSelf ? 'You' : p.displayName}
-            onPress={
-              p.canOpen
-                ? () => router.push(`/person/${p.id}`)
-                : p.isSelf
-                  ? undefined
-                  : () => router.push({ pathname: '/ask/[id]', params: { id: p.id, name: p.displayName } })
-            }
-          />
+          <StoryPersonChip key={p.id} person={p} />
         ))}
       </Row>
       <Text variant="caption" muted>
@@ -134,7 +131,9 @@ function ReaderNote({ story }: { story: LiveStory }) {
   const leave = useUnshareStory();
   return (
     <Card>
-      <Text variant="heading">Shared with you</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Shared with you
+      </Text>
       <Text muted>{readerNote(story.sharedByName ?? null)}</Text>
       <Button
         testID="leave-story"
@@ -158,9 +157,20 @@ function SharingCard({ story }: { story: LiveStory }) {
   const [error, setError] = useState<string | null>(null);
   const members = audience.data ?? [];
   const typed = email.trim().length > 0;
+  const send = () =>
+    typed &&
+    share.mutateAsync({ storyId: story.id, email: email.trim() }).then(
+      () => {
+        setEmail('');
+        setError(null);
+      },
+      (e: Error) => setError(e.message),
+    );
   return (
     <Card>
-      <Text variant="heading">Who can see it</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Who can see it
+      </Text>
       <Text muted>{audienceSentence(story.lookedAfterBy ?? [])}</Text>
       {audience.isError ? (
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -192,6 +202,9 @@ function SharingCard({ story }: { story: LiveStory }) {
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="cousin@example.com"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={send}
             hint={shareHint}
             error={error ?? undefined}
           />
@@ -201,15 +214,7 @@ function SharingCard({ story }: { story: LiveStory }) {
             small
             label="Share"
             disabled={!typed}
-            onPress={() =>
-              share.mutateAsync({ storyId: story.id, email: email.trim() }).then(
-                () => {
-                  setEmail('');
-                  setError(null);
-                },
-                (e: Error) => setError(e.message),
-              )
-            }
+            onPress={send}
           />
         </View>
       ) : null}

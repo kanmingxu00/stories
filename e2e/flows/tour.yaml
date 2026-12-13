@@ -4,7 +4,7 @@
 # Rhea (cousin, becomes a reader). Clips land in e2e/artifacts/*.mp4.
 appId: host.exp.Exponent
 name: Stories tour
-# Feed cards are one accessibility element labelled "Story: <title>".
+# Feed cards are one accessibility element whose label starts "Story: <title>." (then date, teller, audience).
 ---
 # --- Setup, not recorded: Sam and Rhea already have accounts -------------
 - runFlow: common/open_app.yaml
@@ -38,7 +38,8 @@ name: Stories tour
     env:
       NAME: Alex
 - extendedWaitUntil:
-    visible: "No stories yet"
+    visible:
+      id: "starter-question"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -104,8 +105,8 @@ name: Stories tour
 
 # --- 03 A story about Dad (it must mention someone) ------------------------
 - startRecording: e2e/artifacts/03-story-about-dad
-- tapOn: "Dad"
-- tapOn: "Tell a story about Dad"
+- tapOn: "Dad(, .*)?"
+- tapOn: "Write a story about Dad"
 - runFlow:
     file: common/focus.yaml
     env:
@@ -141,7 +142,7 @@ name: Stories tour
     env:
       ROUTE: /people
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - tapOn: "Write down a story Dad told"
 - runFlow:
     file: common/focus.yaml
@@ -189,7 +190,7 @@ name: Stories tour
       ROUTE: /
       TAB: Home
 - extendedWaitUntil:
-    visible: "Story: Saturday biscuits"
+    visible: "Story: Saturday biscuits\\..*"
     timeout: 10000
 - tapOn: "When it happened"
 - waitForAnimationToEnd
@@ -198,9 +199,9 @@ name: Stories tour
     env:
       ROUTE: /people
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - extendedWaitUntil:
-    visible: "Story: Saturday biscuits"
+    visible: "Story: Saturday biscuits\\..*"
     timeout: 10000
 - tapOn:
     id: "story-options"
@@ -212,7 +213,7 @@ name: Stories tour
 
 # --- 06 Editing and history ---------------------------------------------------
 - startRecording: e2e/artifacts/06-editing-and-history
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - tapOn:
     id: "edit-story"
 - runFlow:
@@ -232,11 +233,11 @@ name: Stories tour
     timeout: 10000
 - tapOn: "History \\(2\\)"
 - extendedWaitUntil:
-    visible: "VERSION 1"
+    visible: "Version 1"
     timeout: 10000
 - tapOn: "Restore this version"
 - extendedWaitUntil:
-    visible: "VERSION 3 · CURRENT"
+    visible: "Version 3 · current"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -248,7 +249,7 @@ name: Stories tour
     env:
       ROUTE: /
       TAB: Home
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "share-email"
@@ -274,10 +275,10 @@ name: Stories tour
     env:
       EMAIL: ${C_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
-- assertNotVisible: "Story: Saturday biscuits"
-- tapOn: "Story: Fishing at the lake"
+- assertNotVisible: "Story: Saturday biscuits\\..*"
+- tapOn: "Story: Fishing at the lake\\..*"
 - extendedWaitUntil:
     visible: "Shared with you"
     timeout: 10000
@@ -304,7 +305,7 @@ name: Stories tour
     env:
       ROUTE: /people
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "access-email"
@@ -324,7 +325,7 @@ name: Stories tour
     env:
       EMAIL: ${B_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Saturday biscuits"
+    visible: "Story: Saturday biscuits\\..*"
     timeout: 15000
 - runFlow:
     file: common/tab.yaml
@@ -345,9 +346,9 @@ name: Stories tour
     env:
       EMAIL: ${A_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Saturday biscuits"
+    visible: "Story: Saturday biscuits\\..*"
     timeout: 15000
-- tapOn: "Story: Saturday biscuits"
+- tapOn: "Story: Saturday biscuits\\..*"
 - scrollUntilVisible:
     element: "Delete"
 - tapOn: "Delete"
@@ -371,9 +372,9 @@ name: Stories tour
     env:
       EMAIL: ${C_EMAIL}
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 # Rhea has no nickname for Dad, so she sees his real name.
 - tapOn: "Walter Rivera"
 - extendedWaitUntil:
@@ -410,7 +411,7 @@ name: Stories tour
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element: "Manager: Rhea"
 - waitForAnimationToEnd
@@ -454,7 +455,7 @@ name: Stories tour
     timeout: 15000
 - tapOn: "OK"
 - extendedWaitUntil:
-    visible: "Story: Fishing at the lake"
+    visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
 - tapOn:
     point: "9%,9%"

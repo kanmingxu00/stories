@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import type { StorySort } from '@/api/contract';
 import { useStories } from '@/api/hooks';
-import { Button, EmptyState, Screen, Segmented } from '@/ui/components';
+import { Screen, Segmented } from '@/ui/components';
+import { StarterQuestion } from '@/ui/NextStory';
 import { StoryList } from '@/ui/story';
 import { WaitingBanner } from '@/ui/Waiting';
 
@@ -28,13 +28,10 @@ export default function HomeScreen() {
         hasNextPage={stories.hasNextPage}
         isFetchingNextPage={stories.isFetchingNextPage}
         fetchNextPage={() => stories.fetchNextPage()}
-        empty={
-          <EmptyState
-            title="No stories yet"
-            body="Start with someone you love. Every story here is about another person."
-            action={<Button label="Write a story" onPress={() => router.push('/create')} />}
-          />
-        }
+        error={stories.error}
+        nextPageFailed={stories.isFetchNextPageError}
+        refetch={() => stories.refetch()}
+        empty={<StarterQuestion />}
       />
     </Screen>
   );

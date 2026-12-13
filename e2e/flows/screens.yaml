@@ -16,17 +16,17 @@ name: Stories screens
     env:
       EMAIL: sam@example.com
 - scrollUntilVisible:
-    element: "Story: Saturday mornings in the kitchen"
+    element: "Story: Saturday mornings in the kitchen\\..*"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 02-home-sam
-- tapOn: "Story: Saturday mornings in the kitchen"
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
-    element: "June Rivera"
+    element: "Ask about June Rivera"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 03-story-coowner-sam
-- tapOn: "June Rivera"
+- tapOn: "Ask about June Rivera"
 - scrollUntilVisible:
     element:
       id: "send-ask"
@@ -46,6 +46,11 @@ name: Stories screens
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 05-ask-sent
+- scrollUntilVisible:
+    element:
+      id: "ask-done"
+    centerElement: true
+    timeout: 20000
 - tapOn:
     id: "ask-done"
 - waitForAnimationToEnd
@@ -72,9 +77,15 @@ name: Stories screens
     visibilityPercentage: 30
     timeout: 60000
     direction: UP
+# Bring it fully clear of the status bar: a tap there only scrolls to the top.
+- scrollUntilVisible:
+    element: ".* waiting for you"
+    centerElement: true
+    timeout: 20000
+    direction: UP
 - tapOn: ".* waiting for you"
 - scrollUntilVisible:
-    element: "WAITING FOR YOU"
+    element: "Waiting for you"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 12-you-waiting
@@ -85,13 +96,13 @@ name: Stories screens
     env:
       TAB: People
 - scrollUntilVisible:
-    element: "Dad"
+    element: "Dad(, .*)?"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 14-people
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
-    element: "Tell a story about Dad"
+    element: "Write a story about Dad"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 15-person
@@ -139,10 +150,10 @@ name: Stories screens
     env:
       TAB: Home
 - scrollUntilVisible:
-    element: "Story: Fishing at the lake"
+    element: "Story: Fishing at the lake\\..*"
     visibilityPercentage: 30
     timeout: 60000
-- tapOn: "Story: Fishing at the lake"
+- tapOn: "Story: Fishing at the lake\\..*"
 - scrollUntilVisible:
     element:
       id: "edit-story"
@@ -157,7 +168,7 @@ name: Stories screens
     timeout: 60000
 - tapOn: "History \\(2\\)"
 - scrollUntilVisible:
-    element: "VERSION 1"
+    element: "Version 1"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 23-history
@@ -183,7 +194,7 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: Create
+      TAB: Write
 - scrollUntilVisible:
     element:
       id: "story-body"
@@ -217,11 +228,10 @@ name: Stories screens
     timeout: 60000
 - tapOn:
     id: "submit-story"
-- scrollUntilVisible:
-    element:
-      id: "edit-story"
-    visibilityPercentage: 30
-    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "saved-note"
+    timeout: 15000
 - takeScreenshot: 36-story-just-saved
 - scrollUntilVisible:
     element: "Delete"
@@ -254,7 +264,7 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: People
-- tapOn: "Dad"
+- tapOn: "Dad(, .*)?"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -325,7 +335,8 @@ name: Stories screens
 - inputText: "Priya"
 - pressKey: Enter
 - scrollUntilVisible:
-    element: "No stories yet"
+    element:
+      id: "starter-question"
     visibilityPercentage: 30
     timeout: 60000
 - takeScreenshot: 32-home-empty
@@ -337,7 +348,7 @@ name: Stories screens
 - runFlow:
     file: common/tab.yaml
     env:
-      TAB: Create
+      TAB: Write
 - takeScreenshot: 34-create-empty
 - runFlow:
     file: common/tab.yaml

@@ -7,7 +7,7 @@ import { useOfferProfile, useProfile } from '@/api/hooks';
 import { Button, Field, Row, Screen, Segmented, Text } from '@/ui/components';
 import { space, useTheme } from '@/ui/theme';
 
-/** Give a profile to someone: the person themselves, or someone to look after them. */
+/** Hand a page over: to the person it is about, or to someone to look after them. */
 export default function GiveProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const profile = useProfile(id);
@@ -23,18 +23,19 @@ export default function GiveProfileScreen() {
   };
 
   return (
-    <Screen title={`Give ${name} their profile`}>
+    <Screen title={`Hand over ${name}'s page`}>
       <Segmented
-        label="Who it's for"
+        label="Hand it to"
         value={kind}
         onChange={setKind}
         options={[
-          { value: 'claim', label: `${name} themselves` },
-          { value: 'owner', label: 'Someone else' },
+          { value: 'claim', label: name },
+          { value: 'owner', label: `Someone to look after ${name}` },
         ]}
       />
       <Field
         testID="give-email"
+        autoFocus
         label={kind === 'claim' ? `${name}'s email` : 'Their email'}
         value={email}
         onChangeText={setEmail}

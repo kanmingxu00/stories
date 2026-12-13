@@ -29,12 +29,6 @@ const ratio = (a, b) => {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 };
-// Composite fg at alpha over bg (for the 0.45 disabled opacity, logged only).
-const over = (fg, bg, a) =>
-  '#' + [1, 3, 5].map((i) => {
-    const f = parseInt(fg.slice(i, i + 2), 16), b = parseInt(bg.slice(i, i + 2), 16);
-    return Math.round(f * a + b * (1 - a)).toString(16).padStart(2, '0');
-  }).join('');
 
 // [foreground, background, threshold, kind]
 const text = ['text', 'textMuted', 'accent', 'mention', 'danger', 'success'];
@@ -44,6 +38,7 @@ for (const f of text) for (const g of grounds) pairs.push([f, g, 4.5, 'text (3.0
 pairs.push(['accentText', 'accent', 4.5, 'text on filled primary']);
 pairs.push(['accentText', 'danger', 4.5, 'text on filled danger (if used)']);
 for (const g of ['surface', 'background', 'surfaceSunken']) pairs.push(['border', g, 3.0, 'boundary (WCAG 1.4.11, if only cue)']);
+for (const g of ['surface', 'background']) pairs.push(['inputBorder', g, 3.0, 'text field edge (WCAG 1.4.11, only cue)']);
 pairs.push(['surface', 'background', 3.0, 'card edge vs page (if only cue)']);
 pairs.push(['accentSoft', 'surface', 3.0, 'chip fill vs card (if only cue)']);
 pairs.push(['accent', 'accentSoft', 3.0, 'selected vs unselected chip fill']);
@@ -58,12 +53,9 @@ for (const scheme of ['light', 'dark']) {
     const res = r >= th ? 'PASS' : th === 4.5 && r >= 3 ? 'LARGE-ONLY' : 'FAIL';
     console.log(`| ${f} | ${g} | ${p[f]} | ${p[g]} | ${r.toFixed(2)} | ${th} | ${kind} | ${res} |`);
   }
-  // Disabled Button: the whole Pressable is at opacity 0.45 (components.tsx), composited over the page.
+  // Disabled Button: neutral surfaceSunken fill with a textMuted label (components.tsx); its weight vs the page.
   for (const page of ['background', 'surface']) {
-    const fill = over(p.accent, p[page], 0.45);
-    const fg = over(p.accentText, p[page], 0.45);
-    console.log(`| accentText @0.45 | accent @0.45 on ${page} | ${fg} | ${fill} | ${ratio(fg, fill).toFixed(2)} | exempt | disabled primary (logged only) | EXEMPT |`);
-    console.log(`| accent @0.45 fill | ${page} | ${fill} | ${p[page]} | ${ratio(fill, p[page]).toFixed(2)} | - | disabled primary visual weight vs page (for squint test) | INFO |`);
+    console.log(`| surfaceSunken fill | ${page} | ${p.surfaceSunken} | ${p[page]} | ${ratio(p.surfaceSunken, p[page]).toFixed(2)} | - | disabled button visual weight vs page (for squint test) | INFO |`);
   }
 }
 

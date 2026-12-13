@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 
-import type { LiveStory, Story } from '@/api/contract';
+import type { LiveStory, Story, StoryPerson } from '@/api/contract';
 import { parseBody } from '@/domain/mentions';
-import { formatOccurred, formatTimestamp } from '@/domain/occurred';
+import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
 
-import { Button, Card, Text } from './components';
+import { Button, Card, Chip, Text } from './components';
+import { LoadError } from './ErrorState';
 import { space, useTheme } from './theme';
 
 /** Story body with mentions highlighted; ids in `openable` are tappable. */
@@ -28,7 +29,8 @@ export function MentionText({
           <Text
             key={i}
             variant="body"
-            style={{ color: t.mention, fontWeight: '600' }}
+            // Only a name that opens a profile looks like a link (G2.5).
+            style={{ color: t.mention, fontWeight: '600', textDecorationLine: canOpen ? 'underline' : undefined }}
             accessibilityRole={canOpen ? 'link' : undefined}
             onPress={canOpen ? () => router.push(`/person/${seg.profileId}`) : undefined}>
             {seg.display}
@@ -53,6 +55,38 @@ export function StoryMeta({ story }: { story: LiveStory }) {
   );
 }
 
+/**
+ * Who can see a story, on cards a co-owner sees. The list does not carry the
+ * audience, so this names every group the server lets read it and is never
+ * narrower (G1.2). Readers are not told the audience (decisions.md, 2026-11-26).
+ */
+export const cardAudience = "Visible to the people in it, anyone it's shared with, and whoever looks after them.";
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>". */
+export function storyCardLabel(story: LiveStory): string {
+  const parts = [
+    `Story: ${story.title || 'Untitled'}.`,
+    `${capitalise(spokenOccurred(story.occurred))}, told by ${tellerName(story)}.`,
+    story.access === 'reader' ? 'Shared with you.' : cardAudience,
+  ];
+  if (story.versionCount > 1) parts.push('Edited.');
+  return parts.join(' ');
+}
+
+/** A person in a story: opens their page, offers to ask about them, or is just a name (D9). */
+export function StoryPersonChip({ person }: { person: StoryPerson }) {
+  if (person.isSelf) return <Chip label="You" />;
+  if (person.canOpen) return <Chip label={person.displayName} onPress={() => router.push(`/person/${person.id}`)} />;
+  return (
+    <Chip
+      label={`Ask about ${person.displayName}`}
+      onPress={() => router.push({ pathname: '/ask/[id]', params: { id: person.id, name: person.displayName } })}
+    />
+  );
+}
+
 export function StoryCard({ story }: { story: Story }) {
   const t = useTheme();
   const open = () => router.push(`/story/${story.id}`);
@@ -69,9 +103,9 @@ export function StoryCard({ story }: { story: Story }) {
     );
   }
   return (
-    <Card onPress={open} accessibilityLabel={`Story: ${story.title || 'Untitled'}`}>
+    <Card onPress={open} accessibilityLabel={storyCardLabel(story)}>
       {story.access === 'reader' ? (
-        <Text variant="caption" color="accent" style={{ fontWeight: '600' }}>
+        <Text variant="ui" color="accent" style={{ fontWeight: '600' }}>
           Shared with you
         </Text>
       ) : null}
@@ -85,6 +119,11 @@ export function StoryCard({ story }: { story: Story }) {
           Edited
         </Text>
       ) : null}
+      {story.access !== 'reader' ? (
+        <Text variant="ui" muted>
+          {cardAudience}
+        </Text>
+      ) : null}
     </Card>
   );
 }
@@ -96,14 +135,23 @@ export function StoryList({
   isFetchingNextPage,
   fetchNextPage,
   empty,
+  error,
+  nextPageFailed,
+  refetch,
 }: {
   pages: { items: Story[] }[] | undefined;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => void;
   empty: React.ReactNode;
+  /** The query's error: the first page or a later one failed to load (US-OFFLINE-01). */
+  error?: Error | null;
+  /** Only "Load more" itself failed (React Query's isFetchNextPageError), not a background refresh. */
+  nextPageFailed?: boolean;
+  refetch?: () => void;
 }) {
   const stories = pages?.flatMap((p) => p.items) ?? [];
+  if (!pages && error && refetch) return <LoadError what="stories" onRetry={refetch} />;
   if (!pages) return <ActivityIndicator />;
   if (stories.length === 0) return <>{empty}</>;
   return (
@@ -111,14 +159,20 @@ export function StoryList({
       {stories.map((s) => (
         <StoryCard key={s.id} story={s} />
       ))}
-      {hasNextPage ? (
+      {hasNextPage && (nextPageFailed ?? !!error) && !isFetchingNextPage ? (
+        <LoadError what="more stories" onRetry={fetchNextPage} />
+      ) : hasNextPage ? (
         <Button
           kind="secondary"
           label={isFetchingNextPage ? 'Loading…' : 'Load more'}
           disabled={isFetchingNextPage}
           onPress={fetchNextPage}
         />
-      ) : null}
+      ) : (
+        <Text variant="caption" muted style={{ textAlign: 'center' }}>
+          That&apos;s every story for now.
+        </Text>
+      )}
     </>
   );
 }

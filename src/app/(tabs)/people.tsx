@@ -5,13 +5,18 @@ import { ActivityIndicator, View } from 'react-native';
 import type { ProfileSummary } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { Button, Card, EmptyState, Field, Screen, SectionHeader, Text } from '@/ui/components';
+import { rememberedLine } from '@/ui/Remembered';
+import { LoadError } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
 
 function PersonRow({ profile }: { profile: ProfileSummary }) {
   const title = profile.isSelf ? 'You' : (profile.label ?? profile.name);
-  const subtitle = profile.label || profile.isSelf ? profile.name : null;
+  const named = profile.label || profile.isSelf ? profile.name : null;
+  const remembered = rememberedLine(profile);
+  const subtitle = named && remembered ? `${named} · ${remembered}` : (named ?? remembered);
   return (
-    <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={title}>
+    // The label carries everything the row shows, since it replaces the children for VoiceOver (US-A11Y-02).
+    <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}>
       <View style={{ gap: 2 }}>
         <Text variant="heading">{title}</Text>
         {subtitle ? (
@@ -39,6 +44,8 @@ export default function PeopleScreen() {
       <Button label="Add a person" onPress={() => router.push('/person/new')} />
       <Field label="Search" value={query} onChangeText={setQuery} placeholder="Name or relationship" />
       {profiles.isPending ? <ActivityIndicator /> : null}
+      {profiles.error && !profiles.data ? <LoadError what="people" onRetry={() => profiles.refetch()} /> : null}
+      {q && profiles.data && all.length === 0 ? <Text muted>No one matches “{query.trim()}”.</Text> : null}
       {owned.length > 0 ? (
         <View style={{ gap: space.sm }}>
           <SectionHeader title="Profiles you own" />

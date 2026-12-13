@@ -1,0 +1,118 @@
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+
+import type { LiveStory, StoryPerson } from '@/api/contract';
+import { Chip, SectionHeader } from '@/ui/components';
+import { MentionText, StoryCard, StoryPersonChip, storyCardLabel } from '@/ui/story';
+
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
+
+const DAD = '00000000-0000-4000-8000-000000000002';
+const JUNE = '00000000-0000-4000-8000-000000000004';
+
+const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never) ?? {};
+
+function story(over: Partial<LiveStory> = {}): LiveStory {
+  return {
+    id: 's1',
+    isDeleted: false,
+    title: 'Fishing at the lake',
+    body: `We went out early with @[Dad](p:${DAD}).`,
+    occurred: { from: { year: 1962 }, circa: true },
+    tellerProfileId: DAD,
+    createdAt: '2026-01-01T00:00:00Z',
+    createdByName: 'Alex Rivera',
+    createdByMe: true,
+    versionCount: 1,
+    lastEditedAt: '2026-01-01T00:00:00Z',
+    lastEditorName: 'Alex Rivera',
+    lastEditedByMe: true,
+    currentVersionId: 'v1',
+    people: [{ id: DAD, displayName: 'Dad', isTeller: true, isSelf: false, canOpen: true }],
+    access: 'coowner',
+    canShare: true,
+    canPurge: true,
+    ...over,
+  };
+}
+
+beforeEach(() => mockPush.mockClear());
+
+describe('US-A11Y-02: a story card is read from its parts', () => {
+  it('names the title, the spoken date, the teller and who can see it', async () => {
+    await render(<StoryCard story={story()} />);
+    const card = screen.getByRole('button', { name: /^Story: Fishing at the lake\./ });
+    const label = card.props.accessibilityLabel as string;
+    expect(label).toMatch(/Around 1962, told by Dad\./);
+    expect(label).not.toMatch(/c\. 1962/);
+    expect(label).toMatch(/Visible to the people in it/);
+  });
+
+  it('a reader card is read as shared with you, and nothing about who else', () => {
+    const label = storyCardLabel(story({ access: 'reader', canShare: false }));
+    expect(label).toBe('Story: Fishing at the lake. Around 1962, told by Dad. Shared with you.');
+  });
+
+  it('section headers, not just screen titles, are headings', async () => {
+    await render(<SectionHeader title="Stories" />);
+    expect(screen.getByRole('header', { name: 'Stories' })).toBeTruthy();
+  });
+
+  it('an openable mention looks like a link; one that cannot be opened does not', async () => {
+    const body = `With @[Dad](p:${DAD}) and @[Grandma](p:${JUNE}).`;
+    await render(<MentionText body={body} openable={new Set([DAD])} />);
+    expect(flat(screen.getByRole('link', { name: 'Dad' })).textDecorationLine).toBe('underline');
+    expect(flat(screen.getByText('Grandma')).textDecorationLine).toBeUndefined();
+  });
+});
+
+describe('US-HOME-04: every card says who can see it, in readable type', () => {
+  it('a co-owner card carries an audience line of at least 15 pt', async () => {
+    await render(<StoryCard story={story()} />);
+    const line = screen.getByText(/^Visible to the people in it/);
+    expect(flat(line).fontSize).toBeGreaterThanOrEqual(15);
+  });
+
+  it('a reader card says only "Shared with you", at least 15 pt', async () => {
+    await render(<StoryCard story={story({ access: 'reader', canShare: false })} />);
+    expect(flat(screen.getByText('Shared with you')).fontSize).toBeGreaterThanOrEqual(15);
+    expect(screen.queryByText(/Visible to/)).toBeNull();
+  });
+});
+
+describe('US-CLAIM-06: a chip says what it does', () => {
+  const person = (over: Partial<StoryPerson>): StoryPerson => ({
+    id: JUNE,
+    displayName: 'June Rivera',
+    isTeller: false,
+    isSelf: false,
+    canOpen: false,
+    ...over,
+  });
+
+  it('a profile the viewer cannot open offers a visible "Ask about" verb', async () => {
+    await render(<StoryPersonChip person={person({})} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Ask about June Rivera' }));
+    expect(screen.getByText('Ask about June Rivera')).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/ask/[id]', params: { id: JUNE, name: 'June Rivera' } });
+  });
+
+  it('a profile the viewer can open keeps the plain name and opens it', async () => {
+    await render(<StoryPersonChip person={person({ id: DAD, displayName: 'Dad', canOpen: true })} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    expect(mockPush).toHaveBeenCalledWith(`/person/${DAD}`);
+  });
+
+  it('the viewer themself is a plain name, not a button', async () => {
+    await render(<StoryPersonChip person={person({ isSelf: true })} />);
+    expect(screen.getByText('You')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a chip with nothing to do renders as a plain name', async () => {
+    await render(<Chip label="Grandma" />);
+    expect(screen.getByText('Grandma')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

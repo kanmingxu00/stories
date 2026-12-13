@@ -29,7 +29,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
   });
 
   describe('managers', () => {
-    it('US-MGR-01: the owner adds a manager by their Stories email, and the profile and its stories appear for them', async () => {
+    it('US-MANAGE-01: the owner adds a manager by their Stories email, and the profile and its stories appear for them (was MGR-01)', async () => {
       expect(await kind(hank.api.getProfile(dad))).toBe('not_found');
       await oona.api.grantManager(dad, hank.email);
 
@@ -40,13 +40,13 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await visibleTitles(hank.api, dad)).toEqual(['Fishing']);
     });
 
-    it('US-MGR-02: a profile can have several managers; emails match whatever their case or spacing', async () => {
+    it('US-MANAGE-01: a profile can have several managers; emails match whatever their case or spacing (was MGR-02)', async () => {
       await oona.api.grantManager(dad, `  ${sol.email.toUpperCase()} `);
       expect(await managersOf(oona, dad)).toEqual([hank.accountId, sol.accountId]);
       expect(await roleOf(sol, dad)).toBe('manager');
     });
 
-    it('US-MGR-03: adding a manager fails clearly for an unknown email or someone who already has access', async () => {
+    it('US-MANAGE-01: adding a manager fails clearly for an unknown email or someone who already has access (was MGR-03)', async () => {
       expect(await refusal(oona.api.grantManager(dad, 'nobody-here@test.local'))).toEqual({
         kind: 'invalid',
         message: 'No Stories account uses that email yet.',
@@ -57,7 +57,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await managersOf(oona, dad)).toEqual([hank.accountId, sol.accountId]);
     });
 
-    it('US-MGR-04: a manager can tell stories as the profile and work on its stories, within the people they manage', async () => {
+    it('US-MANAGE-02: a manager can tell stories as the profile and work on its stories, within the people they manage (was MGR-04)', async () => {
       // In Dad's voice, about Hank himself.
       const told = await hank.api.createStory(draft(dad, `${tok('young Hank', hank.selfId)} fixed my radio.`, { title: 'Radio' }));
       expect(await oona.api.getStory(told)).toMatchObject({ tellerProfileId: dad, createdByName: 'Hank', createdByMe: false });
@@ -75,7 +75,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await oona.api.getStory(fishing)).toMatchObject({ isDeleted: false, versionCount: 4, lastEditorName: 'Hank' });
     });
 
-    it('US-MGR-05: a manager cannot change who has access', async () => {
+    it('US-MANAGE-03: a manager cannot change who has access (was MGR-05)', async () => {
       expect(await kind(hank.api.grantManager(dad, stig.email))).toBe('forbidden');
       expect(await kind(hank.api.revokeManager(dad, sol.accountId))).toBe('forbidden');
       expect(await kind(hank.api.transferOwnership(dad, { email: hank.email }))).toBe('forbidden');
@@ -86,14 +86,14 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await roleOf(oona, dad)).toBe('owner');
     });
 
-    it('US-MGR-06: the owner cannot be removed, by anyone', async () => {
+    it('US-MANAGE-04: the owner cannot be removed, by anyone (was MGR-06)', async () => {
       const refused = { kind: 'forbidden', message: "The owner can't be removed; transfer ownership instead." };
       expect(await refusal(hank.api.revokeManager(dad, oona.accountId))).toEqual(refused);
       expect(await refusal(oona.api.revokeManager(dad, oona.accountId))).toEqual(refused);
       expect(await roleOf(oona, dad)).toBe('owner');
     });
 
-    it('US-MGR-07: a manager can step down', async () => {
+    it('US-MANAGE-04: a manager can step down (was MGR-07)', async () => {
       await sol.api.revokeManager(dad, sol.accountId);
       expect(await kind(sol.api.getProfile(dad))).toBe('not_found');
       expect(await roleOf(sol, dad)).toBeNull();
@@ -101,7 +101,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await managersOf(oona, dad)).toEqual([hank.accountId]);
     });
 
-    it('US-MGR-08: the owner removes a manager and their access ends at once', async () => {
+    it('US-MANAGE-04: the owner removes a manager and their access ends at once (was MGR-08)', async () => {
       await oona.api.revokeManager(dad, hank.accountId);
       expect(await managersOf(oona, dad)).toEqual([]);
       expect(await kind(hank.api.getProfile(dad))).toBe('not_found');
@@ -117,7 +117,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await refusal(oona.api.revokeManager(dad, nobody()))).toEqual(notManager);
     });
 
-    it('US-MGR-09: a removed manager keeps the stories that involve their own profile, and nothing else', async () => {
+    it('US-MANAGE-05: a removed manager keeps the stories that involve their own profile, and nothing else (was MGR-09)', async () => {
       // "Radio" and "Ladder" both involve Hank's own profile.
       expect((await visibleTitles(hank.api)).sort()).toEqual(['Ladder', 'Radio']);
       const radio = (await hank.api.listStories({ sort: 'created', direction: 'asc' })).items[0];
@@ -129,7 +129,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
   });
 
   describe('handing over', () => {
-    it('US-OWN-01: only the owner can hand a profile over, and only to a real, different account', async () => {
+    it('US-CLAIM-01: only the owner can hand a profile over, and only to a real, different account (was OWN-01)', async () => {
       expect(await kind(stig.api.transferOwnership(dad, { email: stig.email }))).toBe('forbidden');
       expect(await refusal(oona.api.transferOwnership(dad, { email: oona.email }))).toEqual({ kind: 'invalid', message: 'You already own this profile.' });
       expect(await refusal(oona.api.transferOwnership(dad, { accountId: oona.accountId }))).toEqual({ kind: 'invalid', message: 'You already own this profile.' });
@@ -141,7 +141,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await roleOf(oona, dad)).toBe('owner');
     });
 
-    it('US-OWN-02: handing over by email makes them the owner; the previous owner keeps no access', async () => {
+    it('US-CLAIM-02: handing over by email makes them the owner; the previous owner keeps no access (was OWN-02)', async () => {
       await oona.api.transferOwnership(dad, { email: hank.email });
 
       const detail = await hank.api.getProfile(dad);
@@ -157,13 +157,13 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await kind(oona.api.listStories({ profileId: dad, sort: 'created', direction: 'desc' }))).toBe('not_found');
     });
 
-    it('US-OWN-03: handing over one profile leaves my other profiles alone', async () => {
+    it('US-CLAIM-04: handing over one profile leaves my other profiles alone (was OWN-03)', async () => {
       expect(await roleOf(oona, gran)).toBe('owner');
       expect(await roleOf(oona, oona.selfId)).toBe('owner');
       expect(await kind(hank.api.getProfile(gran))).toBe('not_found');
     });
 
-    it('US-OWN-04: the previous owner still sees stories that involve their own profile, but can no longer add the person to new ones', async () => {
+    it('US-CLAIM-02: the previous owner still sees stories that involve their own profile, but can no longer add the person to new ones (was OWN-04)', async () => {
       const story = await oona.api.getStory(fishing);
       // Her nickname for him ended with her access, so she sees his real name.
       expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh', canOpen: false });
@@ -173,7 +173,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await visibleTitles(oona.api)).toEqual(['Fishing']);
     });
 
-    it('US-OWN-05: the new owner runs the profile: shares it, including with the previous owner', async () => {
+    it('US-CLAIM-03: the new owner runs the profile: shares it, including with the previous owner (was OWN-05)', async () => {
       await hank.api.grantManager(dad, oona.email);
       await hank.api.grantManager(dad, sol.email);
       expect(await managersOf(hank, dad)).toEqual([oona.accountId, sol.accountId]);
@@ -181,7 +181,7 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(await kind(oona.api.transferOwnership(dad, { accountId: oona.accountId }))).toBe('forbidden');
     });
 
-    it('US-OWN-06: handing over to an existing manager promotes them and keeps the other managers', async () => {
+    it('US-CLAIM-05: handing over to an existing manager promotes them and keeps the other managers (was OWN-06)', async () => {
       await hank.api.transferOwnership(dad, { accountId: oona.accountId });
 
       const detail = await oona.api.getProfile(dad);
@@ -195,23 +195,22 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       expect(detail.label).toBeNull();
     });
 
-    it.todo('US-OWN-07 (gap): handing a profile to the person it represents does not mark it claimed — it stays a ghost and their account still points at their old self profile');
-    it('US-OWN-08: nobody can hand over the profile that is their own (decision 3)', async () => {
+    it('US-SELF-08: nobody can hand over the profile that is their own (decision 3) (was OWN-08)', async () => {
       expect(await refusal(oona.api.transferOwnership(oona.selfId, { email: hank.email }))).toEqual({
         kind: 'invalid',
         message: "A profile someone has as their own can't be handed over.",
       });
       expect((await oona.api.getProfile(oona.selfId)).role).toBe('owner');
     });
-    it.todo('US-OWN-09 (gap): the recipient is not asked — ownership (and manager access) lands on an account without its consent or any notice');
-    it('US-OWN-10: handing over to an account id that does not exist is refused as "invalid"', async () => {
+    it.todo('US-CLAIM-06 / US-MANAGE-08 (gap, awaits owner decision FN-12): a direct handover or manager grant still lands on an account at once, without its consent or any notice; offers ask first (was OWN-09)');
+    it('US-CLAIM-01: handing over to an account id that does not exist is refused as "invalid" (was OWN-10)', async () => {
       expect(await refusal(oona.api.transferOwnership(gran, { accountId: nobody() }))).toEqual({
         kind: 'invalid',
         message: 'No Stories account uses that email yet.',
       });
       expect((await oona.api.getProfile(gran)).role).toBe('owner');
     });
-    it.todo('US-MGR-10 (gap): adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations)');
-    it.todo('US-MGR-11 (gap): nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed');
+    it.todo('US-PRIVACY-03 (gap): adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations) (was MGR-10)');
+    it.todo('US-NOTIF-02 (gap): nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed (was MGR-11)');
   });
 });

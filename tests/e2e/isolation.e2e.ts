@@ -27,13 +27,13 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     await iris.api.grantManager(dad, hedy.email);
   });
 
-  it('US-ISO-01: a story is seen only by accounts that own or manage someone in it', async () => {
+  it('US-AUD-01: a story is seen only by accounts that own or manage someone in it (was ISO-01)', async () => {
     expect((await visibleTitles(iris.api)).sort()).toEqual(['About Dad', 'About Gran']);
     expect(await visibleTitles(hedy.api)).toEqual(['About Dad']);
     expect(await visibleTitles(sten.api)).toEqual([]);
   });
 
-  it('US-ISO-02: an unrelated account finds nothing of another family anywhere', async () => {
+  it('US-GHOST-02: an unrelated account finds nothing of another family anywhere (was ISO-02)', async () => {
     expect((await sten.api.listProfiles()).map((p) => p.id)).toEqual([sten.selfId]);
     for (const direction of ['asc', 'desc'] as const) {
       for (const sort of ['created', 'occurred'] as const) {
@@ -45,7 +45,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect((await sten.api.listStories({ sort: 'created', direction: 'desc', profileId: sten.selfId, withProfileId: dad })).items).toEqual([]);
   });
 
-  it('US-ISO-03: looking at something hidden is indistinguishable from looking at something that does not exist', async () => {
+  it('US-PRIVACY-01: looking at something hidden is indistinguishable from looking at something that does not exist (was ISO-03)', async () => {
     const pairs: [string, (id: string) => Promise<unknown>, string][] = [
       ['getProfile', (id) => sten.api.getProfile(id), dad],
       ['getProfile (a real user)', (id) => sten.api.getProfile(id), iris.selfId],
@@ -60,7 +60,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     }
   });
 
-  it('US-ISO-04: trying to change something hidden is refused exactly like something that does not exist, and changes nothing', async () => {
+  it('US-PRIVACY-02: trying to change something hidden is refused exactly like something that does not exist, and changes nothing (was ISO-04)', async () => {
     const story = draft(sten.selfId, `${tok('Dad', dad)} rewritten.`, { title: 'Hijacked' });
     const pairs: [string, (id: string) => Promise<unknown>, string, string][] = [
       ['updateProfile', (id) => sten.api.updateProfile(id, { name: 'Hijacked', bio: '' }), dad, 'forbidden'],
@@ -87,7 +87,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect(await visibleTitles(sten.api)).toEqual([]);
   });
 
-  it('US-ISO-05: a manager is let into one profile, not the rest of the family', async () => {
+  it('US-AUD-01: a manager is let into one profile, not the rest of the family (was ISO-05)', async () => {
     expect((await hedy.api.listProfiles()).map((p) => p.id)).toEqual([hedy.selfId, dad]);
     expect(await kind(hedy.api.getProfile(gran))).toBe('not_found');
     expect(await kind(hedy.api.getProfile(iris.selfId))).toBe('not_found');
@@ -98,7 +98,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect((await hedy.api.listStories({ profileId: dad, withProfileId: gran, sort: 'created', direction: 'desc' })).items).toEqual([]);
   });
 
-  it('US-ISO-06: a deleted story is as invisible to outsiders as a live one', async () => {
+  it('US-PRIVACY-01: a deleted story is as invisible to outsiders as a live one (was ISO-06)', async () => {
     const id = await iris.api.createStory(draft(iris.selfId, `${tok('Gran', gran)} whispered.`, { title: 'Secret' }));
     const before = await refusal(hedy.api.getStory(id));
     await iris.api.deleteStory(id);
@@ -108,7 +108,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect(await refusal(hedy.api.getStory(id))).toEqual(before);
   });
 
-  it('US-AUDIT-01: every step in a story’s life is recorded with who did it, and the record outlives the story', async () => {
+  it('US-DELETE-12: every step in a story’s life is recorded with who did it, and the record outlives the story (was AUDIT-01)', async () => {
     const id = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} kept a ledger.`, { title: 'Ledger' }));
     await hedy.api.editStory(id, draft(iris.selfId, `${tok('Dad', dad)} kept a ledger. In pencil.`, { title: 'Ledger' }));
     await iris.api.deleteStory(id);
@@ -128,7 +128,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     ]);
   });
 
-  it('US-AUDIT-02: every change to who can reach a profile is recorded with who did it and to whom', async () => {
+  it('US-OPS-01: every change to who can reach a profile is recorded with who did it and to whom (was AUDIT-02)', async () => {
     const ray = await iris.api.createProfile({ name: 'Ray Marsh' });
     await iris.api.updateProfile(ray, { name: 'Raymond Marsh', bio: '' });
     await iris.api.grantManager(ray, hedy.email);
@@ -146,16 +146,16 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     expect(auditTrail('profile_id', hedy.selfId).map((e) => [e.action, e.actorId])).toEqual([['account.created', hedy.accountId]]);
   });
 
-  it.todo('US-AUDIT-03 (gap): nobody can read the audit trail through the app — there is no API for it');
-  it.todo('US-AUDIT-04 (gap): story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail');
-  it('US-ISO-07: a relationship label ends with the access it was set under (decision 9)', async () => {
+  it.todo('US-OPS-02 (gap): nobody can read the audit trail through the app — there is no API for it (was AUDIT-03)');
+  it.todo('US-OPS-02 (gap): story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail (was AUDIT-04)');
+  it('US-PRIVACY-10: a relationship label ends with the access it was set under (decision 9) (was ISO-07)', async () => {
     await hedy.api.setLabel(dad, 'Pops');
     await iris.api.revokeManager(dad, hedy.accountId);
     await iris.api.grantManager(dad, hedy.email);
     expect((await hedy.api.getProfile(dad)).label).toBeNull();
   });
 
-  it('US-ISO-08: names are nicknames: the writer’s names stay in the text, everyone else sees real names (owner input 2026-11-26)', async () => {
+  it('US-MENTION-03: names are nicknames: the writer’s names stay in the text, everyone else sees real names (owner input 2026-11-26) (was ISO-08)', async () => {
     const id = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} and ${tok('Granny June', gran)} picked plums.`, { title: 'Plums' }));
     const story = await hedy.api.getStory(id);
     expect(story.people.find((p) => p.id === gran)).toMatchObject({ displayName: 'June Marsh', canOpen: false });

@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(48);
+select plan(64);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -171,6 +171,45 @@ select throws_ok($$ select api.respond_offer(pg_temp.id('offer'), true) $$, '220
 reset role;
 select is((select account_id from app.profile_access where profile_id = pg_temp.id('grandma') and role = 'owner'),
   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'ownership is unchanged by the refused accept');
+
+-- ---------------------------------------------------------------------------
+-- US-MEMORIAL-01: only the owner sets or clears the passed-away marker, and a
+-- remembered profile can't be claimed
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.ray', api.create_profile('Ray Rivera', 'Grandpa')::text, true);
+select api.grant_manager(pg_temp.id('ray'), 'manager@test.local');
+select set_config('t.rayoffer', (api.offer_profile(pg_temp.id('ray'), 'stranger@test.local', 'claim', true) ->> 'id'), true);
+reset role;
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), true, null) $$, '42501', null, 'a manager cannot set the marker');
+reset role;
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), true, null) $$, 'P0002', null, 'someone who cannot see them cannot set the marker');
+select throws_ok($$ select api.is_remembered(pg_temp.id('ray')) $$, 'P0002', null, 'someone who cannot see them is not told');
+reset role;
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), true, 9999) $$, '22023', null, 'the year cannot be in the future');
+select throws_ok($$ select api.set_remembered(pg_temp.id('me'), true, null) $$, '22023', null, 'a profile someone has as their own is not marked here');
+select lives_ok($$ select api.set_remembered(pg_temp.id('ray'), true, 1999) $$, 'the owner can mark someone as passed away');
+select is(api.get_profile(pg_temp.id('ray')) -> 'isRemembered', 'true'::jsonb, 'the profile shows as remembered');
+select is((api.get_profile(pg_temp.id('ray')) ->> 'passedYear')::int, 1999, 'with the year, when given');
+select throws_ok($$ select api.offer_profile(pg_temp.id('ray'), 'stranger@test.local', 'claim', true) $$, '22023', null,
+  'a remembered profile cannot be offered as someone''s own');
+reset role;
+select is((select status from app.profile_offers where id = pg_temp.id('rayoffer')), 'cancelled', 'marking ends a pending "this is you" offer');
+select throws_ok($$ update app.accounts set self_profile_id = pg_temp.id('ray') where id = 'aaaaaaaa-0000-4000-8000-000000000003' $$,
+  '22023', null, 'no account can take a remembered profile as its own');
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('ray')) -> 'isRemembered', 'true'::jsonb, 'a manager sees the marker');
+select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), false, null) $$, '42501', null, 'a manager cannot clear the marker');
+reset role;
+select pg_temp.as_user('owner');
+select lives_ok($$ select api.set_remembered(pg_temp.id('ray'), false, null) $$, 'the owner can take the marker off');
+select is(api.get_profile(pg_temp.id('ray')) -> 'passedYear', 'null'::jsonb, 'taking it off clears the year');
+reset role;
+select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('ray')
+  and action in ('profile.remembered', 'profile.remembered_cleared')), 2, 'setting and clearing are audited');
 
 select * from finish();
 rollback;

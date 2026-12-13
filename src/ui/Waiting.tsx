@@ -6,6 +6,7 @@ import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdra
 
 import { arrive } from './arrival';
 import { Button, Card, Row, Text } from './components';
+import { LoadError } from './ErrorState';
 import { space } from './theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -20,7 +21,7 @@ const REFUSE = 'No thanks';
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
     ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
-    : `${offer.fromName} wants you to look after ${offer.profileName}`;
+    : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
 
 /**
  * What saying yes means (US-CONSENT-05): the page becomes yours, and whether
@@ -145,11 +146,12 @@ export function WaitingList() {
   const answers = (w?.myRequests ?? [])
     .map((r) => ({ id: r.id, text: answerText(r, nameOf(r.profileId)) }))
     .filter((a): a is { id: string; text: string } => a.text !== null);
+  if (!w && waiting.error) return <LoadError what="what's waiting for you" onRetry={() => waiting.refetch()} />;
   if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
   return (
     <View style={{ gap: space.sm }}>
       <Text variant="overline" muted>
-        WAITING FOR YOU
+        Waiting for you
       </Text>
       {w.offers.map((o) => (
         <OfferCard key={o.id} offer={o} />

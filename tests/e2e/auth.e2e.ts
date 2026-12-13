@@ -22,7 +22,7 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
 
   afterAll(() => stopListening?.());
 
-  it('US-AUTH-02: a wrong code is refused and signs nobody in', async () => {
+  it('US-AUTH-01: a wrong code is refused and signs nobody in (was AUTH-02)', async () => {
     code = await requestCode(device.auth, email);
     const wrong = code === '000000' ? '111111' : '000000';
     expect(await refusal(device.auth.verifyCode(email, wrong))).toEqual({
@@ -32,7 +32,7 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await device.auth.currentUserId()).toBeNull();
   });
 
-  it('US-AUTH-01: a new person signs in with the 6-digit code emailed to them', async () => {
+  it('US-AUTH-01: a new person signs in with the 6-digit code emailed to them (was AUTH-01)', async () => {
     expect(code).toMatch(/^\d{6}$/);
     await device.auth.verifyCode(email, code);
     const userId = await device.auth.currentUserId();
@@ -40,13 +40,13 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(seen).toContain(userId);
   });
 
-  it('US-AUTH-03: a code works once', async () => {
+  it('US-AUTH-01: a code works once (was AUTH-03)', async () => {
     const other = newSession();
     expect(await kind(other.auth.verifyCode(email, code))).toBe('invalid');
     expect(await other.auth.currentUserId()).toBeNull();
   });
 
-  it('US-AUTH-04: until onboarding is finished there is no account and the API stays closed', async () => {
+  it('US-AUTH-02: until onboarding is finished there is no account and the API stays closed (was AUTH-04)', async () => {
     expect(await device.api.me()).toBeNull();
     expect(await kind(device.api.listProfiles())).toBe('forbidden');
     expect(await kind(device.api.createProfile({ name: 'Walter Marsh' }))).toBe('forbidden');
@@ -59,13 +59,13 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     });
   });
 
-  it('US-AUTH-05: onboarding needs a name; a separate full name is optional (owner input 2026-11-26)', async () => {
+  it('US-AUTH-02: onboarding needs a name; a separate full name is optional (owner input 2026-11-26) (was AUTH-05)', async () => {
     expect(await kind(device.api.completeOnboarding('', 'Nell Newcomer'))).toBe('invalid');
     expect(await kind(device.api.completeOnboarding('   '))).toBe('invalid');
     expect(await device.api.me()).toBeNull();
   });
 
-  it('US-AUTH-06: onboarding creates the account and the profile that represents them, together', async () => {
+  it('US-AUTH-02: onboarding creates the account and the profile that represents them, together (was AUTH-06)', async () => {
     me = await device.api.completeOnboarding('  Nell ', ' Nell Newcomer  ');
     expect(me).toMatchObject({ displayName: 'Nell', email });
     expect(me.id).toBe(await device.auth.currentUserId());
@@ -89,12 +89,12 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(detail.managers).toEqual([]);
   });
 
-  it('US-AUTH-07: onboarding twice changes nothing', async () => {
+  it('US-AUTH-02: onboarding twice changes nothing (was AUTH-07)', async () => {
     expect(await device.api.completeOnboarding('Somebody Else', 'Somebody Else')).toEqual(me);
     expect(await device.api.listProfiles()).toHaveLength(1);
   });
 
-  it('US-AUTH-08: signing out closes the API on that device', async () => {
+  it('US-AUTH-03: signing out closes the API on that device (was AUTH-08)', async () => {
     await device.auth.signOut();
     expect(await device.auth.currentUserId()).toBeNull();
     expect(seen[seen.length - 1]).toBeNull();
@@ -104,14 +104,14 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await resident.api.me()).toMatchObject({ id: resident.accountId });
   });
 
-  it('US-AUTH-09: signing in again returns the same account without onboarding', async () => {
+  it('US-AUTH-01: signing in again returns the same account without onboarding (was AUTH-09)', async () => {
     await sleep(1100); // local auth allows one code per address per second
     const again = await signIn(email);
     expect(await again.api.me()).toEqual(me);
     expect((await again.api.listProfiles()).map((p) => p.id)).toEqual([me.selfProfileId]);
   });
 
-  it('US-AUTH-10: a signed-out visitor can call nothing', async () => {
+  it('US-AUTH-04: a signed-out visitor can call nothing (was AUTH-10)', async () => {
     const { api } = signedOut();
     const calls: Promise<unknown>[] = [
       api.me(),
@@ -139,7 +139,7 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect((await resident.api.getProfile(resident.selfId)).name).toBe(resident.fullName);
   });
 
-  it('US-AUTH-11: the tables behind the API are unreachable, signed in or not', async () => {
+  it('US-PRIVACY-04: the tables behind the API are unreachable, signed in or not (was AUTH-11)', async () => {
     for (const { client } of [signedOut(), resident]) {
       expect((await client.schema('app').from('stories').select('*')).error).toBeTruthy();
       expect((await client.schema('app').from('profile_access').select('*')).error).toBeTruthy();
@@ -151,14 +151,14 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
   });
 
   // Gaps in what is built today.
-  it('US-AUTH-12: onboarding refuses names that are too long or only blank lines, as "invalid"', async () => {
+  it('US-AUTH-02: onboarding refuses names that are too long or only blank lines, as "invalid" (was AUTH-12)', async () => {
     const device = await signIn(emailFor('Longname', 'auth'));
     expect(await refusal(device.api.completeOnboarding('x'.repeat(81), 'Ok Name'))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
     expect(await refusal(device.api.completeOnboarding('Ok', 'y'.repeat(81)))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
     expect(await refusal(device.api.completeOnboarding('\n\n\t', 'Ok Name'))).toEqual({ kind: 'invalid', message: 'Add your name.' });
     expect(await device.api.me()).toBeNull();
   });
-  it.todo('US-AUTH-13 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget');
-  it.todo('US-AUTH-14 (gap): there is no way to change the account display name or email after onboarding');
-  it.todo('US-AUTH-15 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet');
+  it.todo('US-AUTH-01 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget (was AUTH-13)');
+  it.todo('US-SELF-03 (gap): there is no way to change the account display name or email after onboarding (was AUTH-14)');
+  it.todo('US-SUCCESSION-06 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet (was AUTH-15)');
 });

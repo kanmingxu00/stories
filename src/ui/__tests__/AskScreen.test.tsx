@@ -9,7 +9,7 @@ jest.mock('expo-router', () => ({
 }));
 
 let mockAsk: Record<string, unknown>;
-jest.mock('@/api/hooks', () => ({ useRequestProfile: () => mockAsk }));
+jest.mock('@/api/hooks', () => ({ useRequestProfile: () => mockAsk, useIsRemembered: () => ({ data: false }) }));
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

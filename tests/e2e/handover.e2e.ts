@@ -25,7 +25,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
   });
 
   describe('offers', () => {
-    it('US-OFFER-01: offering looks the same whether or not the email has an account yet', async () => {
+    it('US-INVITE-05: offering looks the same whether or not the email has an account yet (was OFFER-01)', async () => {
       const gran = await alma.api.createProfile({ name: 'June Hale' });
       const toNobody = await alma.api.offerProfile(gran, emailFor('nobody', 'handover'), 'owner', true);
       const toBea = await alma.api.offerProfile(gran, bea.email, 'owner', true);
@@ -36,7 +36,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect((await alma.api.getProfile(gran)).pendingOffer).toBeNull();
     });
 
-    it('US-OFFER-02: Dad signs up with the offered email, says "that’s me", and the profile becomes his own', async () => {
+    it('US-CLAIM-07: Dad signs up with the offered email, says "that’s me", and the profile becomes his own (was OFFER-02)', async () => {
       const email = emailFor('Walt', 'handover');
       await alma.api.offerProfile(dad, email, 'claim', true);
 
@@ -60,7 +60,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       });
     });
 
-    it('US-OFFER-03: nothing changes until the recipient accepts; they can decline, and the owner can cancel', async () => {
+    it('US-CLAIM-06: nothing changes until the recipient accepts; they can decline, and the owner can cancel (was OFFER-03)', async () => {
       const ray = await alma.api.createProfile({ name: 'Ray Hale', label: 'Uncle Ray' });
       const first = await alma.api.offerProfile(ray, bea.email, 'owner', true);
       expect(await kind(bea.api.getProfile(ray))).toBe('not_found');
@@ -77,7 +77,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await refusal(bea.api.respondOffer(second.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
     });
 
-    it('US-OFFER-03 / US-CLAIM-06: a transfer ends the pending offer; the new owner never sees it and it cannot come back', async () => {
+    it('US-CLAIM-06: a transfer ends the pending offer; the new owner never sees it and it cannot come back (was OFFER-03)', async () => {
       const ray = await alma.api.createProfile({ name: 'Ray Hale (offer ends)' });
       const sent = await alma.api.offerProfile(ray, cole.email, 'owner', true);
       await alma.api.transferOwnership(ray, { accountId: bea.accountId });
@@ -96,7 +96,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await kind(cole.api.getProfile(ray))).toBe('not_found');
     });
 
-    it('US-OFFER-04: accepting "look after them" makes the recipient the owner; the giver can choose to step away', async () => {
+    it('US-CLAIM-06: accepting "look after them" makes the recipient the owner; the giver can choose to step away (was OFFER-04)', async () => {
       const aunt = await alma.api.createProfile({ name: 'Iris Hale', label: 'Aunt Iris' });
       await story(alma, alma.selfId, `${tok('Aunt Iris', aunt)} sewed my coat.`, 'Coat');
       await alma.api.offerProfile(aunt, bea.email, 'owner', false);
@@ -110,7 +110,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(coat.body).toContain('Aunt Iris');
     });
 
-    it('US-OFFER-04 / US-CLAIM-06: "Not me" before setting up is remembered; the offer stays out of waiting and cannot come back', async () => {
+    it('US-CLAIM-06: "Not me" before setting up is remembered; the offer stays out of waiting and cannot come back (was OFFER-04)', async () => {
       const uncle = await alma.api.createProfile({ name: 'Ray Hale (not me)' });
       const email = emailFor('Notme', 'handover');
       const sent = await alma.api.offerProfile(uncle, email, 'claim', true);
@@ -133,7 +133,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect((await alma.api.getProfile(uncle))).toMatchObject({ role: 'owner', pendingOffer: null });
     });
 
-    it('US-OFFER-05: only the owner offers, never their own profile, never to their own email, and only to an email', async () => {
+    it('US-CLAIM-01: only the owner offers, never their own profile, never to their own email, and only to an email (was OFFER-05)', async () => {
       const pet = await alma.api.createProfile({ name: 'Biscuit' });
       expect(await kind(bea.api.offerProfile(pet, cole.email, 'owner', true))).toBe('forbidden');
       expect(await refusal(alma.api.offerProfile(alma.selfId, bea.email, 'owner', true))).toEqual({
@@ -144,7 +144,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await refusal(alma.api.offerProfile(pet, 'not an email', 'owner', true))).toEqual({ kind: 'invalid', message: 'Enter an email address.' });
     });
 
-    it('US-OFFER-06: an offer can only be answered by the person it was sent to', async () => {
+    it('US-CLAIM-06: an offer can only be answered by the person it was sent to (was OFFER-06)', async () => {
       const cat = await alma.api.createProfile({ name: 'Pepper' });
       const sent = await alma.api.offerProfile(cat, bea.email, 'owner', true);
       expect(await kind(cole.api.respondOffer(sent.id, true))).toBe('not_found');
@@ -154,7 +154,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
   });
 
   describe('requests', () => {
-    it('US-REQ-01: someone a story was shared with asks to help look after a person in it; the owner approves', async () => {
+    it('US-MANAGE-01: someone a story was shared with asks to help look after a person in it; the owner approves (was REQ-01)', async () => {
       const gramps = await alma.api.createProfile({ name: 'Otto Hale', label: 'Grandpa' });
       const id = await story(alma, alma.selfId, `${tok('Grandpa', gramps)} kept bees.`, 'Bees');
       await alma.api.shareStory(id, cole.email);
@@ -176,7 +176,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect((await alma.api.waiting()).requests).toEqual([]);
     });
 
-    it('US-REQ-02: "this is me": the owner approves and the profile becomes the asker’s own', async () => {
+    it('US-CLAIM-07: "this is me": the owner approves and the profile becomes the asker’s own (was REQ-02)', async () => {
       const younger = await alma.api.createProfile({ name: 'Cole Hale', label: 'little Cole' });
       const id = await story(alma, alma.selfId, `${tok('little Cole', younger)} fell in the creek.`, 'Creek');
       await alma.api.shareStory(id, cole.email);
@@ -193,7 +193,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       cole.selfId = younger;
     });
 
-    it('US-REQ-03: asking needs a story you can see; strangers learn nothing, and asks can be declined or withdrawn', async () => {
+    it('US-PRIVACY-01: asking needs a story you can see; strangers learn nothing, and asks can be declined or withdrawn (was REQ-03)', async () => {
       const hidden = await alma.api.createProfile({ name: 'Secret Hale' });
       expect(await refusal(bea.api.requestProfile(hidden, 'manage'))).toEqual({ kind: 'not_found', message: "This person isn't available." });
 
@@ -211,7 +211,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await refusal(alma.api.respondRequest(withdrawn, true))).toEqual({ kind: 'invalid', message: 'This request has been answered.' });
     });
 
-    it('US-REQ-04: "this is me" is refused for someone whose own profile already has stories (merging is not built)', async () => {
+    it('US-CLAIM-08: "this is me" is refused for someone whose own profile already has stories (merging is not built) (was REQ-04)', async () => {
       const lookalike = await alma.api.createProfile({ name: 'Bea Hale' });
       const id = await story(alma, alma.selfId, `${tok('Bea', lookalike)} won the race.`, 'Race');
       await alma.api.shareStory(id, bea.email);

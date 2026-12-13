@@ -1,4 +1,15 @@
-import { formatOccurred, occurredFromTimestamp, occurredSortKey, validateOccurred } from '../occurred';
+import { formatOccurred, occurredFromTimestamp, occurredSortKey, spokenOccurred, validateOccurred } from '../occurred';
+
+describe('US-A11Y-02: fuzzy dates are spoken in words', () => {
+  it('reads circa, decades, months and ranges as words', () => {
+    expect(spokenOccurred({ from: { year: 1962 }, circa: true })).toBe('around 1962');
+    expect(spokenOccurred({ from: { year: 1994 }, decade: true })).toBe('the 1990s');
+    expect(spokenOccurred({ from: { year: 1994 }, decade: true, circa: true })).toBe('around the 1990s');
+    expect(spokenOccurred({ from: { year: 1974, month: 6, day: 14 } })).toBe('June 14, 1974');
+    expect(spokenOccurred({ from: { year: 1974, month: 6 } })).toBe('June 1974');
+    expect(spokenOccurred({ from: { year: 1972 }, to: { year: 1975 } })).toBe('1972 to 1975');
+  });
+});
 
 const now = new Date('2026-10-31T12:00:00');
 

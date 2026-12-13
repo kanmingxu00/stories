@@ -14,7 +14,9 @@ import {
   useUpdateProfile,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { Button, Card, EmptyState, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { Button, Card, Field, Row, Screen, SectionHeader, Segmented, Text } from '@/ui/components';
+import { RememberControl, rememberedLine } from '@/ui/Remembered';
+import { CantOpen } from '@/ui/ErrorState';
 import { StoryList } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -34,7 +36,7 @@ export default function PersonScreen() {
   if (!profile.data) {
     return (
       <Screen>
-        <EmptyState title="Not available" body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
+        <CantOpen body={profile.error?.message ?? "This person doesn't exist or you don't have access."} />
       </Screen>
     );
   }
@@ -57,14 +59,17 @@ function Person({ profile }: { profile: ProfileDetail }) {
     <Screen onRefresh={() => stories.refetch()}>
       <Stack.Screen options={{ title: heading }} />
       <View style={{ gap: space.xs }}>
-        <Text variant="display">{heading}</Text>
+        <Text variant="display" accessibilityRole="header">
+          {heading}
+        </Text>
         {heading !== profile.name ? <Text muted>{profile.name}</Text> : null}
+        {profile.isRemembered ? <Text muted>{rememberedLine(profile)}</Text> : null}
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
       </View>
 
       <View style={{ gap: space.sm }}>
         {!profile.isSelf ? (
-          <Button label={`Tell a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
+          <Button label={`Write a story about ${heading}`} onPress={() => router.push({ pathname: '/create', params: { about: id } })} />
         ) : null}
         {profile.isGhost && !profile.isSelf ? (
           <Button
@@ -74,7 +79,9 @@ function Person({ profile }: { profile: ProfileDetail }) {
           />
         ) : null}
         <Button testID="make-book" kind="secondary" label="Make a book" onPress={() => router.push(`/person/${id}/book`)} />
-        {isOwner && !profile.isSelf ? <GiveCard profile={profile} heading={heading} /> : null}
+        {isOwner && !profile.isSelf && (!profile.isRemembered || profile.pendingOffer) ? (
+          <GiveCard profile={profile} heading={heading} />
+        ) : null}
       </View>
 
       <View style={{ gap: space.sm }}>
@@ -119,6 +126,9 @@ function Person({ profile }: { profile: ProfileDetail }) {
           hasNextPage={stories.hasNextPage}
           isFetchingNextPage={stories.isFetchingNextPage}
           fetchNextPage={() => stories.fetchNextPage()}
+          error={stories.error}
+          nextPageFailed={stories.isFetchNextPageError}
+          refetch={() => stories.refetch()}
           empty={<Text muted>No stories yet.</Text>}
         />
       </View>
@@ -126,6 +136,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
       {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
       <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
       <DetailsEditor profile={profile} />
+      {isOwner && profile.isGhost && !profile.isSelf ? <RememberControl profile={profile} heading={heading} /> : null}
     </Screen>
   );
 }
@@ -176,9 +187,13 @@ function AccessCard({
     }
   };
 
+  const addManager = async () => {
+    if (email.trim() && (await attempt(() => grant.mutateAsync({ profileId: profile.id, email })))) setEmail('');
+  };
+
   const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
     Alert.alert(
-      `Hand ${profile.name} to ${name}?`,
+      `Hand over ${profile.name}'s page to ${name}?`,
       `${name} becomes the owner and decides who else can manage this profile. You will lose access unless they add you back.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -194,7 +209,9 @@ function AccessCard({
 
   return (
     <Card>
-      <Text variant="heading">Who looks after this profile</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Who looks after this profile
+      </Text>
       <Text muted>Owner: {profile.owner ? who(profile.owner) : 'Nobody'}</Text>
       {profile.managers.length === 0 ? <Text muted>No managers.</Text> : null}
       {profile.managers.map((m) => (
@@ -202,7 +219,7 @@ function AccessCard({
           <Text>Manager: {who(m)}</Text>
           <Row>
             {isOwner ? (
-              <Button kind="ghost" small label="Make owner" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
+              <Button kind="ghost" small label="Hand over" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
             ) : null}
             {isOwner || m.id === meId ? (
               <Button
@@ -228,15 +245,16 @@ function AccessCard({
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder="sam@example.com"
+            autoComplete="email"
+            returnKeyType="send"
+            onSubmitEditing={addManager}
           />
           <Row style={{ flexWrap: 'wrap' }}>
             <Button
               small
               label="Add as manager"
               disabled={!email.trim()}
-              onPress={async () => {
-                if (await attempt(() => grant.mutateAsync({ profileId: profile.id, email }))) setEmail('');
-              }}
+              onPress={addManager}
             />
           </Row>
         </View>
@@ -280,7 +298,7 @@ function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: strin
       <Button
         testID="give-profile"
         kind="secondary"
-        label={`Give ${heading} their profile`}
+        label={`Hand over ${heading}'s page`}
         onPress={() => router.push({ pathname: '/person/[id]/give', params: { id: profile.id } })}
       />
     );
