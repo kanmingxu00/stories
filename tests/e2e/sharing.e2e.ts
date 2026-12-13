@@ -255,4 +255,42 @@ describe('INVITE: a single-story invite link', () => {
     });
     expect(await kind(dev.api.getStory(porch))).toBe('not_found');
   });
+
+  it('US-INVITE-06: Alex sees the links that still work, cancels one; it no longer works, the other does', async () => {
+    const story = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} taught us to whistle.`, { title: 'Whistling' }));
+    const first = await alex.api.createStoryInvite(story);
+    const second = await alex.api.createStoryInvite(story);
+    const listed = await alex.api.storyInvites(story);
+    expect(listed.open).toHaveLength(2);
+    expect(listed.joined).toEqual([]);
+    expect(JSON.stringify(listed)).not.toContain(first);
+    expect(JSON.stringify(listed)).not.toContain(second);
+    const [cancelled, kept] = listed.open;
+
+    // A stranger learns nothing; a reader may not cancel.
+    const dev = await signUp('Dev3', 'invite');
+    expect(await kind(dev.api.storyInvites(story))).toBe('not_found');
+    expect(await kind(dev.api.revokeStoryInvite(cancelled.id))).toBe('not_found');
+
+    expect(await alex.api.revokeStoryInvite(cancelled.id)).toBeNull();
+    expect((await alex.api.storyInvites(story)).open.map((i) => i.id)).toEqual([kept.id]);
+
+    // Which token belongs to which id isn't known to the client: exactly one of the two now works.
+    const priya = await signUp('Priya4', 'invite');
+    const ray = await signUp('Ray', 'invite');
+    const results = [await kind(priya.api.acceptStoryInvite(first)), await kind(ray.api.acceptStoryInvite(second))];
+    expect(results.filter((r) => r === 'ok')).toHaveLength(1);
+    const [joiner, refused] = results[0] === 'ok' ? [priya, second] : [ray, first];
+    const neutral = { kind: 'invalid', message: 'This invite link has expired or was already used.' };
+    expect(await refusal(dev.api.acceptStoryInvite(refused))).toEqual(neutral);
+
+    expect(await refusal(joiner.api.revokeStoryInvite(kept.id))).toEqual({
+      kind: 'forbidden',
+      message: 'Only the people in a story can change it.',
+    });
+    const after = await alex.api.storyInvites(story);
+    expect(after.open).toEqual([]);
+    expect(after.joined.map((j) => j.acceptedByName)).toEqual([joiner === priya ? 'Priya4' : 'Ray']);
+    expect(await alex.api.revokeStoryInvite(kept.id)).toBe('Someone already used this link, so there was nothing to cancel.');
+  });
 });

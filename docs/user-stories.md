@@ -1129,7 +1129,7 @@ As any email owner I want nobody to learn from the app whether I use Stories. De
 - See US-PRIVACY-03 for today's behaviour.
 
 #### US-INVITE-06 See and cancel my pending invitations
-*Side: Both · Priority: Next · Status: New*
+*Side: Both · Priority: Next · Status: Built 2026-12-13 — `api.story_invites`, `api.revoke_story_invite`; `src/ui/InviteLinks.tsx` under "Invite with a link"*
 
 As an inviter I want a list of open invitations and a way to cancel each.
 - Given I cancel, then the link fails from then on.

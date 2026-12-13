@@ -319,3 +319,15 @@ export function useConnections() {
   const { api } = useApis();
   return useQuery({ queryKey: ['connections'], queryFn: () => api.listConnections() });
 }
+
+/** A story's invite links that still work, and who joined with one (US-INVITE-06). Teller's side only. */
+export function useStoryInvites(storyId: string, enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.story(storyId), 'invites'] as const, queryFn: () => api.storyInvites(storyId), enabled, retry: false });
+}
+
+/** Cancel one invite link. Making a link refreshes this list too (see InviteLinks). */
+export function useRevokeStoryInvite(storyId: string) {
+  const { api } = useApis();
+  return useInvalidating((inviteId: string) => api.revokeStoryInvite(inviteId), () => [[...keys.story(storyId), 'invites']]);
+}

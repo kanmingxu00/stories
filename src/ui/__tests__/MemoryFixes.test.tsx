@@ -52,6 +52,8 @@ jest.mock('@/api/hooks', () => {
       return { isPending: false, data, error: data ? null : new Error("This story isn't available."), refetch: jest.fn() };
     },
     useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
+    useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useMemories: () => ({ isPending: false, data: [], error: null, refetch: jest.fn() }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),

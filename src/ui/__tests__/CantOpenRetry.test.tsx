@@ -33,6 +33,8 @@ jest.mock('@/api/hooks', () => {
     useStory: failed,
     useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
+    useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfile: failed,
     useStoryHistory: failed,

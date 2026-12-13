@@ -219,6 +219,12 @@ export type StoryDraft = {
 /** Someone I'm connected with through an accepted invite link (decision B3). */
 export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
 
+/** An invite link that still works (US-INVITE-06). The token is never returned: only its hash is kept. */
+export type OpenInvite = { id: string; createdAt: string; expiresAt: string; createdByName: string | null };
+/** Someone who joined with a link in the last 30 days. */
+export type InviteJoin = { acceptedByName: string; acceptedAt: string };
+export type StoryInvites = { open: OpenInvite[]; joined: InviteJoin[] };
+
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
 
 export class ApiError extends Error {
@@ -314,4 +320,15 @@ export interface StoriesApi {
   acceptStoryInvite(token: string): Promise<string>;
   /** People I'm connected with (made by accepting an invite link). */
   listConnections(): Promise<Connection[]>;
+  /**
+   * For whoever may share the story (the same rule as createStoryInvite): its
+   * links that still work, and who joined with one in the last 30 days. A
+   * reader gets 'forbidden'; anyone else 'not_found'.
+   */
+  storyInvites(storyId: string): Promise<StoryInvites>;
+  /**
+   * Cancel one link (same people). Returns null when cancelled now, or a plain
+   * sentence when there was nothing to cancel (already used, cancelled or expired).
+   */
+  revokeStoryInvite(inviteId: string): Promise<string | null>;
 }

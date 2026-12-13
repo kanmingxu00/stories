@@ -125,6 +125,8 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
     acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
     listConnections: () => call('list_connections'),
+    storyInvites: (storyId) => call('story_invites', { p_story: storyId }),
+    revokeStoryInvite: (inviteId) => call('revoke_story_invite', { p_invite: inviteId }),
   };
 }
 
