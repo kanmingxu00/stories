@@ -69,20 +69,39 @@ export const cardAudience = "Visible to the people in it, anyone it's shared wit
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "about Grandma June · 1962": who the story is about besides the teller, and when (RD-02). */
+/**
+ * Who wrote the story down, when that is not its teller (US-HOME-07): "you",
+ * their name, or null. The server says whether the writer's own profile told it.
+ */
+export function writtenDownBy(story: LiveStory): string | null {
+  if (story.writerIsTeller) return null;
+  const teller = story.people.find((p) => p.isTeller);
+  if (story.createdByMe) return teller?.isSelf ? null : 'you';
+  return story.writerIsTeller === false ? story.createdByName : null;
+}
+
+/**
+ * "about Grandma June · 1962": who the story is about besides the teller, and when (RD-02).
+ * An undated story says "no date yet" (US-DATE-01); a memory says it is one (US-MEMORY-01).
+ */
 export function storyByline(story: LiveStory): string {
   const about = story.people.filter((p) => !p.isTeller).map((p) => (p.isSelf ? 'you' : p.displayName));
   const who =
     about.length === 0 ? '' : about.length === 1 ? about[0] : `${about.slice(0, -1).join(', ')} and ${about[about.length - 1]}`;
   const when = formatOccurred(story.occurred);
-  // No date yet (TAP-02): just "about Dad".
-  return who && when ? `about ${who} · ${when}` : who ? `about ${who}` : when;
+  if (story.isMemory) {
+    // A memory's people are the original's; its own date is optional, so it is not told "no date yet".
+    const of = who ? `a memory of a story about ${who}` : 'a memory of a story';
+    return when ? `${of} · ${when}` : of;
+  }
+  return [who && `about ${who}`, when || 'no date yet'].filter(Boolean).join(' · ');
 }
 
-/** A feed post's header: the teller's initials and name, then who it is about and when (RD-02). */
+/** A feed post's header: the teller's initials and name, who wrote it down, then who it is about and when (RD-02). */
 function StoryCardHeader({ story }: { story: LiveStory }) {
   const teller = story.people.find((p) => p.isTeller);
   const name = capitalise(tellerName(story));
+  const writer = writtenDownBy(story);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
       <Avatar name={teller?.displayName ?? name} />
@@ -90,6 +109,11 @@ function StoryCardHeader({ story }: { story: LiveStory }) {
         <Text variant="ui" style={{ fontWeight: '700' }}>
           {name}
         </Text>
+        {writer ? (
+          <Text variant="caption" muted>
+            {`written down by ${writer}`}
+          </Text>
+        ) : null}
         <Text variant="caption" muted>
           {storyByline(story)}
         </Text>
@@ -98,13 +122,13 @@ function StoryCardHeader({ story }: { story: LiveStory }) {
   );
 }
 
-/** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>". */
+/** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>" or "Memory: <title>". */
 export function storyCardLabel(story: LiveStory): string {
+  const writer = writtenDownBy(story);
+  const told = `told by ${tellerName(story)}${writer ? `, written down by ${writer}` : ''}.`;
   const parts = [
-    `Story: ${story.title || 'Untitled'}.`,
-    spokenOccurred(story.occurred)
-      ? `${capitalise(spokenOccurred(story.occurred))}, told by ${tellerName(story)}.`
-      : `Told by ${tellerName(story)}.`,
+    `${story.isMemory ? 'Memory' : 'Story'}: ${story.title || 'Untitled'}.`,
+    spokenOccurred(story.occurred) ? `${capitalise(spokenOccurred(story.occurred))}, ${told}` : capitalise(told),
     story.access === 'reader' ? 'Shared with you.' : cardAudience,
   ];
   if (story.versionCount > 1) parts.push('Edited.');
