@@ -261,9 +261,11 @@ export function WaitingList() {
 }
 
 /** Home's nudge when someone is waiting on an answer. */
-export function WaitingBanner() {
+export function WaitingBanner({ onShownChange }: { onShownChange?: (shown: boolean) => void } = {}) {
   const { w } = useShownWaiting();
   const summary = waitingSummary(w);
+  // Home shows fewer modules above the feed while this one is up (VC-R4-10).
+  useEffect(() => onShownChange?.(!!summary), [summary, onShownChange]);
   if (!summary) return null;
   return (
     <Card onPress={() => router.push('/you')} accessibilityLabel={`${summary}, waiting for you`}>

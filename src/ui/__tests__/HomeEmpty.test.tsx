@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
+import { Text } from 'react-native';
 
 import type { ProfileSummary } from '@/api/contract';
 import HomeScreen from '@/app/(tabs)/index';
@@ -7,6 +8,8 @@ import HomeScreen from '@/app/(tabs)/index';
 const mockPush = jest.fn();
 const mockProfiles: { current: ProfileSummary[] } = { current: [] };
 const mockItems: { current: unknown[] } = { current: [] };
+/** Whether the mocked waiting banner and About-you card are showing. */
+const mockShown = { banner: false, aboutYou: false };
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args) },
@@ -27,8 +30,21 @@ jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: mockProfiles.current }),
 }));
 
-jest.mock('@/ui/Waiting', () => ({ WaitingBanner: () => null }));
-jest.mock('@/ui/AboutYou', () => ({ AboutYou: () => null }));
+/** A stand-in module that reports whether it shows, as the real ones do. */
+function MockModule({ shown, label, onShownChange }: { shown: boolean; label: string; onShownChange?: (s: boolean) => void }) {
+  useEffect(() => onShownChange?.(shown), [shown, onShownChange]);
+  return shown ? <Text>{label}</Text> : null;
+}
+jest.mock('@/ui/Waiting', () => ({
+  WaitingBanner: (p: { onShownChange?: (s: boolean) => void }) => (
+    <MockModule shown={mockShown.banner} label="Waiting banner" onShownChange={p.onShownChange} />
+  ),
+}));
+jest.mock('@/ui/AboutYou', () => ({
+  AboutYou: (p: { onShownChange?: (s: boolean) => void }) => (
+    <MockModule shown={mockShown.aboutYou} label="About you card" onShownChange={p.onShownChange} />
+  ),
+}));
 
 jest.mock('@/ui/story', () => ({
   StoryList: ({ pages, empty }: { pages?: { items: unknown[] }[]; empty: ReactNode }) =>
@@ -53,6 +69,8 @@ const dad = person({ id: 'dad', name: 'Walter Rivera', label: 'Dad' });
 beforeEach(() => {
   mockPush.mockReset();
   mockItems.current = [];
+  mockShown.banner = false;
+  mockShown.aboutYou = false;
 });
 
 describe('Home with no stories', () => {
@@ -95,5 +113,71 @@ describe('Home with stories', () => {
     mockProfiles.current = [self];
     await render(<HomeScreen />);
     expect(screen.queryByTestId('home-next-step')).toBeNull();
+  });
+});
+
+describe('Home with shared stories but nobody of your own (ACT-R4-07)', () => {
+  it('US-PROMPT-02: an invited reader with one shared story sees a starter', async () => {
+    mockItems.current = [{ id: 'shared' }];
+    mockProfiles.current = [self];
+    await render(<HomeScreen />);
+    expect(screen.getByTestId('starter-question')).toBeTruthy();
+    expect(screen.getByText('What is one thing you remember about a parent or grandparent?')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Write a story' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { prompt: 'starter' } });
+  });
+
+  it('US-PROMPT-02: the starter sits beside the About-you card, so the reader can become a teller', async () => {
+    mockItems.current = [{ id: 'shared' }];
+    mockProfiles.current = [self];
+    mockShown.aboutYou = true;
+    await render(<HomeScreen />);
+    expect(screen.getByText('About you card')).toBeTruthy();
+    expect(screen.getByTestId('starter-question')).toBeTruthy();
+  });
+
+  it('shows no starter while profiles are still loading', async () => {
+    mockItems.current = [{ id: 'shared' }];
+    mockProfiles.current = undefined as unknown as ProfileSummary[];
+    await render(<HomeScreen />);
+    expect(screen.queryByTestId('starter-question')).toBeNull();
+  });
+});
+
+describe('At most two modules before the feed (VC-R4-10)', () => {
+  const people = () => [self, dad];
+
+  it('US-HOME-05: no next step while the About-you card shows', async () => {
+    mockItems.current = [{ id: 's1' }];
+    mockProfiles.current = people();
+    mockShown.aboutYou = true;
+    await render(<HomeScreen />);
+    expect(screen.getByText('About you card')).toBeTruthy();
+    expect(screen.queryByTestId('home-next-step')).toBeNull();
+  });
+
+  it('US-HOME-05: no next step while the waiting banner shows', async () => {
+    mockItems.current = [{ id: 's1' }];
+    mockProfiles.current = people();
+    mockShown.banner = true;
+    await render(<HomeScreen />);
+    expect(screen.getByText('Waiting banner')).toBeTruthy();
+    expect(screen.queryByTestId('home-next-step')).toBeNull();
+  });
+
+  it('US-HOME-05: the next step shows when neither does', async () => {
+    mockItems.current = [{ id: 's1' }];
+    mockProfiles.current = people();
+    await render(<HomeScreen />);
+    expect(screen.getByTestId('home-next-step')).toBeTruthy();
+  });
+
+  it('no starter either while the waiting banner and About-you card both show', async () => {
+    mockItems.current = [{ id: 'shared' }];
+    mockProfiles.current = [self];
+    mockShown.banner = true;
+    mockShown.aboutYou = true;
+    await render(<HomeScreen />);
+    expect(screen.queryByTestId('starter-question')).toBeNull();
   });
 });
