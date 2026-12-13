@@ -59,7 +59,7 @@ jest.mock('@/ui/story', () => ({ StoryList: () => null }));
 beforeEach(() => mockGrant.mockReset());
 
 describe('adding a manager by email', () => {
-  it('US-MANAGE-01 Return adds the manager, and the button stays', async () => {
+  it('US-MANAGE-01 Return asks them to help, and the button stays', async () => {
     mockGrant.mockResolvedValue(undefined);
     await render(<PersonScreen />);
     const field = screen.getByTestId('access-email');
@@ -67,7 +67,7 @@ describe('adding a manager by email', () => {
     await fireEvent.changeText(field, 'sam@example.com');
     await fireEvent(field, 'submitEditing');
     expect(mockGrant).toHaveBeenCalledWith({ profileId: 'dad', email: 'sam@example.com' });
-    expect(screen.getByText('Add as manager')).toBeTruthy();
+    expect(screen.getByText('Ask them to help')).toBeTruthy();
   });
 
   it('Return on an empty field adds nobody', async () => {

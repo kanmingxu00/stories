@@ -1,4 +1,4 @@
-import { draft, kind, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area DEL / REM: delete (a restorable tombstone), permanent delete for
@@ -20,7 +20,7 @@ describe('DEL, REM: deleting stories', () => {
     hart = await signUp('Hart', 'deletion');
     dad = await dana.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
     gran = await dana.api.createProfile({ name: 'June Marsh', label: 'Gran' });
-    await dana.api.grantManager(dad, hart.email);
+    await addHelper(dana, dad, hart);
   });
 
   it('US-DELETE-01: deleting hides a story behind a tombstone that its co-owners can still see (was DEL-01)', async () => {

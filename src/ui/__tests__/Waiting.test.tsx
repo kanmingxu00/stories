@@ -72,15 +72,42 @@ describe('WaitingList', () => {
   it('shows a declined request to the person who asked', async () => {
     mockWaiting = { offers: [], requests: [], myRequests: [mine({ status: 'declined' })] };
     await render(<WaitingList />);
-    expect(screen.getByText(/said no thanks/i)).toBeOnTheScreen();
+    expect(screen.getByText(/^No thanks to your request/)).toBeOnTheScreen();
   });
 
   // FN-R2-01 / JOY-R2-02: the asker can't open June's page, so the name comes with the answer.
   it('US-NOTIF-02 names the person in a declined request, using the name the asker saw', async () => {
     mockWaiting = { offers: [], requests: [], myRequests: [mine({ status: 'declined', profileName: 'June Rivera' })] };
     await render(<WaitingList />);
-    expect(screen.getByText('They said no thanks to you helping look after June Rivera')).toBeOnTheScreen();
+    expect(screen.getByText("No thanks to your request about June Rivera's page.")).toBeOnTheScreen();
     expect(screen.queryByText(/them$/)).toBeNull();
+  });
+
+  // JOY-R2-02: a refusal names the page, never who said no.
+  it('US-NOTIF-02 a declined "this is me" names the page, not the person who decided', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [mine({ kind: 'claim', status: 'declined', profileName: 'June Rivera' })] };
+    await render(<WaitingList />);
+    expect(screen.getByText("No thanks to your request about June Rivera's page.")).toBeOnTheScreen();
+    expect(screen.queryByText(/They said|Sam|Alex/)).toBeNull();
+  });
+
+  it('US-NOTIF-02 a declined request with no name still names no one', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [mine({ status: 'declined' })] };
+    await render(<WaitingList />);
+    expect(screen.getByText('No thanks to your request about this page.')).toBeOnTheScreen();
+    expect(screen.queryByText(/They said|them/)).toBeNull();
+  });
+
+  // FN-R2-06: a request closed because the person was marked remembered reads neutrally, and never says why.
+  it('US-MEMORIAL-01 a request closed by marking someone remembered says only that it is closed', async () => {
+    mockWaiting = {
+      offers: [],
+      requests: [],
+      myRequests: [mine({ kind: 'claim', status: 'declined', profileName: 'June Rivera', closedReason: 'closed' })],
+    };
+    await render(<WaitingList />);
+    expect(screen.getByText('This request is closed.')).toBeOnTheScreen();
+    expect(screen.queryByText(/no thanks|remember|passed|died/i)).toBeNull();
   });
 
   it('US-NOTIF-02 names the person in a pending request', async () => {

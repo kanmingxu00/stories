@@ -254,9 +254,11 @@ function AccessCard({
   const grant = useGrantManager();
   const revoke = useRevokeManager();
   const transfer = useTransferOwnership();
+  const cancel = useCancelOffer();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const who = (a: AccountRef) => (a.id === meId ? 'You' : a.displayName);
+  const helpers = profile.pendingHelpers ?? [];
 
   const attempt = async (fn: () => Promise<unknown>) => {
     try {
@@ -273,17 +275,20 @@ function AccessCard({
     if (email.trim() && (await attempt(() => grant.mutateAsync({ profileId: profile.id, email })))) setEmail('');
   };
 
+  // Handing over takes the place of a waiting "this is you" / "look after them" offer (ux/F7).
+  const replaces = profile.pendingOffer ? `This replaces your offer to ${profile.pendingOffer.email}. ` : '';
   const confirmTransfer = (target: { accountId: string } | { email: string }, name: string) =>
     Alert.alert(
       `Hand over ${profile.name}'s page to ${name}?`,
-      `${name} becomes the owner and decides who else can manage this profile. You will lose access unless they add you back.`,
+      `${replaces}Nothing changes until ${name} says yes. Then ${name} becomes the owner and decides who else can help, and you won't be able to open this page unless they add you back.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Yes, hand over',
           style: 'destructive',
           onPress: async () => {
-            if (await attempt(() => transfer.mutateAsync({ profileId: profile.id, target }))) router.back();
+            // An offer: the page stays open, showing it waiting (FN-12).
+            await attempt(() => transfer.mutateAsync({ profileId: profile.id, target }));
           },
         },
       ],
@@ -294,11 +299,10 @@ function AccessCard({
       <Text variant="heading" accessibilityRole="header">
         Who looks after this profile
       </Text>
-      <Text muted>Owner: {profile.owner ? who(profile.owner) : 'Nobody'}</Text>
-      {profile.managers.length === 0 ? <Text muted>No managers.</Text> : null}
+      <Text muted>{ownerLine(profile.owner, meId)}</Text>
       {profile.managers.map((m) => (
         <Row key={m.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Text>Manager: {who(m)}</Text>
+          <Text>{m.id === meId ? 'You help look after it' : `${who(m)} helps look after it`}</Text>
           <Row>
             {isOwner ? (
               <Button kind="ghost" small label="Hand over" onPress={() => confirmTransfer({ accountId: m.id }, m.displayName)} />
@@ -317,11 +321,33 @@ function AccessCard({
           </Row>
         </Row>
       ))}
+      {helpers.map((h) => (
+        <Row key={h.id} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <Text muted style={{ flexShrink: 1 }}>
+            Asked {h.email} to help · waiting for them to say yes
+          </Text>
+          <Button
+            testID={`cancel-helper-${h.email}`}
+            kind="ghost"
+            small
+            label="Cancel"
+            disabled={cancel.isPending}
+            onPress={() => cancel.mutate({ offerId: h.id, profileId: profile.id })}
+          />
+        </Row>
+      ))}
+      {/* A no to helping is told here, on any page the owner looks after (consent/CR-1, G3). */}
+      {isOwner && profile.lastHelperAnswer ? <Text muted>{refusedLine(profile.lastHelperAnswer, heading)}</Text> : null}
+      {helpers.length > 0 ? (
+        <Text variant="caption" muted>
+          {"We don't send them anything, so let them know. They can say yes under You when they sign in to Stories with that email."}
+        </Text>
+      ) : null}
       {isOwner ? (
         <View style={{ gap: space.sm }}>
           <Field
             testID="access-email"
-            label="Their Stories email"
+            label="Their email"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -334,7 +360,7 @@ function AccessCard({
           <Row style={{ flexWrap: 'wrap' }}>
             <Button
               small
-              label="Add as manager"
+              label="Ask them to help"
               disabled={!email.trim()}
               onPress={addManager}
             />
@@ -344,6 +370,12 @@ function AccessCard({
       {error ? <Text color="danger">{error}</Text> : null}
     </Card>
   );
+}
+
+/** Who looks after the page, in the heading's own voice (JOY-14): never "Owner:". */
+function ownerLine(owner: AccountRef | null, meId: string): string {
+  if (!owner) return 'Nobody looks after this page yet';
+  return owner.id === meId ? 'You look after this page' : `${owner.displayName} looks after this page`;
 }
 
 function DetailsEditor({ profile }: { profile: ProfileDetail }) {
@@ -373,6 +405,7 @@ function DetailsEditor({ profile }: { profile: ProfileDetail }) {
 }
 
 function refusedLine(answer: OfferAnswer, heading: string): string {
+  if (answer.kind === 'manager') return `${answer.who} said no thanks to helping look after ${heading}.`;
   return answer.kind === 'claim'
     ? `${answer.who} said they're not ${heading}.`
     : `${answer.who} said no thanks to looking after ${heading}.`;
@@ -400,7 +433,11 @@ function GiveCard({ profile, heading }: { profile: ProfileDetail; heading: strin
     <Card>
       <Text variant="heading">{offer.kind === 'claim' ? `Offered to ${heading}` : `Offer to look after ${heading}`}</Text>
       <Text muted>For {offer.email}</Text>
-      <Text>{"We don't send them anything. Let them know, and they can accept when they sign in to Stories with this email."}</Text>
+      <Text>
+        {offer.toAccount
+          ? "They'll see it under You next time they open Stories. Nothing changes until they say yes."
+          : "We don't send them anything. Let them know, and they can accept when they sign in to Stories with this email."}
+      </Text>
       {cancel.error ? <Text color="danger">{cancel.error.message}</Text> : null}
       <Button
         kind="ghost"

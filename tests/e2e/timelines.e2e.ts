@@ -1,7 +1,7 @@
 import type { Cursor, ListStoriesParams, Story } from '@/api/contract';
 import type { OccurredDate } from '@/domain/types';
 
-import { draft, kind, nobody, refusal, signUp, tok, type User } from './support/stack';
+import { draft, emailFor, kind, nobody, refusal, signIn, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area FEED: the home feed, a person's timeline, the "with me" filter,
@@ -178,6 +178,106 @@ describe('FEED: timelines, sorting and pagination', () => {
     expect(ids(await tess.api.searchStories('lighthouse'))).not.toContain(rowing);
   });
 
+  it('US-DATE-05 (TAP-02): a story with no date saves, and comes last by when it happened, either way round', async () => {
+    const ray = await tess.api.createProfile({ name: 'Ray Rivera', label: 'Grandpa Ray' });
+    const story = (title: string, occurred: OccurredDate | null) =>
+      tess.api.createStory(draft(tess.selfId, `${tok('Grandpa Ray', ray)} ${title}`, { title, occurred }));
+    await story('Garden', { from: { year: 1971 } });
+    const noDate = await story('No date yet', null);
+    const other = await story('Also undated', null);
+    await story('Harbour', { from: { year: 1958 } });
+
+    expect((await tess.api.getStory(noDate)).occurred).toBeNull();
+    // Undated pair in id order after the dated ones, both directions.
+    const undated = [[noDate, 'No date yet'], [other, 'Also undated']].sort(([a], [b]) => (a < b ? -1 : 1));
+    const ascTail = undated.map(([, t]) => t);
+    const descTail = [...undated].reverse().map(([, t]) => t);
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'asc' }))).toEqual(['Harbour', 'Garden', ...ascTail]);
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'desc' }))).toEqual(['Garden', 'Harbour', ...descTail]);
+    // Created order is by when it was added, date or not.
+    expect(titles(await list({ profileId: ray, sort: 'created', direction: 'desc' }))).toEqual([
+      'Harbour',
+      'Also undated',
+      'No date yet',
+      'Garden',
+    ]);
+    // Paging one at a time crosses from dated to undated with no repeats or gaps.
+    for (const direction of ['asc', 'desc'] as const) {
+      const pages = await walk({ profileId: ray, sort: 'occurred', direction, limit: 1 });
+      expect(titles(pages.flat())).toEqual(titles(await list({ profileId: ray, sort: 'occurred', direction })));
+    }
+
+    // A date can be added, and taken away again; an unchanged missing date is "nothing has changed".
+    const same = draft(tess.selfId, `${tok('Grandpa Ray', ray)} No date yet`, { title: 'No date yet', occurred: null });
+    expect(await refusal(tess.api.editStory(noDate, same))).toEqual({ kind: 'invalid', message: 'Nothing has changed.' });
+    await tess.api.editStory(noDate, { ...same, occurred: { from: { year: 1940 } } });
+    expect(titles(await list({ profileId: ray, sort: 'occurred', direction: 'asc' }))[0]).toBe('No date yet');
+    await tess.api.editStory(noDate, same);
+    expect((await tess.api.getStory(noDate)).occurred).toBeNull();
+  });
+
   it.todo('US-HOME-09 (gap): deleted stories cannot be filtered out of (or into) a list server-side (was FEED-12)');
   it.todo('US-BIO-02 (gap): withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended (was FEED-13)');
+});
+
+/**
+ * ACT-03: the person a story is about can keep it off their own page. The
+ * story stays readable and stays on everyone else's lists; the teller is not told.
+ */
+describe('US-CONSENT-03: keep a story about me off my page', () => {
+  it('US-CONSENT-03 (ACT-03): Walter keeps a story off his page and puts it back; nobody else can', async () => {
+    const alex = await signUp('Alex', 'timelines-keepoff');
+    const sam = await signUp('Sam', 'timelines-keepoff');
+    const dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
+    const flood = await alex.api.createStory(
+      draft(alex.selfId, `${tok('Dad', dad)} rowed us to the church in the flood.`, { title: 'The boat in the flood' }),
+    );
+    await alex.api.shareStory(flood, sam.email);
+    // access/F2: a memory added to the story leaves Walter's page with it.
+    await sam.api.createStory({
+      ...draft(sam.selfId, 'I remember the water on the stairs.', { title: 'Water on the stairs' }),
+      replyTo: flood,
+    });
+
+    const email = emailFor('Walter', 'timelines-keepoff');
+    await alex.api.offerProfile(dad, email, 'claim', true);
+    const walter = await signIn(email);
+    const offer = (await walter.api.waiting()).offers[0];
+    expect((await walter.api.completeOnboarding('Walter', undefined, offer.id)).selfProfileId).toBe(dad);
+
+    // Only the person it is about may; the teller and a reader are refused,
+    // and a story you can't see answers like a missing one.
+    expect(await kind(alex.api.keepOffMyPage(flood, true))).toBe('forbidden');
+    expect(await kind(sam.api.keepOffMyPage(flood, true))).toBe('forbidden');
+    expect(await refusal(walter.api.keepOffMyPage(nobody(), true))).toEqual({
+      kind: 'not_found',
+      message: "This story isn't available.",
+    });
+
+    expect(await visibleTitles(walter.api, dad)).toContain('The boat in the flood');
+    expect(await visibleTitles(walter.api, dad)).toContain('Water on the stairs');
+    expect((await walter.api.getStory(flood)).keptOffMyPage).toBe(false);
+    await walter.api.keepOffMyPage(flood, true);
+    expect((await walter.api.getStory(flood)).keptOffMyPage).toBe(true);
+
+    // Off Walter's page, for everyone who opens it, with its memories.
+    expect(await visibleTitles(walter.api, dad)).not.toContain('The boat in the flood');
+    expect(await visibleTitles(alex.api, dad)).not.toContain('The boat in the flood');
+    expect(await visibleTitles(walter.api, dad)).not.toContain('Water on the stairs');
+    expect(await visibleTitles(alex.api, dad)).not.toContain('Water on the stairs');
+    expect(await visibleTitles(walter.api)).toContain('Water on the stairs');
+    // Everywhere else it stays, and it is still readable.
+    expect(await visibleTitles(walter.api)).toContain('The boat in the flood');
+    expect(await visibleTitles(alex.api)).toContain('The boat in the flood');
+    expect(await visibleTitles(alex.api, alex.selfId)).toContain('The boat in the flood');
+    expect(await visibleTitles(sam.api)).toContain('The boat in the flood');
+    expect((await sam.api.getStory(flood)).title).toBe('The boat in the flood');
+    // The teller is not told.
+    expect((await alex.api.getStory(flood)).keptOffMyPage).toBe(false);
+    expect((await alex.api.getStory(flood)).isDeleted).toBe(false);
+
+    await walter.api.keepOffMyPage(flood, false);
+    expect(await visibleTitles(walter.api, dad)).toContain('The boat in the flood');
+    expect((await walter.api.getStory(flood)).keptOffMyPage).toBe(false);
+  });
 });

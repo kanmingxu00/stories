@@ -142,3 +142,40 @@ Not yet: manager grants still apply immediately (decision 1 says they should be 
 - **Make a book**: on a person's page, their stories in the order they happened, laid out as a PDF and handed to the iOS share sheet. Built on the device with `expo-print`. It pages through the same `list_stories` API, so it only contains stories the viewer can already read. All text is HTML-escaped; mention tokens print as plain names.
 - It doubles as a first **export**. A full-account export is still to do.
 - **Monetization direction, proposed, not built** (any vendor or payment needs approval): no ads, because stories are about people who never agreed to targeting; printed books first, then an optional family plan for media storage. Writing, reading and export stay free.
+
+## 2026-12-12 — Home is a feed, search and profiles; the owner decisions from the improvement audit
+
+Owner input, 2026-12-12. These supersede the parts of earlier entries named below; the earlier text stays as history.
+
+**Layout (Instagram-like patterns, no likes, follower counts or story tallies, G3).**
+- Home is one newest-first feed with no tabs. A search button sits at the top. Filtering by "when it happened" moved off Home.
+- The People tab is now Search: people by name, and stories by the words people see (`api.search_stories`; @mention markup is searched as the visible name, never as its hidden id).
+- A person page reads like a profile: avatar, who looks after them, one action row, then their stories newest first with "When it happened" and "With you" one tap away.
+- After "That's me", the "This is your page now" note is passed in app memory, never in the link, so a crafted `stories://` link can't make a page claim to be yours.
+
+**Reaching people (supersedes the "invitations for people without accounts come later" line of 2026-11 B1/B2).**
+- A story reaches someone without an account through a single-story invite link sent with the iOS share sheet. It works once, expires after 30 days, and stores only a hash of the token. The message carries no story text.
+- Nothing is readable before sign-up and onboarding. Accepting adds the person as a reader, exactly as sharing by email would, and connects the two accounts. Invalid, used, expired or revoked links all get one neutral sentence.
+- Gaps: there is no way to revoke a link yet, and the composer doesn't list connected people yet.
+- Account holders hear about stories about them through one quiet "About you" card on Home (last 14 days, dismissable). There are no push notifications yet.
+
+**Consent.**
+- The person a story is about can "Keep off my page". It leaves that page for anyone who views it and stays everywhere else, and the teller is not told. A removal request comes later.
+- Hand over and add-as-helper now go through offers the other person accepts; nothing changes until they do (supersedes the immediate grant of 2026-10-30). Approving a request from someone who already has a role is refused, and their matching requests close.
+- If someone claiming a page already has stories on their own page, "That's me" is hidden: joining two pages isn't built.
+- On that card the choices are "Not now", which puts the offer aside in app memory and tells the sender nothing, and "Not me", a real refusal that the sender sees as "X said they're not Y". A refused hand-over and a refused helper ask are told to the owner separately (`lastOfferAnswer` with the hand-over, `lastHelperAnswer` with the helpers). Letting someone help ends the owner's own waiting ask to them. Handing over warns that it replaces a waiting "this is you" offer.
+- On screens, people "look after" or "help look after" a page. The words Owner and Manager appear only in confirmation alerts.
+
+**Memories (narrows B7).** "Add your memory" replies are seen by the original story's people only (not its readers-by-share). They follow the original's people when those change, and can't be shared further.
+
+**Dates (supersedes "Occurred date is required and defaults to the creation date", 2026-10-31).** A story has no date until someone adds one. Undated stories come last under "When it happened" in both directions, and last in the book.
+
+**Wording and honesty.**
+- Purge says it erases the story now, for everyone in Stories. It makes no claim about backups and doesn't say "forever".
+- A declined request names the page, never who declined. A request closed because the person was marked remembered reads "This request is closed."; the server sends the asker only "closed", never the reason.
+- A refused offer keeps showing the email the sender typed.
+- The printed book body is 14 pt.
+- You says "Closing your account isn't built yet." Account closure is still to build, and the app promises no contact channel until one exists.
+
+**Implementation note.** Batches built in parallel each replaced `edit_story`, `restore_version`, `list_stories` and `get_profile`. `20261212050900_reconcile_decisions.sql` puts their changes back together, so the last migration to run no longer drops another's change.
+- Memories, refined after review (`20261212060100_memory_fixes.sql`): a memory follows the original's people only while its teller can still open the original; once they can't (removed, or they left), it stays with its teller alone. Keeping a story off your page also keeps its memories off it, and that page changes for everyone who views it, helpers included (the copy now says so). A memory is never shareable or invited to; only the current teller's side can change who tells it; answering a memory adds to the original.

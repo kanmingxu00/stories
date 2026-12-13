@@ -1,6 +1,6 @@
 import type { OccurredDate } from '@/domain/types';
 
-import { draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area STORY / MENTION / DATE: writing a story, the rule that every story
@@ -157,8 +157,8 @@ describe('STORY, MENTION, DATE: composing a story', () => {
     });
 
     it('US-DATE-03: dates that cannot exist are refused (was DATE-04)', async () => {
+      // No date at all (null) is allowed: see US-DATE-05 below (TAP-02).
       const impossible: unknown[] = [
-        null,
         {},
         { from: {} },
         { from: { month: 7 } },
@@ -209,7 +209,10 @@ describe('STORY, MENTION, DATE: composing a story', () => {
         expect(await kind(ada.api.createStory(draft(ada.selfId, body, { occurred: { from } })))).toBe('invalid');
       }
     });
-    it.todo('US-DATE-05 (gap, UI only): the date defaults to today in the composer; nothing server-side to test (was DATE-08)');
+    it('US-DATE-05 (TAP-02): a story can be saved with no date, and reads back with none (was DATE-08)', async () => {
+      const id = await ada.api.createStory({ ...draft(ada.selfId, about()), occurred: null });
+      expect((await ada.api.getStory(id)).occurred).toBeNull();
+    });
   });
 
   describe('seen by someone else', () => {
@@ -218,7 +221,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
 
     beforeAll(async () => {
       storyId = await ada.api.createStory(draft(ada.selfId, body(), { title: 'Pancakes' }));
-      await ada.api.grantManager(dad, hale.email);
+      await addHelper(ada, dad, hale);
     });
 
     it('US-MENTION-03: the words stay as written, while each reader sees people by the name they use (was MENTION-05)', async () => {
@@ -248,5 +251,93 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       ]);
       expect(await kind(hale.api.getProfile(ada.selfId))).toBe('not_found');
     });
+  });
+});
+
+/**
+ * ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". The rule implemented:
+ * anyone who can read a story may add a memory to it; the memory is seen by the
+ * original story's people (and whoever tells it) only, not by someone the
+ * original was merely shared with as a reader; and it is never shared further.
+ */
+describe('US-MEMORY: adding your memory to a story', () => {
+  let priya: User;
+  let june: User;
+  let dev: User;
+  let sam: User;
+  let grandpa: string;
+  let original: string;
+  let memory: string;
+
+  beforeAll(async () => {
+    priya = await signUp('Priya', 'memories');
+    june = await signUp('June', 'memories');
+    dev = await signUp('Dev', 'memories');
+    sam = await signUp('Sam', 'memories');
+    grandpa = await priya.api.createProfile({ name: 'Ray Rivera', label: 'Grandpa' });
+    // June helps look after Grandpa, so she is one of the story's people.
+    await addHelper(priya, grandpa, june);
+    original = await priya.api.createStory(draft(priya.selfId, `${tok('Grandpa', grandpa)} built the porch swing.`, { title: 'Porch swing' }));
+    // Dev and Sam can only read it.
+    await priya.api.shareStory(original, dev.email);
+    await priya.api.shareStory(original, sam.email);
+  });
+
+  it("US-MEMORY-01: a reader adds a memory, and the original's people see it under the story", async () => {
+    memory = await dev.api.createStory({ ...draft(dev.selfId, 'I sat on it every summer.'), replyTo: original });
+    for (const u of [priya, june, dev]) {
+      expect((await u.api.listMemories(original)).map((m) => m.id)).toEqual([memory]);
+      expect(await kind(u.api.getStory(memory))).toBe('ok');
+    }
+  });
+
+  it("US-MEMORY-02: a memory's people are the original's people plus its teller, whatever it mentions", async () => {
+    const want = (await priya.api.getStory(original)).people.map((p) => p.id);
+    const got = (await priya.api.getStory(memory)).people.map((p) => p.id);
+    expect(new Set(got)).toEqual(new Set([...want, dev.selfId]));
+  });
+
+  it('US-MEMORY-02: someone the original was only shared with as a reader, and who is not in its people, does not see the memory', async () => {
+    expect(await sam.api.listMemories(original)).toEqual([]);
+    expect(await kind(sam.api.getStory(memory))).toBe('not_found');
+    expect(await visibleTitles(sam.api)).toEqual(['Porch swing']);
+  });
+
+  it('US-MEMORY-02: a memory is never shared further', async () => {
+    expect(await refusal(dev.api.shareStory(memory, sam.email))).toEqual({
+      kind: 'invalid',
+      message: "A memory stays with the people in the story it was added to, so it can't be shared further.",
+    });
+    expect(await kind(sam.api.getStory(memory))).toBe('not_found');
+  });
+
+  // access/F3, ux/F1 (decision review 2026-12-12): a memory says it is one, and no link is made for it.
+  it('US-MEMORY-02: a memory is not offered for sharing and no invite link is made for it', async () => {
+    const got = await dev.api.getStory(memory);
+    expect(got.isMemory).toBe(true);
+    expect(got.replyTo).toBe(original);
+    expect(got.canShare).toBe(false);
+    expect(await refusal(dev.api.createStoryInvite(memory))).toEqual({
+      kind: 'invalid',
+      message: "A memory can't be shared further.",
+    });
+  });
+
+  // ux/F5 (decision review 2026-12-12): answering a memory answers the original.
+  it('US-MEMORY-01: a memory added to a memory is attached to the original', async () => {
+    const again = await june.api.createStory({ ...draft(june.selfId, 'Grandpa let us paint it blue.'), replyTo: memory });
+    const got = await june.api.getStory(again);
+    expect(got.isMemory).toBe(true);
+    expect(got.replyTo).toBe(original);
+    expect((await priya.api.listMemories(original)).map((m) => m.id)).toEqual([memory, again]);
+    expect(await priya.api.listMemories(memory)).toEqual([]);
+  });
+
+  it("US-MEMORY-01: someone who can't read a story can't add to it, and learns nothing about it", async () => {
+    const stranger = await signUp('Walter', 'memories');
+    const ghost = await refusal(stranger.api.createStory({ ...draft(stranger.selfId, 'I was there.'), replyTo: nobody() }));
+    const real = await refusal(stranger.api.createStory({ ...draft(stranger.selfId, 'I was there.'), replyTo: original }));
+    expect(real).toEqual(ghost);
+    expect(real?.kind).toBe('not_found');
   });
 });

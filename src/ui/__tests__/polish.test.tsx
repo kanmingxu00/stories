@@ -41,6 +41,7 @@ jest.mock('@/auth/SessionProvider', () => ({
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve()), error: null, isPending: false, isSuccess: false });
   return {
+    useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfile: () => ({ isPending: false, data: mockProfile.current, error: null }),
     useProfiles: () => ({ data: mockProfiles.current, isPending: false, error: null, refetch: jest.fn() }),
     useStories: (args: unknown) => {
@@ -52,7 +53,9 @@ jest.mock('@/api/hooks', () => {
     useIsRemembered: () => ({ data: false }),
     useStory: () => ({ isPending: false, data: mockStory.current, error: null }),
     useStoryAudience: () => ({ data: [], isError: false, refetch: jest.fn() }),
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useShareStory: idle,
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
     useUnshareStory: idle,
     useDeleteStory: idle,
     usePurgeStory: idle,

@@ -48,7 +48,7 @@ export default function GiveProfileScreen() {
         onSubmitEditing={send}
       />
       <Row style={{ justifyContent: 'space-between' }}>
-        <Text>Keep me as a manager</Text>
+        <Text>Keep helping look after them</Text>
         <Switch testID="keep-me" value={keepMe} onValueChange={setKeepMe} trackColor={{ true: t.success }} />
       </Row>
       {offer.error ? <Text color="danger">{offer.error.message}</Text> : null}

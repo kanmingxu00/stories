@@ -169,4 +169,40 @@ describe('StoryComposer', () => {
     await setup({ audience: 'Shown to the people in it.' });
     expect(screen.getByTestId('composer-audience')).toHaveTextContent('Shown to the people in it.');
   });
+
+  // TAP-02: no date until one is set, so a memory is never saved with a false one.
+  const undated = { tellerProfileId: ME.id, title: '', plain: '', mentions: [], occurred: null };
+
+  it('TAP-02 starts with no date, and saves without one', async () => {
+    const { onSubmit } = await setup({ initial: undated });
+    expect(screen.queryByText(/^When:/)).toBeNull();
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened');
+    expect(screen.queryByTestId('occurred-year')).toBeNull();
+    await type('We went fishing with @Da');
+    await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].occurred).toBeNull();
+  });
+
+  it('TAP-02 Add when it happened opens the choices, and Remove date clears it again', async () => {
+    const { onSubmit } = await setup({ initial: undated });
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(screen.getByTestId('occurred-year')).toBeOnTheScreen();
+    expect(screen.getByText('Decade')).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('occurred-year'), '1985');
+
+    await type('We went fishing with @Da');
+    await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].occurred).toEqual({ from: { year: 1985 } });
+
+    await fireEvent.press(screen.getByTestId('occurred-remove'));
+    expect(screen.queryByTestId('occurred-year')).toBeNull();
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1][0].occurred).toBeNull();
+  });
 });

@@ -559,11 +559,12 @@ As a reader I want both orders so that I can read a life or see what is new.
 - When sorted by `created` descending, then the most recently written is first regardless of when it happened.
 - Not: an unknown sort or direction fails with `invalid`.
 
-#### US-DATE-05 A new story defaults to today
-*Side: Social · Priority: MVP · Status: Built — `createStory` (default set in the app, `occurredFromTimestamp`)*
+#### US-DATE-05 A new story has no date until I add one
+*Side: Social · Priority: MVP · Status: Built 2026-12-12 — composer "Add when it happened"; `occurred` may be null (owner decision TAP-02, replaces "defaults to today")*
 
-As Priya I want today's date filled in so that a story about last night needs no date entry.
-- Given a new draft, then the date shows today with day precision and can be changed before saving.
+As Priya I want to save a story without guessing a date so that a memory from long ago isn't stamped with today.
+- Given a new draft, then no date is set; "Add when it happened" opens the picker and "Remove date" clears it.
+- Given an undated story, then it comes last under "When it happened" in both directions and last in the book.
 
 #### US-DATE-06 Correcting a date keeps the old one in history
 *Side: Archive · Priority: MVP · Status: Built — `editStory`, `storyHistory`*
@@ -817,7 +818,7 @@ As a family member I may want Grandma's birthday marked.
 ### 6.13 Add your memory, and differing accounts (MEMORY)
 
 #### US-MEMORY-01 Add my memory to someone's story
-*Side: Both · Priority: Next · Status: Planned*
+*Side: Both · Priority: Next · Status: Built 2026-12-12 — `api.add_memory`, story screen "Add your memory", `Memories`*
 
 As Sam, reading Alex's fishing story, I want to add my own memory of the same event so that the family's versions sit together.
 - Given a story I can see, when I tap "Add your memory" and write, then my memory is saved as its own piece with me (or a profile I manage) as teller, linked to the original.
@@ -840,7 +841,7 @@ As Sam I want to record "Dad says it was a pike" as Dad's memory, written down b
 - Not: I cannot choose a teller I do not manage.
 
 #### US-MEMORY-04 Who can see an added memory
-*Side: Both · Priority: Next · Status: Open question*
+*Side: Both · Priority: Next · Status: Built 2026-12-12 — the original story's people only, not readers-by-share (owner decision, 2026-12-12)*
 
 - Question: does an added memory take the original's audience or have its own?
 - Options: (a) always the same audience as the original; (b) its teller chooses, limited to people who can already see the original; (c) its teller chooses freely.
@@ -1089,7 +1090,7 @@ As a subject of stories I want notification previews to hide content by default.
 ### 6.18 Invitations (INVITE)
 
 #### US-INVITE-01 Invite one person who was there
-*Side: Both · Priority: MVP · Status: Planned*
+*Side: Both · Priority: MVP · Status: Built 2026-12-12 — `api.create_story_invite` + iOS share sheet; `src/app/invite/[token].tsx`*
 
 As Alex in my first week I want to invite Sam from the fishing story so that the app stops being only mine.
 - Given a story mentioning Dad, when I choose "Invite someone who was there", then I can send an invitation through the share sheet to one person, saying in plain words what they are invited to.
@@ -1097,7 +1098,7 @@ As Alex in my first week I want to invite Sam from the fishing story so that the
 - Not: the invitation does not upload my contacts and cannot be sent in bulk.
 
 #### US-INVITE-02 An invitation is single-use, expiring and specific
-*Side: Both · Priority: MVP · Status: Planned*
+*Side: Both · Priority: MVP · Status: Built 2026-12-12 — single use, 30 days, hashed token, one neutral refusal (no revoke UI yet)*
 
 As an inviter I want a link that works once, for a limited time, for one stated purpose.
 - Given an invitation to manage Dad, when it is accepted, then a second attempt with the same link fails.
@@ -1560,7 +1561,7 @@ As a person edited out of a group story I want it to remain a group story for th
 ### 6.24 Tag objection and consent (CONSENT)
 
 #### US-CONSENT-01 Tell me when I am written about
-*Side: Both · Priority: MVP · Status: Planned*
+*Side: Both · Priority: MVP · Status: Built 2026-12-12 — in-app "About you" card on Home, no push yet*
 
 As Dev, with a claimed profile, I want to know whenever a story mentions me.
 - Given Priya publishes a story mentioning Dev, then Dev is notified and the story is in Dev's "new since" list with its audience shown.
@@ -1575,7 +1576,7 @@ As Dev, with a claimed profile, I want to know whenever a story mentions me.
 - Named as open in the decisions log (2026-10-30, item f).
 
 #### US-CONSENT-03 Keep a story off my timeline without erasing it
-*Side: Both · Priority: Next · Status: Planned*
+*Side: Both · Priority: Next · Status: Built 2026-12-12 — "Keep off my page" (`api.keep_off_my_page`); removal request later*
 
 As Dev I want Priya's story off my profile but not destroyed.
 - Given Dev hides a story from his timeline, then it no longer appears on Dev's profile for anyone, and still exists for its author and its other people.

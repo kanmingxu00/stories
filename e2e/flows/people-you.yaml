@@ -109,6 +109,7 @@ name: People and You
 - assertNotVisible: "Write a story about Grandma"
 
 # You now names her.
+- runFlow: common/dismiss_composer_keyboard.yaml
 - runFlow:
     file: common/tab.yaml
     env:

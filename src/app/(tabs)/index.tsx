@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable } from 'react-native';
 
 import { useStories } from '@/api/hooks';
+import { AboutYou } from '@/ui/AboutYou';
 import { Screen, Text } from '@/ui/components';
 import { NextStep, StarterQuestion } from '@/ui/NextStory';
 import { StoryList } from '@/ui/story';
@@ -44,6 +45,7 @@ export default function HomeScreen() {
     <Screen tab title="Stories" subtitle="Memories of the people in your life." onRefresh={() => stories.refetch()}>
       <SearchButton />
       <WaitingBanner />
+      <AboutYou />
       {stories.data?.pages.some((p) => p.items.length > 0) ? <NextStep /> : null}
       <StoryList
         pages={stories.data?.pages}

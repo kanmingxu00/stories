@@ -52,6 +52,12 @@ const kind = (p: Promise<unknown>) =>
   );
 
 const tok = (display: string, id: string) => `@[${display}](p:${id})`;
+/** Grants and handovers are offers the recipient accepts (FN-12). */
+async function accept(who: { api: StoriesApi }, profileId: string) {
+  const offer = (await who.api.waiting()).offers.find((o) => o.profileId === profileId);
+  if (!offer) throw new Error(`Nothing waiting on ${profileId}`);
+  await who.api.respondOffer(offer.id, true);
+}
 const occurred = { from: { year: 2003, month: 7 } };
 
 describe('Stories API end to end', () => {
@@ -103,6 +109,7 @@ describe('Stories API end to end', () => {
 
   it('a manager can co-edit but not manage access', async () => {
     await owner.api.grantManager(dad, helper.email);
+    await accept(helper, dad);
     expect((await helper.api.listStories({ sort: 'created', direction: 'desc' })).items.map((s) => s.id)).toContain(storyId);
     await helper.api.editStory(storyId, {
       tellerProfileId: owner.selfId,
@@ -140,9 +147,12 @@ describe('Stories API end to end', () => {
 
   it('hands a profile over; the former owner keeps nothing', async () => {
     await owner.api.transferOwnership(dad, { email: helper.email });
+    expect((await owner.api.getProfile(dad)).role).toBe('owner');
+    await accept(helper, dad);
     expect(await kind(owner.api.getProfile(dad))).toBe('not_found');
     expect((await helper.api.getProfile(dad)).role).toBe('owner');
     await helper.api.transferOwnership(dad, { email: owner.email });
+    await accept(owner, dad);
     expect((await owner.api.getProfile(dad)).role).toBe('owner');
   });
 });

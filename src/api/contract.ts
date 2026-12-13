@@ -40,15 +40,32 @@ export type ProfileDetail = ProfileSummary & {
   /** Owner only: the live offer to give this profile to someone. */
   pendingOffer: SentOffer | null;
   /**
-   * Only for the owner who sent it: their latest offer on this profile, if it
-   * was refused in the last 30 days and no newer offer has been made.
+   * Only for the owner who sent it: their latest "this is you" / "look after
+   * them" offer on this profile, if it was refused in the last 30 days and no
+   * newer such offer has been made.
    */
   lastOfferAnswer?: OfferAnswer | null;
+  /**
+   * Only for the owner who sent it: their latest ask to help look after this
+   * profile, if it was refused in the last 30 days and that email hasn't been
+   * asked again since. Shown with the helpers, apart from lastOfferAnswer.
+   */
+  lastHelperAnswer?: OfferAnswer | null;
+  /** Owner only: people asked to help look after this profile who haven't answered yet and don't already help. */
+  pendingHelpers?: SentOffer[];
 };
 
-/** claim: "this is you"; owner: "look after them". */
-export type OfferKind = 'claim' | 'owner';
-export type SentOffer = { id: string; email: string; kind: OfferKind; keepSender: boolean; expiresAt: string };
+/** claim: "this is you"; owner: "look after them"; manager: "help look after them" (from grantManager). */
+export type OfferKind = 'claim' | 'owner' | 'manager';
+export type SentOffer = {
+  id: string;
+  /** Who it's for: the email the owner typed, or the name of the account they picked (toAccount), never that account's email. */
+  email: string;
+  kind: OfferKind;
+  keepSender: boolean;
+  expiresAt: string;
+  toAccount?: boolean;
+};
 /** A refused offer, told to its sender. who: the email the sender sent it to (nothing new about that person). */
 export type OfferAnswer = { kind: OfferKind; who: string; decidedAt: string };
 
@@ -62,6 +79,8 @@ export type IncomingOffer = {
   keepSender: boolean;
   storyCount: number;
   expiresAt: string;
+  /** "This is you" only: my own profile already has stories, so saying yes isn't possible yet (merging is not built). */
+  selfHasStories?: boolean;
 };
 
 /** claim: "this is me"; manage: "let me help look after them". */
@@ -83,6 +102,9 @@ export type MyRequest = {
   profileName: string | null;
   status: 'pending' | 'approved' | 'declined' | 'withdrawn';
   createdAt: string;
+  /** 'closed' when the server closed it without anyone answering. It never says why (FN-R2-06). */
+  /** 'closed': closed without an answer; the server never says why. */
+  closedReason?: 'closed' | null;
 };
 export type Waiting = { offers: IncomingOffer[]; requests: IncomingRequest[]; myRequests: MyRequest[] };
 
@@ -118,13 +140,20 @@ type StoryBase = {
   lookedAfterBy?: string[];
   /** Only from getStory, for a reader: who shared it with them (not who wrote it). */
   sharedByName?: string | null;
+  /** Only from getStory: the viewer kept this story off their own page. */
+  keptOffMyPage?: boolean;
+  /** A memory added to another story (ACT-04). It is never shared further. */
+  isMemory?: boolean;
+  /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
+  replyTo?: string | null;
 };
 
 export type LiveStory = StoryBase & {
   isDeleted: false;
   title: string;
   body: string;
-  occurred: OccurredDate;
+  /** null: no date yet (TAP-02). */
+  occurred: OccurredDate | null;
   tellerProfileId: string;
 };
 
@@ -178,8 +207,17 @@ export type StoryDraft = {
   title: string;
   /** Serialized body with mention tokens. */
   body: string;
-  occurred: OccurredDate;
+  /** null: no date yet; it can be added later (TAP-02). */
+  occurred: OccurredDate | null;
+  /**
+   * Add this as a memory to that story (ACT-04). Its people are the original's
+   * people, whatever it mentions, and it can't be shared further (server rule).
+   */
+  replyTo?: string;
 };
+
+/** Someone I'm connected with through an accepted invite link (decision B3). */
+export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
 
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
 
@@ -219,8 +257,10 @@ export interface StoriesApi {
   setRemembered(profileId: string, remembered: boolean, year?: number | null): Promise<void>;
   /** Whether someone you can see (in a story or your people) is remembered. */
   isRemembered(profileId: string): Promise<boolean>;
+  /** Ask whoever uses this email to help look after them; nothing changes until they accept. */
   grantManager(profileId: string, email: string): Promise<void>;
   revokeManager(profileId: string, accountId: string): Promise<void>;
+  /** Offer the profile to look after in my place; nothing changes until they accept, then I step away. */
   transferOwnership(profileId: string, target: { accountId: string } | { email: string }): Promise<void>;
   /** Offer a profile to whoever uses this email; nothing changes until they accept. */
   offerProfile(profileId: string, email: string, kind: OfferKind, keepMe: boolean): Promise<SentOffer>;
@@ -251,4 +291,27 @@ export interface StoriesApi {
   /** Stop sharing with a reader (or, as a reader, leave). */
   unshareStory(storyId: string, profileId: string): Promise<void>;
   storyAudience(storyId: string): Promise<AudienceMember[]>;
+  /**
+   * For someone the story is about (not its teller): keep it off their own
+   * page, or put it back. It leaves that page for anyone who views it (helpers
+   * too), along with its memories; it stays everywhere else.
+   */
+  keepOffMyPage(storyId: string, hidden: boolean): Promise<void>;
+
+  /** Memories added to a story that the caller can read, oldest first (ACT-04). */
+  listMemories(storyId: string): Promise<Story[]>;
+
+  /**
+   * The teller's side makes a single-story invite link (the same rule as
+   * shareStory). Returns the token once; only its hash is kept.
+   */
+  createStoryInvite(storyId: string): Promise<string>;
+  /**
+   * Signed in and onboarded: become a reader of the one story the link is for,
+   * and connect with whoever made it. Returns the story id. A link that is
+   * expired, used, revoked or made up gets one neutral 'invalid' error.
+   */
+  acceptStoryInvite(token: string): Promise<string>;
+  /** People I'm connected with (made by accepting an invite link). */
+  listConnections(): Promise<Connection[]>;
 }

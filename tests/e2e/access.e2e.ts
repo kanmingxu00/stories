@@ -1,4 +1,4 @@
-import { draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { acceptOffer, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area MGR / OWN: the owner shares a profile with managers, removes them,
@@ -29,9 +29,20 @@ describe('MGR, OWN: managers and handing a profile over', () => {
   });
 
   describe('managers', () => {
-    it('US-MANAGE-01: the owner adds a manager by their Stories email, and the profile and its stories appear for them (was MGR-01)', async () => {
+    it('US-MANAGE-01 / US-MANAGE-08: the owner asks a helper by email; once they accept, the profile and its stories appear for them (was MGR-01)', async () => {
       expect(await kind(hank.api.getProfile(dad))).toBe('not_found');
       await oona.api.grantManager(dad, hank.email);
+      // An offer: nothing changes until Hank says yes (FN-12).
+      expect(await kind(hank.api.getProfile(dad))).toBe('not_found');
+      expect(await managersOf(oona, dad)).toEqual([]);
+      expect((await oona.api.getProfile(dad)).pendingHelpers).toEqual([
+        expect.objectContaining({ email: hank.email, kind: 'manager', toAccount: false }),
+      ]);
+      expect((await hank.api.waiting()).offers).toEqual([
+        expect.objectContaining({ kind: 'manager', profileId: dad, profileName: 'Walter Marsh', fromName: 'Oona' }),
+      ]);
+      await acceptOffer(hank, dad);
+      expect((await oona.api.getProfile(dad)).pendingHelpers).toEqual([]);
 
       expect(await roleOf(hank, dad)).toBe('manager');
       expect(await hank.api.getProfile(dad)).toMatchObject({ name: 'Walter Marsh', role: 'manager', isGhost: true, label: null });
@@ -42,19 +53,64 @@ describe('MGR, OWN: managers and handing a profile over', () => {
 
     it('US-MANAGE-01: a profile can have several managers; emails match whatever their case or spacing (was MGR-02)', async () => {
       await oona.api.grantManager(dad, `  ${sol.email.toUpperCase()} `);
+      await acceptOffer(sol, dad);
       expect(await managersOf(oona, dad)).toEqual([hank.accountId, sol.accountId]);
       expect(await roleOf(sol, dad)).toBe('manager');
     });
 
-    it('US-MANAGE-01: adding a manager fails clearly for an unknown email or someone who already has access (was MGR-03)', async () => {
-      expect(await refusal(oona.api.grantManager(dad, 'nobody-here@test.local'))).toEqual({
-        kind: 'invalid',
-        message: 'No Stories account uses that email yet.',
-      });
-      const already = { kind: 'invalid', message: 'They already have access.' };
-      expect(await refusal(oona.api.grantManager(dad, hank.email))).toEqual(already);
-      expect(await refusal(oona.api.grantManager(dad, oona.email))).toEqual(already);
+    it('US-MANAGE-01 / US-PRIVACY-03: asking an unknown email looks the same as asking anyone; asking someone who already helps is refused in words (was MGR-03)', async () => {
+      // No existence leak: an email with no account yet gets an offer too (decision 1).
+      expect(await kind(oona.api.grantManager(dad, 'nobody-here@test.local'))).toBe('ok');
+      const waiting = (await oona.api.getProfile(dad)).pendingHelpers ?? [];
+      expect(waiting.map((h) => h.email)).toEqual(['nobody-here@test.local']);
+      await oona.api.cancelOffer(waiting[0].id);
+      expect((await oona.api.getProfile(dad)).pendingHelpers).toEqual([]);
+
+      expect(await refusal(oona.api.grantManager(dad, hank.email))).toEqual({ kind: 'invalid', message: 'They already help look after Dad.' });
+      expect(await refusal(oona.api.grantManager(dad, oona.email))).toEqual({ kind: 'invalid', message: "That's your own email." });
+      expect(await refusal(oona.api.grantManager(dad, 'not an email'))).toEqual({ kind: 'invalid', message: 'Enter an email address.' });
       expect(await managersOf(oona, dad)).toEqual([hank.accountId, sol.accountId]);
+    });
+
+    it('US-MANAGE-08: saying no thanks to helping changes nothing, and the owner can cancel an ask (FN-12)', async () => {
+      await oona.api.grantManager(gran, stig.email);
+      const [offer] = (await stig.api.waiting()).offers;
+      expect(offer).toMatchObject({ kind: 'manager', profileId: gran });
+      await stig.api.respondOffer(offer.id, false);
+      expect(await kind(stig.api.getProfile(gran))).toBe('not_found');
+      expect(await refusal(stig.api.respondOffer(offer.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+      // Told in the helpers card, apart from any answer to handing the page over (consent/CR-1).
+      expect((await oona.api.getProfile(gran)).lastHelperAnswer).toMatchObject({ kind: 'manager', who: stig.email });
+      expect((await oona.api.getProfile(gran)).lastOfferAnswer).toBeNull();
+
+      await oona.api.grantManager(gran, stig.email);
+      // Asked again: the old no is no longer the latest word.
+      expect((await oona.api.getProfile(gran)).lastHelperAnswer).toBeNull();
+      const [again] = (await oona.api.getProfile(gran)).pendingHelpers ?? [];
+      await oona.api.cancelOffer(again.id);
+      expect((await stig.api.waiting()).offers).toEqual([]);
+      expect(await refusal(stig.api.respondOffer(again.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
+      expect(await managersOf(oona, gran)).toEqual([]);
+    });
+
+    it('US-MANAGE-08: letting someone help who was also asked ends the ask, so they are not shown as still waiting (consent/CR-2)', async () => {
+      const aunt = await oona.api.createProfile({ name: 'Ray Rivera', label: 'Uncle Ray' });
+      const id = await oona.api.createStory(draft(oona.selfId, `${tok('Uncle Ray', aunt)} sang.`, { title: 'Singing' }));
+      await oona.api.shareStory(id, stig.email);
+      await oona.api.grantManager(aunt, stig.email);
+      const rid = await stig.api.requestProfile(aunt, 'manage');
+      await oona.api.respondRequest(rid, true);
+
+      const page = await oona.api.getProfile(aunt);
+      expect(page.managers.map((m) => m.id)).toEqual([stig.accountId]);
+      expect(page.pendingHelpers).toEqual([]);
+      expect((await stig.api.waiting()).offers).toEqual([]);
+      // Stepping down doesn't bring the old ask back to life.
+      await stig.api.revokeManager(aunt, stig.accountId);
+      expect((await stig.api.waiting()).offers).toEqual([]);
+      // Leave Oona's feed as the later hand-over tests expect it.
+      await oona.api.deleteStory(id);
+      await oona.api.purgeStory(id);
     });
 
     it('US-MANAGE-02: a manager can tell stories as the profile and work on its stories, within the people they manage (was MGR-04)', async () => {
@@ -129,20 +185,22 @@ describe('MGR, OWN: managers and handing a profile over', () => {
   });
 
   describe('handing over', () => {
-    it('US-CLAIM-01: only the owner can hand a profile over, and only to a real, different account (was OWN-01)', async () => {
+    it('US-CLAIM-01: only the owner can hand a profile over, and only to someone else; an unknown email gets an offer like any other (was OWN-01)', async () => {
       expect(await kind(stig.api.transferOwnership(dad, { email: stig.email }))).toBe('forbidden');
-      expect(await refusal(oona.api.transferOwnership(dad, { email: oona.email }))).toEqual({ kind: 'invalid', message: 'You already own this profile.' });
-      expect(await refusal(oona.api.transferOwnership(dad, { accountId: oona.accountId }))).toEqual({ kind: 'invalid', message: 'You already own this profile.' });
-      expect(await refusal(oona.api.transferOwnership(dad, { email: 'nobody-here@test.local' }))).toEqual({
-        kind: 'invalid',
-        message: 'No Stories account uses that email yet.',
-      });
+      const self = { kind: 'invalid', message: 'You already look after this page.' };
+      expect(await refusal(oona.api.transferOwnership(dad, { email: oona.email }))).toEqual(self);
+      expect(await refusal(oona.api.transferOwnership(dad, { accountId: oona.accountId }))).toEqual(self);
+      expect(await kind(oona.api.transferOwnership(dad, { email: 'nobody-here@test.local' }))).toBe('ok');
+      expect((await oona.api.getProfile(dad)).pendingOffer).toMatchObject({ kind: 'owner', email: 'nobody-here@test.local', keepSender: false });
+      await oona.api.cancelOffer((await oona.api.getProfile(dad)).pendingOffer!.id);
       expect(await kind(oona.api.transferOwnership(dad, { accountId: nobody() }))).not.toBe('ok');
       expect(await roleOf(oona, dad)).toBe('owner');
     });
 
-    it('US-CLAIM-02: handing over by email makes them the owner; the previous owner keeps no access (was OWN-02)', async () => {
+    it('US-CLAIM-02: handing over by email makes them the owner once they accept; the previous owner keeps no access (was OWN-02)', async () => {
       await oona.api.transferOwnership(dad, { email: hank.email });
+      expect(await roleOf(oona, dad)).toBe('owner');
+      await acceptOffer(hank, dad);
 
       const detail = await hank.api.getProfile(dad);
       expect(detail).toMatchObject({ role: 'owner', name: 'Walter Marsh' });
@@ -176,6 +234,8 @@ describe('MGR, OWN: managers and handing a profile over', () => {
     it('US-CLAIM-03: the new owner runs the profile: shares it, including with the previous owner (was OWN-05)', async () => {
       await hank.api.grantManager(dad, oona.email);
       await hank.api.grantManager(dad, sol.email);
+      await acceptOffer(oona, dad);
+      await acceptOffer(sol, dad);
       expect(await managersOf(hank, dad)).toEqual([oona.accountId, sol.accountId]);
       expect(await roleOf(oona, dad)).toBe('manager');
       expect(await kind(oona.api.transferOwnership(dad, { accountId: oona.accountId }))).toBe('forbidden');
@@ -183,6 +243,9 @@ describe('MGR, OWN: managers and handing a profile over', () => {
 
     it('US-CLAIM-05: handing over to an existing manager promotes them and keeps the other managers (was OWN-06)', async () => {
       await hank.api.transferOwnership(dad, { accountId: oona.accountId });
+      // Hank sees Oona by name on the waiting offer, never her email.
+      expect((await hank.api.getProfile(dad)).pendingOffer).toMatchObject({ kind: 'owner', email: 'Oona', toAccount: true });
+      await acceptOffer(oona, dad);
 
       const detail = await oona.api.getProfile(dad);
       expect(detail.role).toBe('owner');
@@ -202,15 +265,28 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       });
       expect((await oona.api.getProfile(oona.selfId)).role).toBe('owner');
     });
-    it.todo('US-CLAIM-06 / US-MANAGE-08 (gap, awaits owner decision FN-12): a direct handover or manager grant still lands on an account at once, without its consent or any notice; offers ask first (was OWN-09)');
+    it('US-CLAIM-06 / US-MANAGE-08: handing over to a helper waits for their yes; no thanks changes nothing (FN-12) (was OWN-09)', async () => {
+      await oona.api.grantManager(gran, hank.email);
+      await acceptOffer(hank, gran);
+      await oona.api.transferOwnership(gran, { accountId: hank.accountId });
+      expect(await roleOf(oona, gran)).toBe('owner');
+      expect(await roleOf(hank, gran)).toBe('manager');
+      const [offer] = (await hank.api.waiting()).offers;
+      expect(offer).toMatchObject({ kind: 'owner', profileId: gran, keepSender: false });
+      await hank.api.respondOffer(offer.id, false);
+      expect(await roleOf(oona, gran)).toBe('owner');
+      expect(await roleOf(hank, gran)).toBe('manager');
+      expect((await oona.api.getProfile(gran)).lastOfferAnswer).toMatchObject({ kind: 'owner', who: 'Hank' });
+      await oona.api.revokeManager(gran, hank.accountId);
+    });
     it('US-CLAIM-01: handing over to an account id that does not exist is refused as "invalid" (was OWN-10)', async () => {
       expect(await refusal(oona.api.transferOwnership(gran, { accountId: nobody() }))).toEqual({
         kind: 'invalid',
-        message: 'No Stories account uses that email yet.',
+        message: "That person isn't available.",
       });
       expect((await oona.api.getProfile(gran)).role).toBe('owner');
     });
-    it.todo('US-PRIVACY-03 (gap): adding by email tells an owner whether that email has a Stories account (decisions.md, revisit with invitations) (was MGR-10)');
+    it.todo('US-PRIVACY-03 (gap): sharing a story by email still tells an owner whether that email has a Stories account; asking to help or handing over no longer does (FN-12) (was MGR-10)');
     it.todo('US-NOTIF-02 (gap): nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed (was MGR-11)');
   });
 });

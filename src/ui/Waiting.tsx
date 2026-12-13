@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
 import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
@@ -18,21 +19,58 @@ export function waitingCount(w: Waiting | undefined): number {
 /** Refusing anything waiting for you uses this one word (D9). */
 const REFUSE = 'No thanks';
 
+/**
+ * Offers put aside with "Not now", for as long as the app is open. Nothing is
+ * sent: the sender is never told a "not now" as a no (ux/F3).
+ */
+let notNow: ReadonlySet<string> = new Set();
+const notNowListeners = new Set<() => void>();
+function putAside(offerId: string) {
+  notNow = new Set(notNow).add(offerId);
+  notNowListeners.forEach((l) => l());
+}
+function useNotNow(): ReadonlySet<string> {
+  return useSyncExternalStore(
+    (l) => {
+      notNowListeners.add(l);
+      return () => notNowListeners.delete(l);
+    },
+    () => notNow,
+  );
+}
+/** What's waiting, without the offers put aside for now. */
+function useShownWaiting() {
+  const waiting = useWaiting();
+  const aside = useNotNow();
+  const w = waiting.data;
+  const shown = w && aside.size > 0 ? { ...w, offers: w.offers.filter((o) => !aside.has(o.id)) } : w;
+  return { waiting, w: shown };
+}
+
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
     ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
-    : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
+    : offer.kind === 'manager'
+      ? `${offer.fromName} asked you to help look after ${offer.profileName}`
+      : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
 
 /**
  * What saying yes means (US-CONSENT-05): the page becomes yours, and whether
  * the sender stays on. Never a count of stories (G3).
  */
 export function offerMeaning(offer: IncomingOffer): string {
+  if (offer.kind === 'manager') {
+    return `If you say yes, you can add and change stories about ${offer.profileName}. ${offer.fromName} still looks after the page.`;
+  }
   const yours =
     offer.kind === 'claim' ? 'If it is, this page becomes yours to look after.' : 'If you say yes, this page is yours to look after.';
   const sender = offer.keepSender ? `${offer.fromName} stays on to help.` : `${offer.fromName} won't look after it any more.`;
   return `${yours} ${sender}`;
 }
+
+/** Said instead of "That's me" when my own page already has stories (ACT-12). */
+export const joiningNotBuilt = (offer: IncomingOffer) =>
+  `Joining two pages isn't built yet. Ask ${offer.fromName} to add you as a helper for now.`;
 
 const requestTitle = (request: IncomingRequest) =>
   request.kind === 'claim'
@@ -67,17 +105,18 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
   if (r.status === 'approved') {
     return r.kind === 'claim' ? `${name ? `${name}'s` : 'Your'} profile is yours now` : `You now help look after ${who}`;
   }
-  if (r.status === 'declined') {
-    return r.kind === 'claim'
-      ? `They said no thanks to giving you ${name ? `${name}'s profile` : 'your profile'}`
-      : `They said no thanks to you helping look after ${who}`;
-  }
+  // Closed because the person was marked remembered: say only that it's closed, never why (FN-R2-06).
+  if (r.closedReason === 'closed') return 'This request is closed.';
+  // A refusal names the page, never who decided (JOY-R2-02).
+  if (r.status === 'declined') return `No thanks to your request about ${name ? `${name}'s page` : 'this page'}.`;
   return null;
 }
 
 function OfferCard({ offer }: { offer: IncomingOffer }) {
   const respond = useRespondOffer();
   const title = offerTitle(offer);
+  // Saying yes would be refused: merging two pages is not built (ACT-12, G4).
+  const cantJoin = offer.kind === 'claim' && !!offer.selfHasStories;
   const accept = async () => {
     await respond.mutateAsync({ offerId: offer.id, accept: true });
     if (offer.kind === 'claim') {
@@ -93,20 +132,26 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
     <Card>
       <Text variant="heading">{title}</Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
-      <Text muted>{offerMeaning(offer)}</Text>
+      {cantJoin ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
       <Row stack testID={`offer-actions-${offer.profileName}`}>
-        <Button
-          testID={`accept-offer-${offer.profileName}`}
-          small
-          kind="secondary"
-          label={offer.kind === 'claim' ? "That's me" : 'Accept'}
-          onPress={() => accept().catch(fail)}
-        />
+        {cantJoin ? null : (
+          <Button
+            testID={`accept-offer-${offer.profileName}`}
+            small
+            kind="secondary"
+            label={offer.kind === 'claim' ? "That's me" : 'Accept'}
+            onPress={() => accept().catch(fail)}
+          />
+        )}
+        {cantJoin ? (
+          // They can't say yes yet, so "Not now" puts it aside without answering (ux/F3).
+          <Button testID={`not-now-offer-${offer.profileName}`} small kind="secondary" label="Not now" onPress={() => putAside(offer.id)} />
+        ) : null}
         <Button
           testID={`decline-offer-${offer.profileName}`}
           small
           kind="secondary"
-          label={REFUSE}
+          label={cantJoin ? 'Not me' : REFUSE}
           onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)}
         />
       </Row>
@@ -143,10 +188,9 @@ function RequestCard({ request }: { request: IncomingRequest }) {
 
 /** Everything waiting on me, my own pending asks, and recent answers to them. Renders nothing when empty. */
 export function WaitingList() {
-  const waiting = useWaiting();
+  const { waiting, w } = useShownWaiting();
   const profiles = useProfiles();
   const withdraw = useWithdrawRequest();
-  const w = waiting.data;
   const mine = w?.myRequests.filter((r) => r.status === 'pending') ?? [];
   // What I call them if I can open their page now, else the name I saw when I asked (FN-R2-01).
   const nameOf = (r: MyRequest) => profiles.data?.find((p) => p.id === r.profileId)?.name ?? r.profileName ?? undefined;
@@ -181,8 +225,8 @@ export function WaitingList() {
 
 /** Home's nudge when someone is waiting on an answer. */
 export function WaitingBanner() {
-  const waiting = useWaiting();
-  const summary = waitingSummary(waiting.data);
+  const { w } = useShownWaiting();
+  const summary = waitingSummary(w);
   if (!summary) return null;
   return (
     <Card onPress={() => router.push('/you')} accessibilityLabel={`${summary}, waiting for you`}>

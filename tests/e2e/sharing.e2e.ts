@@ -1,4 +1,4 @@
-import { draft, kind, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, refusal, signedOut, signUp, tok, type User, visibleTitles } from './support/stack';
 
 /**
  * Area SHARE / TELLER: sharing a story with readers (read-only, decision B5)
@@ -20,7 +20,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     rhea = await signUp('Rhea', 'sharing');
     dad = await tara.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
     gran = await tara.api.createProfile({ name: 'June Marsh', label: 'Gran' });
-    await tara.api.grantManager(gran, milo.email);
+    await addHelper(tara, gran, milo);
     flood = await tara.api.createStory(draft(dad, `${tok('Mom', gran)} rowed us to the church.`, { title: 'The flood' }));
   });
 
@@ -129,8 +129,8 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     june = await signUp('June', 'audience');
     dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
     mom = await alex.api.createProfile({ name: 'June Rivera', label: 'Mom' });
-    await alex.api.grantManager(dad, sam.email);
-    await alex.api.grantManager(mom, ray.email);
+    await addHelper(alex, dad, sam);
+    await addHelper(alex, mom, ray);
     fishing = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} taught me to fish.`, { title: 'Fishing trip' }));
     picnic = await alex.api.createStory(
       draft(alex.selfId, `${tok('Dad', dad)} and ${tok('Mom', mom)} packed a picnic.`, { title: 'Picnic' }),
@@ -178,5 +178,81 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     }
     await ray.api.restoreVersion(picnic, (await ray.api.getStory(picnic)).currentVersionId);
     expect((await alex.api.getStory(picnic)).isDeleted).toBe(false);
+  });
+});
+
+/**
+ * Area INVITE: a story reaches someone without an account through a
+ * single-story invite link (ACT-01, ACT-02, ACT-10; decision B1/B2/B3).
+ * Alex owns Dad (Walter Rivera) and makes the link; Priya has no account
+ * until she follows it; Dev tries links that no longer work.
+ */
+describe('INVITE: a single-story invite link', () => {
+  let alex: User;
+  let dad: string;
+  let kite: string;
+  let porch: string;
+
+  beforeAll(async () => {
+    alex = await signUp('Alex', 'invite');
+    dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
+    kite = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} built a kite from newspaper.`, { title: 'The kite' }));
+    porch = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} fixed the porch.`, { title: 'The porch' }));
+  });
+
+  it('US-INVITE-01/02/03: Alex makes a link; Priya signs up, accepts, reads that story and nothing else', async () => {
+    const token = await alex.api.createStoryInvite(kite);
+    expect(token).toMatch(/^[0-9a-f]{64}$/);
+
+    // Nothing is readable before an account exists: a signed-out device can't accept.
+    expect(await kind(signedOut().api.acceptStoryInvite(token))).not.toBe('ok');
+
+    const priya = await signUp('Priya', 'invite');
+    expect(await visibleTitles(priya.api)).toEqual([]);
+    expect(await priya.api.acceptStoryInvite(token)).toBe(kite);
+
+    expect(await priya.api.getStory(kite)).toMatchObject({ access: 'reader', canShare: false, title: 'The kite', sharedByName: 'Alex' });
+    expect(await visibleTitles(priya.api)).toEqual(['The kite']);
+    expect(await kind(priya.api.getStory(porch))).toBe('not_found');
+    expect(await kind(priya.api.getProfile(dad))).toBe('not_found');
+    expect((await priya.api.listProfiles()).map((p) => p.id)).toEqual([priya.selfId]);
+    expect(await alex.api.storyAudience(kite)).toEqual([expect.objectContaining({ profileId: priya.selfId })]);
+
+    // ACT-10: accepting connects the two accounts, both ways.
+    expect((await priya.api.listConnections()).map((c) => c.displayName)).toEqual(['Alex']);
+    expect((await alex.api.listConnections()).map((c) => c.selfProfileId)).toEqual([priya.selfId]);
+  });
+
+  it('US-INVITE-07: a used or made-up link gets one neutral answer that says nothing about the story', async () => {
+    const token = await alex.api.createStoryInvite(kite);
+    const priya = await signUp('Priya2', 'invite');
+    await priya.api.acceptStoryInvite(token);
+    const dev = await signUp('Dev', 'invite');
+    const neutral = { kind: 'invalid', message: 'This invite link has expired or was already used.' };
+    expect(await refusal(dev.api.acceptStoryInvite(token))).toEqual(neutral);
+    expect(await refusal(dev.api.acceptStoryInvite('0'.repeat(64)))).toEqual(neutral);
+    expect(await visibleTitles(dev.api)).toEqual([]);
+    expect(await dev.api.listConnections()).toEqual([]);
+  });
+
+  it('US-INVITE-07: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
+    const sam = await signUp('Sam', 'invite');
+    await addHelper(alex, dad, sam);
+    const tooHigh = await alex.api.createStory(draft(dad, `${tok('Alex', alex.selfId)} flew it too high.`, { title: 'Too high' }));
+    // Sam manages Dad, the teller, so Sam may make a link too; a reader may not.
+    expect(await kind(sam.api.createStoryInvite(tooHigh))).toBe('ok');
+    const token = await alex.api.createStoryInvite(kite);
+    const priya = await signUp('Priya3', 'invite');
+    await priya.api.acceptStoryInvite(token);
+    expect(await refusal(priya.api.createStoryInvite(kite))).toEqual({ kind: 'forbidden', message: 'Only the people in a story can change it.' });
+
+    const late = await alex.api.createStoryInvite(porch);
+    await alex.api.deleteStory(porch);
+    const dev = await signUp('Dev2', 'invite');
+    expect(await refusal(dev.api.acceptStoryInvite(late))).toEqual({
+      kind: 'invalid',
+      message: 'This invite link has expired or was already used.',
+    });
+    expect(await kind(dev.api.getStory(porch))).toBe('not_found');
   });
 });

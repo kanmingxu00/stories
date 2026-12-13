@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(97);
+select plan(166);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -31,6 +31,12 @@ create function pg_temp.tok(display text, k text) returns text language sql as $
   select format('@[%s](p:%s)', display, current_setting('t.' || k))
 $$;
 grant execute on function pg_temp.tok(text, text) to authenticated, anon;
+-- The offer waiting for the caller on a profile (FN-12: roles are offers the recipient accepts).
+create function pg_temp.offer_for(k text) returns uuid language sql as $$
+  select (o ->> 'id')::uuid from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.' || k) limit 1
+$$;
+grant execute on function pg_temp.offer_for(text) to authenticated, anon;
 
 select pg_temp.as_user('manager');
 select api.complete_onboarding('Manager', 'Manager Self');
@@ -45,6 +51,9 @@ select set_config('t.grandma', api.create_profile('June', 'Grandma')::text, true
 select api.grant_manager(pg_temp.id('dad'), 'manager@test.local');
 select set_config('t.story', api.create_story(pg_temp.id('me'), 'Fishing',
   pg_temp.tok('Dad', 'dad') || ' took me fishing.', '{"from":{"year":2003}}')::text, true);
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -144,6 +153,13 @@ select is((select count(*)::int from app.audit_events where story_id = pg_temp.i
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('owner');
 select api.transfer_ownership(pg_temp.id('dad'), null, 'manager@test.local');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'FN-12: a handover changes nothing until it is accepted');
+reset role;
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'manager', 'FN-12: the recipient keeps their role until they accept');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
+select pg_temp.as_user('owner');
 select throws_ok($$ select api.get_profile(pg_temp.id('dad')) $$, 'P0002', null, 'former owner loses access');
 select is(api.get_profile(pg_temp.id('grandma')) ->> 'role', 'owner', 'other ghosts are untouched by a transfer');
 reset role;
@@ -151,18 +167,25 @@ select pg_temp.as_user('manager');
 select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'new owner owns');
 select lives_ok($$ select api.transfer_ownership(pg_temp.id('dad'), 'aaaaaaaa-0000-4000-8000-000000000001') $$, 'new owner can hand it back');
 reset role;
+select pg_temp.as_user('owner');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
 
 -- An offer ends when the owner changes, and an ended offer can never be accepted.
 select pg_temp.as_user('owner');
 select set_config('t.offer', (api.offer_profile(pg_temp.id('grandma'), 'stranger@test.local', 'owner', true) ->> 'id'), true);
 select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000002');
 reset role;
-select is((select status from app.profile_offers where id = pg_temp.id('offer')), 'cancelled', 'a transfer ends the pending offer');
+select is((select status from app.profile_offers where id = pg_temp.id('offer')), 'cancelled', 'a handover ends the pending offer');
 select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('grandma') and action = 'profile.offer_cancelled'), 1,
   'the ended offer is audited');
 select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('grandma'), true);
 select is(api.get_profile(pg_temp.id('grandma')) -> 'pendingOffer', 'null'::jsonb, 'the new owner does not see the old owner''s offer');
 select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000001');
+reset role;
+select pg_temp.as_user('owner');
+select api.respond_offer(pg_temp.offer_for('grandma'), true);
 reset role;
 select pg_temp.as_user('stranger');
 select is(jsonb_array_length(api.waiting() -> 'offers'), 0, 'an ended offer is not waiting for anyone');
@@ -180,6 +203,9 @@ select pg_temp.as_user('owner');
 select set_config('t.ray', api.create_profile('Ray Rivera', 'Grandpa')::text, true);
 select api.grant_manager(pg_temp.id('ray'), 'manager@test.local');
 select set_config('t.rayoffer', (api.offer_profile(pg_temp.id('ray'), 'stranger@test.local', 'claim', true) ->> 'id'), true);
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('ray'), true);
 reset role;
 select pg_temp.as_user('manager');
 select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), true, null) $$, '42501', null, 'a manager cannot set the marker');
@@ -224,6 +250,9 @@ select api.grant_manager(pg_temp.id('rosa'), 'manager@test.local');
 select set_config('t.picnic', api.create_story(pg_temp.id('me'), 'Picnic',
   pg_temp.tok('Aunt Priya', 'rosa') || ' and ' || pg_temp.tok('Uncle Dev', 'lou') || ' brought pie.', '{"from":{"year":1999}}')::text, true);
 select api.share_story(pg_temp.id('picnic'), 'stranger@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('rosa'), true);
 reset role;
 
 select pg_temp.as_user('stranger');
@@ -294,6 +323,100 @@ select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() ->
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- FN-12 / US-MANAGE-08: asking someone to help is an offer; nothing changes
+-- until they accept. FN-16: approving "let me help" from someone who already
+-- helps is refused in words, and accepting closes their ask. ACT-12: an offer
+-- says when "this is you" can't be accepted yet.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.iris', api.create_profile('Priya Rivera', 'Cousin Priya')::text, true);
+select set_config('t.quilt', api.create_story(pg_temp.id('me'), 'Quilt',
+  pg_temp.tok('Cousin Priya', 'iris') || ' sewed a quilt.', '{"from":{"year":1988}}')::text, true);
+select api.share_story(pg_temp.id('quilt'), 'stranger@test.local');
+select lives_ok($$ select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local') $$, 'the owner asks someone to help');
+select lives_ok($$ select api.grant_manager(pg_temp.id('iris'), 'nobody-yet@test.local') $$,
+  'asking an email with no account gets the same answer (no existence leak)');
+select is(jsonb_array_length(api.get_profile(pg_temp.id('iris')) -> 'managers'), 0, 'asking changes nobody''s role');
+select is((select array_agg(h ->> 'email' order by h ->> 'email') from jsonb_array_elements(api.get_profile(pg_temp.id('iris')) -> 'pendingHelpers') h),
+  array['nobody-yet@test.local', 'stranger@test.local'], 'the owner sees who was asked');
+select throws_ok($$ select api.grant_manager(pg_temp.id('iris'), 'owner@test.local') $$, '22023', 'That''s your own email.', 'not your own email');
+reset role;
+select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('iris')), 1, 'only the owner has access while the asks wait');
+
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'the person asked cannot open the page before saying yes');
+select is((select o ->> 'kind' from jsonb_array_elements(api.waiting() -> 'offers') o where o ->> 'profileId' = current_setting('t.iris')),
+  'manager', 'the person asked sees the offer waiting');
+select set_config('t.irisask', api.request_profile(pg_temp.id('iris'), 'manage')::text, true);
+select api.respond_offer(pg_temp.offer_for('iris'), false);
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'saying no thanks changes nothing');
+reset role;
+select is((select status from app.profile_requests where id = pg_temp.id('irisask')), 'pending', 'no thanks to an offer leaves their own ask open');
+
+select pg_temp.as_user('owner');
+select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local');
+reset role;
+select pg_temp.as_user('stranger');
+select api.respond_offer(pg_temp.offer_for('iris'), true);
+select is(api.get_profile(pg_temp.id('iris')) ->> 'role', 'manager', 'accepting makes them a helper');
+reset role;
+select is((select status from app.profile_requests where id = pg_temp.id('irisask')), 'approved', 'accepting closes their own ask to help');
+select is((select actor_id from app.audit_events where profile_id = pg_temp.id('iris') and action = 'access.granted'),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'the grant is audited as the owner''s');
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local') $$, '22023', 'They already help look after Cousin Priya.',
+  'asking someone who already helps is refused in words');
+-- A handover to a helper, picked by name, is an offer too; no thanks changes nothing.
+select api.transfer_ownership(pg_temp.id('iris'), 'aaaaaaaa-0000-4000-8000-000000000003');
+select is(api.get_profile(pg_temp.id('iris')) -> 'pendingOffer' ->> 'email', 'Stranger', 'the owner sees the helper by name, never their email');
+reset role;
+select pg_temp.as_user('stranger');
+select api.respond_offer(pg_temp.offer_for('iris'), false);
+select is(api.get_profile(pg_temp.id('iris')) ->> 'role', 'manager', 'declining a handover changes nothing');
+reset role;
+
+-- FN-16: a "let me help" ask left pending by someone who gained access elsewhere.
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'the manager of Dad cannot see Cousin Priya');
+reset role;
+select pg_temp.as_user('owner');
+select api.share_story(pg_temp.id('quilt'), 'manager@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select set_config('t.irisask2', api.request_profile(pg_temp.id('iris'), 'manage')::text, true);
+reset role;
+insert into app.profile_access (profile_id, account_id, role, granted_by)
+values (pg_temp.id('iris'), 'aaaaaaaa-0000-4000-8000-000000000002', 'manager', 'aaaaaaaa-0000-4000-8000-000000000001');
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.respond_request(pg_temp.id('irisask2'), true) $$, '22023', 'They already help look after Cousin Priya.',
+  'approving "let me help" from someone who already helps is refused in words');
+select lives_ok($$ select api.respond_request(pg_temp.id('irisask2'), false) $$, 'and the owner can still close it');
+reset role;
+select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('iris') and account_id = 'aaaaaaaa-0000-4000-8000-000000000002'),
+  1, 'the refusal changed nobody''s role');
+
+-- ACT-12: "this is you" offers say when the recipient's own page already has stories.
+select pg_temp.as_user('stranger');
+select set_config('t.pip', api.create_profile('Pip', 'Pip')::text, true);
+select api.create_story(pg_temp.id('stranger_self'), 'Walk', pg_temp.tok('Pip', 'pip') || ' pulled the lead.', '{"from":{"year":2010}}');
+reset role;
+select pg_temp.as_user('owner');
+select set_config('t.lookalike', api.create_profile('Stranger Lookalike')::text, true);
+select api.offer_profile(pg_temp.id('lookalike'), 'stranger@test.local', 'claim', true);
+reset role;
+select pg_temp.as_user('stranger');
+select is((select (o ->> 'selfHasStories')::boolean from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.lookalike')), true, 'a "this is you" offer says the recipient''s own page has stories');
+reset role;
+select pg_temp.as_user('owner');
+select api.offer_profile(pg_temp.id('lookalike'), 'newbie@test.local', 'claim', true);
+reset role;
+select pg_temp.as_user('newbie');
+select is((select (o ->> 'selfHasStories')::boolean from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.lookalike')), false, 'someone with no account yet can say "that''s me"');
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- RD-04: story search finds only stories the caller can read, never deleted
 -- ones, matches the query literally, and needs at least 2 characters.
 -- ---------------------------------------------------------------------------
@@ -336,6 +459,178 @@ select throws_ok($$ select api.search_stories('lake') $$, '42501', 'Finish setti
 reset role;
 set local role anon;
 select throws_ok($$ select api.search_stories('lake') $$, '42501', null, 'anon cannot search');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". A memory is seen by
+-- the original story's people (plus whoever tells it) only, mentions never add
+-- anyone, and it is never shared further.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.swingray', api.create_profile('Ray Rivera', 'Grandpa Ray')::text, true);
+select set_config('t.porch', api.create_story(pg_temp.id('me'), 'Porch swing',
+  pg_temp.tok('Grandpa Ray', 'swingray') || ' built the porch swing.', '{"from":{"year":1988}}')::text, true);
+-- The stranger and the manager can each read it only because it is shared with them.
+select api.share_story(pg_temp.id('porch'), 'stranger@test.local');
+select api.share_story(pg_temp.id('porch'), 'manager@test.local');
+reset role;
+
+select pg_temp.as_user('stranger');
+select set_config('t.mem', api.add_memory(pg_temp.id('porch'), pg_temp.id('stranger_self'), '',
+  'I sat on it every summer with ' || pg_temp.tok('Grandpa Ray', 'swingray') || '.', '{"from":{"year":1990}}')::text, true);
+select ok(pg_temp.id('mem') is not null, 'a reader of a story can add a memory to it');
+select is(api.get_story(pg_temp.id('mem')) ->> 'access', 'coowner', 'whoever adds a memory can read and change it');
+select throws_ok($$ select api.add_memory(pg_temp.id('story'), pg_temp.id('stranger_self'), '', 'I was there.', '{"from":{"year":2003}}') $$,
+  'P0002', 'This story isn''t available.', 'someone who can''t read a story can''t add to it, and learns nothing about it');
+select throws_ok($$ select api.share_story(pg_temp.id('mem'), 'manager@test.local') $$,
+  '22023', 'A memory stays with the people in the story it was added to, so it can''t be shared further.', 'a memory can''t be shared');
+reset role;
+
+select is(
+  (select array_agg(profile_id order by profile_id) from app.story_people where story_id = pg_temp.id('mem') and not is_teller),
+  (select array_agg(profile_id order by profile_id) from app.story_people where story_id = pg_temp.id('porch')),
+  'a memory''s people are exactly the original''s people');
+select is((select reply_to from app.stories where id = pg_temp.id('mem')), pg_temp.id('porch'), 'a memory is linked to the story it answers');
+
+select pg_temp.as_user('owner');
+select is((select array_agg(m ->> 'id') from jsonb_array_elements(api.list_memories(pg_temp.id('porch'))) m),
+  array[current_setting('t.mem')], 'the original''s people see the memory under it');
+-- Mentioning Dad (whom the manager looks after) does not add him to the memory.
+select set_config('t.mem2', api.add_memory(pg_temp.id('porch'), pg_temp.id('me'), '',
+  pg_temp.tok('Dad', 'dad') || ' oiled it every spring.', '{"from":{"year":1991}}')::text, true);
+reset role;
+-- Everything in this test shares one now(); make the first memory older.
+update app.stories set created_at = created_at - interval '1 minute' where id = pg_temp.id('mem');
+select pg_temp.as_user('owner');
+select is((select array_agg(m ->> 'id' order by o) from jsonb_array_elements(api.list_memories(pg_temp.id('porch'))) with ordinality as x(m, o)),
+  array[current_setting('t.mem'), current_setting('t.mem2')], 'memories come oldest first');
+select throws_ok($$ select api.share_story(pg_temp.id('mem2'), 'manager@test.local') $$,
+  '22023', null, 'not even the teller''s side can share a memory');
+reset role;
+select ok(not exists (select 1 from app.story_people where story_id = pg_temp.id('mem2') and profile_id = pg_temp.id('dad')),
+  'a mention in a memory never adds anyone to it');
+
+select pg_temp.as_user('manager');
+select is(api.list_memories(pg_temp.id('porch')), '[]'::jsonb, 'a reader who is not in the story does not see its memories');
+select throws_ok($$ select api.get_story(pg_temp.id('mem')) $$, 'P0002', null, 'nor can they open one');
+select throws_ok($$ select api.get_story(pg_temp.id('mem2')) $$, 'P0002', null, 'not even one that mentions someone they look after');
+reset role;
+
+-- When the original gains someone, its memories follow.
+select pg_temp.as_user('owner');
+select api.edit_story(pg_temp.id('porch'), pg_temp.id('me'), 'Porch swing',
+  pg_temp.tok('Grandpa Ray', 'swingray') || ' and ' || pg_temp.tok('Grandma', 'grandma') || ' built the porch swing.', '{"from":{"year":1988}}');
+-- A memory can be edited without a mention, and keeps the original's people.
+select api.edit_story(pg_temp.id('mem2'), pg_temp.id('me'), '', 'Every spring, without fail.', '{"from":{"year":1991}}');
+reset role;
+select ok(exists (select 1 from app.story_people where story_id = pg_temp.id('mem') and profile_id = pg_temp.id('grandma')),
+  'when the original''s people change, its memories follow');
+select ok(exists (select 1 from app.story_people where story_id = pg_temp.id('mem2') and profile_id = pg_temp.id('swingray')),
+  'editing a memory keeps the original''s people');
+
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.list_memories(pg_temp.id('porch')) $$, '42501', 'Finish setting up your account first.', 'memories need an account');
+reset role;
+
+-- Single-story invite links (ACT-01, ACT-02, ACT-10; decision B1/B2/B3)
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email, aud, role) values
+  ('aaaaaaaa-0000-4000-8000-000000000011', 'priya@test.local', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-0000-4000-8000-000000000012', 'dev@test.local', 'authenticated', 'authenticated');
+create function pg_temp.as_sub(sub text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', sub, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+end $$;
+grant execute on function pg_temp.as_sub(text) to authenticated, anon;
+create function pg_temp.s(k text) returns text language sql as $$ select current_setting('t.' || k) $$;
+grant execute on function pg_temp.s(text) to authenticated, anon;
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000011');
+select set_config('t.priya_self', (api.complete_onboarding('Priya', 'Priya Rivera') ->> 'selfProfileId'), true);
+reset role;
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000012');
+select api.complete_onboarding('Dev', 'Dev Rivera');
+reset role;
+
+select pg_temp.as_user('owner');
+select set_config('t.kite', api.create_story(pg_temp.id('me'), 'The kite',
+  pg_temp.tok('Dad', 'dad') || ' built a kite from newspaper.', '{"from":{"year":1999}}')::text, true);
+select set_config('t.inv1', api.create_story_invite(pg_temp.id('kite')), true);
+select is(char_length(pg_temp.s('inv1')), 64, 'the teller''s side can make an invite link');
+select set_config('t.inv2', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.inv3', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.inv_own', api.create_story_invite(pg_temp.id('kite')), true);
+select set_config('t.gone', api.create_story(pg_temp.id('me'), 'Gone',
+  pg_temp.tok('Dad', 'dad') || ' sold the boat.', '{"from":{"year":2000}}')::text, true);
+select set_config('t.inv_gone', api.create_story_invite(pg_temp.id('gone')), true);
+select api.delete_story(pg_temp.id('gone'));
+select throws_ok($$ select api.create_story_invite(pg_temp.id('gone')) $$, '22023', 'Restore this story before sharing it.',
+  'no invite link for a deleted story');
+select is(api.accept_story_invite(pg_temp.s('inv_own')), pg_temp.id('kite'), 'opening your own link just opens the story');
+reset role;
+select ok((select accepted_at is null from app.story_invites where token_hash = app.invite_hash(pg_temp.s('inv_own'))),
+  'opening your own link does not spend it');
+select is((select count(*)::int from app.story_invites where token_hash = encode(sha256(convert_to(pg_temp.s('inv1'), 'UTF8')), 'hex')), 1,
+  'the token is stored as its sha256 hash');
+select is((select count(*)::int from app.story_invites where token_hash = pg_temp.s('inv1')), 0, 'the token itself is never stored');
+
+-- Earlier blocks moved Dad's page around; make 'manager' a helper of Dad again (accepted).
+select pg_temp.as_user('owner');
+select api.grant_manager(pg_temp.id('dad'), 'manager@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, '42501', 'Only the teller''s side can share this story.',
+  'someone in the story but not on the teller''s side cannot make a link');
+reset role;
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, 'P0002', 'This story isn''t available.',
+  'a stranger cannot make a link, and learns nothing');
+reset role;
+set local role anon;
+select throws_ok($$ select api.create_story_invite(pg_temp.id('kite')) $$, '42501', null, 'anon cannot make a link');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '42501', null, 'anon cannot accept a link');
+reset role;
+select pg_temp.as_user('newbie');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '42501', 'Finish setting up your account first.',
+  'accepting needs a finished account');
+reset role;
+
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000011');
+select throws_ok($$ select api.get_story(pg_temp.id('kite')) $$, 'P0002', null, 'before accepting, the story is not readable');
+select is(api.accept_story_invite(pg_temp.s('inv1')), pg_temp.id('kite'), 'accepting returns the story');
+select is(api.get_story(pg_temp.id('kite')) ->> 'access', 'reader', 'accepting makes them a reader');
+select is(api.get_story(pg_temp.id('kite')) ->> 'sharedByName', 'Owner', 'shared by the person who made the link');
+select throws_ok($$ select api.get_story(pg_temp.id('story')) $$, 'P0002', null, 'accepting opens no other story');
+select is((select count(*)::int from jsonb_array_elements(api.list_profiles())), 1, 'accepting opens no one''s page');
+select is(api.list_connections() -> 0 ->> 'displayName', 'Owner', 'accepting connects them with the person who sent it');
+reset role;
+select is((select added_by from app.story_audience where story_id = pg_temp.id('kite') and profile_id = pg_temp.id('priya_self')),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'the reader was added by the person who made the link');
+select ok((select accepted_by = 'aaaaaaaa-0000-4000-8000-000000000011' and accepted_at is not null
+  from app.story_invites where token_hash = app.invite_hash(pg_temp.s('inv1'))), 'the link is marked used');
+select pg_temp.as_user('owner');
+select is(api.list_connections() -> 0 ->> 'displayName', 'Priya', 'the sender sees the connection too');
+reset role;
+
+update app.story_invites set expires_at = now() - interval '1 minute' where token_hash = app.invite_hash(pg_temp.s('inv2'));
+update app.story_invites set revoked = true where token_hash = app.invite_hash(pg_temp.s('inv3'));
+select pg_temp.as_sub('aaaaaaaa-0000-4000-8000-000000000012');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv1')) $$, '22023', 'This invite link has expired or was already used.',
+  'a used link is refused');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv2')) $$, '22023', 'This invite link has expired or was already used.',
+  'an expired link is refused the same way');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv3')) $$, '22023', 'This invite link has expired or was already used.',
+  'a revoked link is refused the same way');
+select throws_ok($$ select api.accept_story_invite('not-a-real-link') $$, '22023', 'This invite link has expired or was already used.',
+  'a made-up link is refused the same way');
+select throws_ok($$ select api.accept_story_invite(pg_temp.s('inv_gone')) $$, '22023', 'This invite link has expired or was already used.',
+  'a deleted story cannot be joined');
+select throws_ok($$ select api.get_story(pg_temp.id('gone')) $$, 'P0002', null, 'and stays unreadable');
+select throws_ok($$ select api.get_story(pg_temp.id('kite')) $$, 'P0002', null, 'refused links open nothing');
+select is(api.list_connections(), '[]'::jsonb, 'refused links connect no one');
 reset role;
 
 select * from finish();

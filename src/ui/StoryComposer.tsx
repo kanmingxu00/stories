@@ -23,10 +23,19 @@ export type ComposerInitial = {
   title: string;
   plain: string;
   mentions: DraftMention[];
-  occurred: OccurredDate;
+  /** null: no date yet; the writer adds one only if they want to (TAP-02). */
+  occurred: OccurredDate | null;
 };
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
+
+/** The story a memory is being added to (ACT-04). Its people are fixed: the server copies them. */
+export type ComposerReplyTo = {
+  title: string;
+  people: { id: string; displayName: string }[];
+  /** Words before the title; "Adding to" by default. Editing a memory says "A memory of". */
+  heading?: string;
+};
 
 /**
  * Story editor. Pure UI: the screen supplies people and persistence, which
@@ -42,6 +51,8 @@ export function StoryComposer({
   prompt,
   onCreatePerson,
   onSubmit,
+  replyTo,
+  tellerFixed = false,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -58,13 +69,17 @@ export function StoryComposer({
   onCreatePerson: (name: string) => Promise<string>;
   /** Resolves on success; rejects with an Error whose message is shown. */
   onSubmit: (draft: StoryDraft) => Promise<void>;
+  /** Adding a memory to this story: no mention is needed and the people are shown fixed. */
+  replyTo?: ComposerReplyTo;
+  /** Only the starting teller is offered (a memory's teller changes only on the teller's side; server rule). */
+  tellerFixed?: boolean;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
   const [title, setTitle] = useState(initial.title);
   const [plain, setPlain] = useState(initial.plain);
   const [mentions, setMentions] = useState<DraftMention[]>(initial.mentions);
-  const [occurred, setOccurred] = useState<OccurredDate>(initial.occurred);
+  const [occurred, setOccurred] = useState<OccurredDate | null>(initial.occurred);
   const [cursor, setCursor] = useState(initial.plain.length);
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -75,6 +90,8 @@ export function StoryComposer({
   const self = profiles.find((p) => p.isSelf);
   const body = serialize(plain, mentions);
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
+  // A memory is already about the story's people, so it needs no mention (ACT-04).
+  if (replyTo) delete errors.mentions;
   const valid = Object.keys(errors).length === 0;
 
   const names = useMemo(() => {
@@ -84,9 +101,13 @@ export function StoryComposer({
   }, [profiles, knownNames]);
 
   const tellers = useMemo(() => {
-    const ids = profiles.map((p) => p.id);
+    if (tellerFixed && initial.tellerProfileId) return [initial.tellerProfileId];
+    // A memory is told by you, or by someone already in the story you look after (server rule).
+    const ids = profiles
+      .filter((p) => !replyTo || p.isSelf || replyTo.people.some((r) => r.id === p.id))
+      .map((p) => p.id);
     return initial.tellerProfileId && !ids.includes(initial.tellerProfileId) ? [...ids, initial.tellerProfileId] : ids;
-  }, [profiles, initial.tellerProfileId]);
+  }, [profiles, initial.tellerProfileId, replyTo, tellerFixed]);
 
   const typed = activeMentionQuery(plain, cursor);
   // A mention that's already been picked shouldn't reopen the picker.
@@ -150,6 +171,11 @@ export function StoryComposer({
 
   return (
     <View style={{ gap: space.xl }}>
+      {replyTo ? (
+        <Text testID="composer-adding-to" variant="heading">
+          {replyTo.heading ?? 'Adding to'}: {replyTo.title || 'this story'}
+        </Text>
+      ) : null}
       <View style={{ gap: space.sm }}>
         <Text variant="overline" muted>
           Who is telling it?
@@ -236,7 +262,16 @@ export function StoryComposer({
           ]}
         />
         <Row style={{ flexWrap: 'wrap' }}>
-          {about.length > 0 ? (
+          {replyTo ? (
+            <>
+              <Text variant="caption" muted>
+                With:
+              </Text>
+              {replyTo.people.map((p) => (
+                <Chip key={p.id} label={p.displayName} />
+              ))}
+            </>
+          ) : about.length > 0 ? (
             <>
               <Text variant="caption" muted>
                 About:

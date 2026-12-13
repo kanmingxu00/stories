@@ -91,8 +91,8 @@ describe('Search tab (RD-03)', () => {
     expect(screen.getByTestId('search-field')).toBeOnTheScreen();
     expect(screen.getByPlaceholderText('Search people and stories')).toBeOnTheScreen();
     expect(screen.getByText('Add a person')).toBeOnTheScreen();
-    expect(screen.getByText('Profiles you own')).toBeOnTheScreen();
-    expect(screen.getByText('You help manage')).toBeOnTheScreen();
+    expect(screen.getByText('People you look after')).toBeOnTheScreen();
+    expect(screen.getByText('People you help look after')).toBeOnTheScreen();
     expect(screen.getByText('Walter Rivera')).toBeOnTheScreen();
     expect(screen.getByLabelText('Dad, Walter Rivera')).toBeOnTheScreen();
     expect(screen.queryByText('Stories')).toBeNull();
@@ -116,7 +116,7 @@ describe('Search tab (RD-03)', () => {
     // Stories come from the server after a short pause in typing.
     await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
     expect(mockSearch).toHaveBeenLastCalledWith('la');
-    expect(screen.queryByText('Profiles you own')).toBeNull();
+    expect(screen.queryByText('People you look after')).toBeNull();
     expect(screen.queryByText(countLike)).toBeNull();
     expect(screen.queryByText(/^\d+$/)).toBeNull();
   });

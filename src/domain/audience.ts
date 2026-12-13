@@ -40,4 +40,4 @@ export const deleteWarning =
   "Its words will be hidden. The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted. You, or anyone who looks after the people in it, can bring it back from History.";
 
 /** Purge erases every version at once; backup retention is still an owner decision, so not stated. */
-export const purgeWarning = 'This erases the story and every version of it for everyone in Stories, now. It cannot be undone.';
+export const purgeWarning = "This erases the story and every version of it now, for everyone in Stories. It can't be undone.";

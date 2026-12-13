@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { Alert, useColorScheme } from 'react-native';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
+import { useAcceptStoryInvite } from '@/api/hooks';
+import { acceptPendingInvite } from '@/auth/pendingInvite';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { arrive, takePendingArrival } from '@/ui/arrival';
 import { Button, EmptyState, Screen } from '@/ui/components';
@@ -47,6 +49,17 @@ function Navigator() {
     requestAnimationFrame(() => arrive(arrival));
   }, [session.status]);
 
+  // An invite link opened before signing up: accept it once the account is ready (ACT-02).
+  const acceptInvite = useAcceptStoryInvite().mutateAsync;
+  useEffect(() => {
+    if (session.status !== 'ready') return;
+    acceptPendingInvite(
+      acceptInvite,
+      (storyId) => requestAnimationFrame(() => router.push(`/story/${storyId}`)),
+      (message) => Alert.alert("Couldn't open the invite", message),
+    );
+  }, [session.status, acceptInvite]);
+
   if (session.status === 'loading') return null;
   if (session.status === 'error') {
     return (
@@ -77,6 +90,8 @@ function Navigator() {
           contentStyle: { backgroundColor: t.background },
           headerBackButtonDisplayMode: 'minimal',
         }}>
+        {/* Open in every state: it keeps the token and sends a signed-out person to sign in. */}
+        <Stack.Screen name="invite/[token]" options={{ headerShown: false }} />
         <Stack.Protected guard={session.status === 'signedOut'}>
           <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />
         </Stack.Protected>

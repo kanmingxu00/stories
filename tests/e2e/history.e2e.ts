@@ -1,4 +1,4 @@
-import { draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area VER: every edit appends a version, co-owners edit within limits,
@@ -20,7 +20,7 @@ describe('VER: editing, version history and restore', () => {
     hugo = await signUp('Hugo', 'history');
     dad = await vera.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
     gran = await vera.api.createProfile({ name: 'June Marsh', label: 'Gran' });
-    await vera.api.grantManager(dad, hugo.email);
+    await addHelper(vera, dad, hugo);
   });
 
   it('US-VERSION-01: editing adds a new version and leaves the old one untouched (was VER-01)', async () => {

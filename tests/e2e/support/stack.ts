@@ -126,7 +126,8 @@ export const nobody = () => randomUUID();
 export const JULY_2003: OccurredDate = { from: { year: 2003, month: 7 } };
 
 export function draft(tellerProfileId: string, body: string, rest: Partial<Omit<StoryDraft, 'tellerProfileId' | 'body'>> = {}): StoryDraft {
-  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred ?? JULY_2003 };
+  // occurred: null is kept: a story with no date yet (TAP-02).
+  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred === undefined ? JULY_2003 : rest.occurred };
 }
 
 export const NEWEST_FIRST = { sort: 'created', direction: 'desc' } as const;
@@ -164,4 +165,21 @@ export function auditTrail(column: 'story_id' | 'profile_id', id: string): { act
       const [action, actorId, targetId] = line.split(',');
       return { action, actorId, targetId };
     });
+}
+
+/**
+ * Say yes to what is waiting for this user on a profile: an offer to help
+ * look after them (grantManager) or to look after them (transferOwnership).
+ * Since FN-12 (2026-12-12) neither changes anything until the recipient accepts.
+ */
+export async function acceptOffer(user: { api: StoriesApi }, profileId: string): Promise<void> {
+  const offer = (await user.api.waiting()).offers.find((o) => o.profileId === profileId);
+  if (!offer) throw new Error(`Nothing is waiting for this user on ${profileId}`);
+  await user.api.respondOffer(offer.id, true);
+}
+
+/** The owner asks someone to help look after a profile, and they say yes. */
+export async function addHelper(owner: { api: StoriesApi }, profileId: string, helper: { api: StoriesApi; email: string }): Promise<void> {
+  await owner.api.grantManager(profileId, helper.email);
+  await acceptOffer(helper, profileId);
 }

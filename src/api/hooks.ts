@@ -4,11 +4,12 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, OfferKind, RequestKind, StoryDraft } from './contract';
+import type { ListStoriesParams, OfferKind, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -75,13 +76,26 @@ export function useStoryHistory(id: string) {
   return useQuery({ queryKey: keys.history(id), queryFn: () => api.storyHistory(id), retry: false });
 }
 
-function useInvalidating<TArgs, TResult>(fn: (args: TArgs) => Promise<TResult>, touched: (args: TArgs) => QueryKey[]) {
+function useInvalidating<TArgs, TResult>(
+  fn: (args: TArgs) => Promise<TResult>,
+  touched: (args: TArgs, client: QueryClient) => QueryKey[],
+) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (_result, args) => Promise.all(touched(args).map((queryKey) => client.invalidateQueries({ queryKey }))),
+    onSuccess: (_result, args) => Promise.all(touched(args, client).map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
 }
+
+/**
+ * A memory's changes also refresh the original it was added to, and so its
+ * Memories list (['story', root, 'memories']) (merge/C3). The root is read
+ * from the memory already on screen.
+ */
+const memoryStoryKeys = (id: string, client: QueryClient): QueryKey[] => {
+  const s = client.getQueryData<Story>(keys.story(id));
+  return s?.isMemory && s.replyTo ? [...storyKeys(id), keys.story(s.replyTo)] : storyKeys(id);
+};
 
 // Story changes affect lists, the story, its history, per-person counts and
 // every book the story is in (a story can be in several people's books).
@@ -96,30 +110,43 @@ const profileKeys = (id?: string): QueryKey[] =>
 
 export function useCreateStory() {
   const { api } = useApis();
-  return useInvalidating((draft: StoryDraft) => api.createStory(draft), () => storyKeys());
+  // A memory also refreshes the story it was added to, and so its Memories list.
+  return useInvalidating(
+    (draft: StoryDraft) => api.createStory(draft),
+    (draft) => (draft.replyTo ? [...storyKeys(), keys.story(draft.replyTo)] : storyKeys()),
+  );
 }
 
 export function useEditStory() {
   const { api } = useApis();
-  return useInvalidating(({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft), ({ id }) => storyKeys(id));
+  return useInvalidating(
+    ({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft),
+    ({ id }, client) => memoryStoryKeys(id, client),
+  );
 }
 
 export function useDeleteStory() {
   const { api } = useApis();
-  return useInvalidating((id: string) => api.deleteStory(id), (id) => storyKeys(id));
+  return useInvalidating((id: string) => api.deleteStory(id), (id, client) => memoryStoryKeys(id, client));
 }
 
 export function useRestoreVersion() {
   const { api } = useApis();
   return useInvalidating(
     ({ storyId, versionId }: { storyId: string; versionId: string }) => api.restoreVersion(storyId, versionId),
-    ({ storyId }) => storyKeys(storyId),
+    ({ storyId }, client) => memoryStoryKeys(storyId, client),
   );
 }
 
 export function usePurgeStory() {
   const { api } = useApis();
-  return useInvalidating((id: string) => api.purgeStory(id), () => storyKeys());
+  return useInvalidating(
+    (id: string) => api.purgeStory(id),
+    (id, client) => {
+      const s = client.getQueryData<Story>(keys.story(id));
+      return s?.isMemory && s.replyTo ? [...storyKeys(), keys.story(s.replyTo)] : storyKeys();
+    },
+  );
 }
 
 export function useCreateProfile() {
@@ -255,4 +282,40 @@ export function useSetRemembered() {
 export function useIsRemembered(profileId: string) {
   const { api } = useApis();
   return useQuery({ queryKey: ['remembered', profileId], queryFn: () => api.isRemembered(profileId), retry: false });
+}
+
+/** Someone a story is about keeps it off their own page, or puts it back. Their page and book change. */
+export function useKeepOffMyPage() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ storyId, hidden }: { storyId: string; hidden: boolean }) => api.keepOffMyPage(storyId, hidden),
+    ({ storyId }) => [keys.story(storyId), keys.stories(), keys.book()],
+  );
+}
+
+/**
+ * Memories added to a story (ACT-04). Keyed under ['story', id] so anything
+ * that refreshes the story refreshes its memories too.
+ */
+export function useMemories(storyId: string) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.story(storyId), 'memories'] as const, queryFn: () => api.listMemories(storyId), retry: false });
+}
+
+/** The teller's side makes a single-story invite link (ACT-01). Changes nothing anyone sees until it is accepted. */
+export function useCreateStoryInvite() {
+  const { api } = useApis();
+  return useMutation({ mutationFn: (storyId: string) => api.createStoryInvite(storyId) });
+}
+
+/** Accepting an invite link adds a story to my feed and a connection. */
+export function useAcceptStoryInvite() {
+  const { api } = useApis();
+  return useInvalidating((token: string) => api.acceptStoryInvite(token), () => [keys.stories(), ['story'], ['connections']]);
+}
+
+/** People I'm connected with through an accepted invite link (ACT-10). */
+export function useConnections() {
+  const { api } = useApis();
+  return useQuery({ queryKey: ['connections'], queryFn: () => api.listConnections() });
 }

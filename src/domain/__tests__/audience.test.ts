@@ -33,6 +33,11 @@ describe('who can see a story', () => {
   });
 
   it('US-DELETE-08: permanent deletion says what happens now, without "forever"', () => {
-    expect(purgeWarning).toBe('This erases the story and every version of it for everyone in Stories, now. It cannot be undone.');
+    expect(purgeWarning).toBe("This erases the story and every version of it now, for everyone in Stories. It can't be undone.");
+  });
+
+  // FN-06 (G4.1): say what is built; make no promise either way about backups.
+  it('US-DELETE-08: erasing a story claims nothing about how long anything lasts, or about backups', () => {
+    expect(purgeWarning).not.toMatch(/\bfor(e)ver\b|backup|back-up|kept|always/i);
   });
 });

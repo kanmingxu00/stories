@@ -42,6 +42,9 @@ const mockRefetchWaiting = jest.fn();
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false });
   return {
+    useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
+    useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfiles: () => ({
       ...mockState.profiles,
       isPending: false,

@@ -50,9 +50,11 @@ export function tellerName(story: LiveStory): string {
 }
 
 export function StoryMeta({ story }: { story: LiveStory }) {
+  // No date yet (TAP-02): "Told by you" alone.
+  const when = formatOccurred(story.occurred);
   return (
     <Text variant="caption" muted>
-      {formatOccurred(story.occurred)} · Told by {tellerName(story)}
+      {when ? `${when} · Told by ${tellerName(story)}` : `Told by ${tellerName(story)}`}
     </Text>
   );
 }
@@ -73,7 +75,8 @@ export function storyByline(story: LiveStory): string {
   const who =
     about.length === 0 ? '' : about.length === 1 ? about[0] : `${about.slice(0, -1).join(', ')} and ${about[about.length - 1]}`;
   const when = formatOccurred(story.occurred);
-  return who ? `about ${who} · ${when}` : when;
+  // No date yet (TAP-02): just "about Dad".
+  return who && when ? `about ${who} · ${when}` : who ? `about ${who}` : when;
 }
 
 /** A feed post's header: the teller's initials and name, then who it is about and when (RD-02). */
@@ -99,7 +102,9 @@ function StoryCardHeader({ story }: { story: LiveStory }) {
 export function storyCardLabel(story: LiveStory): string {
   const parts = [
     `Story: ${story.title || 'Untitled'}.`,
-    `${capitalise(spokenOccurred(story.occurred))}, told by ${tellerName(story)}.`,
+    spokenOccurred(story.occurred)
+      ? `${capitalise(spokenOccurred(story.occurred))}, told by ${tellerName(story)}.`
+      : `Told by ${tellerName(story)}.`,
     story.access === 'reader' ? 'Shared with you.' : cardAudience,
   ];
   if (story.versionCount > 1) parts.push('Edited.');

@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, View } from 'react-native';
 
 import type { DeletedStory, LiveStory } from '@/api/contract';
 import {
+  useCreateStoryInvite,
   useDeleteStory,
   usePurgeStory,
   useRestoreVersion,
@@ -11,12 +12,15 @@ import {
   useStory,
   useStoryAudience,
   useUnshareStory,
+  useKeepOffMyPage,
 } from '@/api/hooks';
+import { inviteMessage } from '@/auth/pendingInvite';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { Memories, memoryAudience } from '@/ui/Memories';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -100,6 +104,7 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
   const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
+  const memoryRoot = story.isMemory ? (story.replyTo ?? null) : story.id;
 
   return (
     <Screen>
@@ -124,7 +129,18 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
           ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
           : ''}
       </Text>
+      {/* ACT-04: anyone who can read it may add their own memory; only the story's people will see it.
+          On a memory it adds to the original (the server re-roots too), and only if the original can be opened. */}
+      {memoryRoot ? (
+        <Button
+          testID="add-memory"
+          label="Add your memory"
+          onPress={() => router.push({ pathname: '/create', params: { replyTo: memoryRoot } })}
+        />
+      ) : null}
+      {story.isMemory ? null : <Memories storyId={story.id} />}
       {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
+      {story.people.some((p) => p.isSelf && !p.isTeller) ? <KeepOffMyPage story={story} /> : null}
     </Screen>
   );
 }
@@ -174,7 +190,11 @@ function SharingCard({ story }: { story: LiveStory }) {
       <Text variant="heading" accessibilityRole="header">
         Who can see it
       </Text>
-      <Text muted>{audienceSentence(story.lookedAfterBy ?? [])}</Text>
+      <Text muted>{story.isMemory
+          ? story.replyTo
+            ? memoryAudience
+            : 'Only you, and whoever looks after your page, can see this now.'
+          : audienceSentence(story.lookedAfterBy ?? [])}</Text>
       {audience.isError ? (
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <Text color="danger" style={{ flexShrink: 1 }}>
@@ -195,7 +215,8 @@ function SharingCard({ story }: { story: LiveStory }) {
           />
         </Row>
       ))}
-      {story.canShare ? (
+      {/* A memory is never shared further (server: memories_are_not_shared, create_story_invite). */}
+      {story.canShare && !story.isMemory ? (
         <View style={{ gap: space.sm }}>
           <Field
             testID="share-email"
@@ -219,6 +240,7 @@ function SharingCard({ story }: { story: LiveStory }) {
             disabled={!typed}
             onPress={send}
           />
+          <InviteLink storyId={story.id} />
         </View>
       ) : null}
     </Card>
@@ -277,5 +299,58 @@ function DangerLink({ label, onPress, testID, disabled }: { label: string; onPre
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+/**
+ * For someone this story is about (not its teller): keep it off their own page,
+ * or put it back. The server checks the same rule (api.keep_off_my_page). The
+ * teller is not told (ACT-03; US-CONSENT-03), though anyone who views that page
+ * (its helpers, the teller) no longer finds it there. Memories of it leave the
+ * page with it.
+ */
+function KeepOffMyPage({ story }: { story: LiveStory }) {
+  const keep = useKeepOffMyPage();
+  const kept = story.keptOffMyPage === true;
+  return (
+    <View testID="keep-off-my-page" style={{ gap: space.sm }}>
+      <Text muted>
+        {/* The page itself changes, so its helpers no longer see the story there either (ux/F2). */}
+        {kept
+          ? "It's off your page, for you and anyone who views it. It stays everywhere else."
+          : "It stays everywhere else. It just won't be on your page, for you or anyone who views it."}
+      </Text>
+      <Button
+        testID={kept ? 'show-on-my-page' : 'keep-off-page'}
+        kind="secondary"
+        small
+        label={kept ? 'Show on my page' : 'Keep off my page'}
+        disabled={keep.isPending}
+        onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
+      />
+    </View>
+  );
+}
+
+/**
+ * ACT-01: someone without an account. Makes a single-story link and opens the
+ * iOS share sheet; the writer chooses who gets it and how. The message carries
+ * no story text (G1.8). Nothing is shared until the person makes an account
+ * and accepts.
+ */
+function InviteLink({ storyId }: { storyId: string }) {
+  const invite = useCreateStoryInvite();
+  const send = () =>
+    invite
+      .mutateAsync(storyId)
+      .then((token) => Share.share({ message: inviteMessage(token) }))
+      .catch(fail);
+  return (
+    <View style={{ gap: space.xs }}>
+      <Text variant="caption" muted>
+        No Stories account yet? Send a link. One person can use it to read this story, after they make an account.
+      </Text>
+      <Button testID="invite-link" kind="secondary" small label="Invite with a link" disabled={invite.isPending} onPress={send} />
+    </View>
   );
 }

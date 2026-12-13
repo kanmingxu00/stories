@@ -8,7 +8,7 @@ import { keys, useRespondOffer, useWaiting } from '@/api/hooks';
 import { arriveWhenReady } from '@/ui/arrival';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
-import { offerMeaning } from '@/ui/Waiting';
+import { joiningNotBuilt, offerMeaning } from '@/ui/Waiting';
 
 /**
  * First sign-in. One question: your name. If someone already added you (an
@@ -70,18 +70,20 @@ export default function WelcomeScreen() {
             {offer.fromName} has been keeping stories about {offer.profileName}
           </Text>
           <Text>Is that you?</Text>
-          <Text muted>{offerMeaning(offer)}</Text>
+          {offer.selfHasStories ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
         </Card>
         <View style={{ gap: space.sm }}>
-          <Button
-            testID="claim-yes"
-            kind="secondary"
-            label="That's me"
-            onPress={() => {
-              setClaim(offer);
-              setName(offer.profileName.split(' ')[0]);
-            }}
-          />
+          {offer.selfHasStories ? null : (
+            <Button
+              testID="claim-yes"
+              kind="secondary"
+              label="That's me"
+              onPress={() => {
+                setClaim(offer);
+                setName(offer.profileName.split(' ')[0]);
+              }}
+            />
+          )}
           <Button
             testID="claim-no"
             kind="secondary"

@@ -60,6 +60,9 @@ export default function YouScreen() {
           ])
         }
       />
+      <Text testID="closing-account" muted>
+        {"Closing your account isn't built yet."}
+      </Text>
     </Screen>
   );
 }

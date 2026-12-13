@@ -52,7 +52,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-PEOPLE-01 | my people list starts with me, then everyone else by what I call them | `profiles.e2e.ts` | real | PEOPLE-01 |
 | US-SELF-05 | the list tells profiles I own from ones I help manage, and holds nothing else | `profiles.e2e.ts` | real | PEOPLE-02 |
 | US-PEOPLE-03 | each person shows how many stories involve them | `profiles.e2e.ts` | real | PEOPLE-03 |
-| US-PEOPLE-02 | searching people by name or relationship is filtered on the device; there is no server search to test here | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
+| US-PEOPLE-02 | searching people by name or relationship is filtered on the device (story search is server-side: US-SEARCH-01) | `profiles.e2e.ts` | todo — gap, UI only | PEOPLE-04 |
 | US-PEOPLE-08 | the people list is not paginated (docs/architecture.md, known scale limits) | `profiles.e2e.ts` | todo — gap | PEOPLE-05 |
 | US-GHOST-06 | there is no way to delete, archive or merge a ghost profile | `profiles.e2e.ts` | todo — gap | GHOST-09 |
 | US-PEOPLE-03 | storyCount includes deleted stories — confirm that is intended | `profiles.e2e.ts` | todo — gap | PEOPLE-06 |
@@ -92,6 +92,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-HOME-01 | a page never holds more than 50 stories, and always at least one | `timelines.e2e.ts` | real | FEED-11 |
 | US-HOME-09 | deleted stories cannot be filtered out of (or into) a list server-side | `timelines.e2e.ts` | todo — gap | FEED-12 |
 | US-BIO-02 | withProfileId is not checked for access (it only ever narrows what the caller can already see) — confirm that is intended | `timelines.e2e.ts` | todo — gap | FEED-13 |
+| US-CONSENT-03 | the person a story is about keeps it off their own page and puts it back; it stays readable and on every other list, the teller is not told, nobody else can | `timelines.e2e.ts` | real | ACT-03 |
 | US-VERSION-01 | editing adds a new version and leaves the old one untouched | `history.e2e.ts` | real | VER-01 |
 | US-VERSION-03 | history shows who changed what and when, from the reader’s point of view | `history.e2e.ts` | real | VER-02 |
 | US-VERSION-02 | saving without changing anything adds no version | `history.e2e.ts` | real | VER-03 |
