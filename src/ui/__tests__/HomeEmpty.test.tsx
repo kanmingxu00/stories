@@ -28,6 +28,7 @@ jest.mock('@/api/hooks', () => ({
 }));
 
 jest.mock('@/ui/Waiting', () => ({ WaitingBanner: () => null }));
+jest.mock('@/ui/AboutYou', () => ({ AboutYou: () => null }));
 
 jest.mock('@/ui/story', () => ({
   StoryList: ({ pages, empty }: { pages?: { items: unknown[] }[]; empty: ReactNode }) =>
