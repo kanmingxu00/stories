@@ -12,6 +12,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function SignInScreen() {
   const { auth } = useApis();
   // An invite link opened before sign-up: say a story waits, and nothing about it (G1.8).
+  // A typed code waits too, but isn't checked until after sign-in (CL-3).
   const inviteWaiting = useInviteWaiting();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -56,9 +57,12 @@ export default function SignInScreen() {
       subtitle={
         step !== 'email'
           ? undefined
-          : inviteWaiting
+          : inviteWaiting === 'link'
             ? 'Someone shared a story with you. Sign in to read it.'
-            : 'Keep the stories of the people you love.'
+            : inviteWaiting === 'code'
+              ? // Only checked once signed in, so no promise of a story yet (CL-3).
+                "Sign in and we'll check your code."
+              : 'Keep the stories of the people you love.'
       }>
       {step === 'email' ? (
         <View style={{ gap: space.lg }}>

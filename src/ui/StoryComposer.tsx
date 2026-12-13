@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { InputAccessoryView, ScrollView, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
 
 import type { Connection, ProfileSummary, StoryDraft } from '@/api/contract';
@@ -61,6 +61,7 @@ export function StoryComposer({
   replyTo,
   tellerFixed = false,
   connections = [],
+  onDirtyChange,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -83,6 +84,8 @@ export function StoryComposer({
   tellerFixed?: boolean;
   /** People you're connected with: they can be mentioned, never chosen as teller (server rule). */
   connections?: ComposerConnection[];
+  /** Told whether there are words to lose (a title or story changed from the start), so a sheet can ask before closing. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -99,6 +102,8 @@ export function StoryComposer({
 
   const self = profiles.find((p) => p.isSelf);
   const body = serialize(plain, mentions);
+  const dirty = title.trim() !== initial.title.trim() || plain.trim() !== initial.plain.trim();
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   // A memory is already about the story's people, so it needs no mention (ACT-04).
   if (replyTo) delete errors.mentions;

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import SignInScreen from '@/app/(auth)/sign-in';
-import { rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
+import { rememberInvite, rememberInviteCode, takePendingInvite } from '@/auth/pendingInvite';
 
 const mockAuth = {
   sendCode: jest.fn(async (_email: string) => {}),
@@ -74,6 +74,13 @@ describe('SignInScreen with an invite waiting', () => {
     await render(<SignInScreen />);
     expect(await screen.findByText(WAITING)).toBeOnTheScreen();
     expect(screen.queryByText('Keep the stories of the people you love.')).toBeNull();
+  });
+
+  it('CL-3: a typed code is not yet a story, so it only says the code will be checked', async () => {
+    await rememberInviteCode('K7QM-3XTR');
+    await render(<SignInScreen />);
+    expect(await screen.findByText("Sign in and we'll check your code.")).toBeOnTheScreen();
+    expect(screen.queryByText(WAITING)).toBeNull();
   });
 
   it('US-INVITE-03 says nothing of the kind when no invite is waiting', async () => {

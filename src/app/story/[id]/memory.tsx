@@ -1,5 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator } from 'react-native';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Alert } from 'react-native';
 
 import type { ProfileSummary, StoryDraft } from '@/api/contract';
 import { useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
@@ -18,6 +19,21 @@ export default function AddMemoryScreen() {
   const profiles = useProfiles();
   const createStory = useCreateStory();
   const createProfile = useCreateProfile();
+  // A sheet closes with a swipe or Cancel: ask before losing words (CL-2).
+  const [dirty, setDirty] = useState(false);
+  const allowLeaving = usePreventRemove(dirty, ({ repeat }) =>
+    Alert.alert('Discard this memory?', "What you've written here won't be kept.", [
+      { text: 'Keep writing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setDirty(false);
+          repeat();
+        },
+      },
+    ]),
+  );
 
   if (!profiles.data) {
     return (
@@ -34,8 +50,12 @@ export default function AddMemoryScreen() {
         profiles={list}
         self={list.find((p) => p.isSelf)}
         onCreatePerson={(name) => createProfile.mutateAsync({ name })}
+        onDirtyChange={setDirty}
         onSave={async (draft) => {
           await createStory.mutateAsync(draft);
+          // Saved: nothing to lose, so leave without asking.
+          setDirty(false);
+          allowLeaving();
           // Back on the story it was added to: the original, even when answering a memory (ux/F5),
           // which then says once who will see it (JOY-R4-01).
           router.dismissTo({ pathname: '/story/[id]', params: { id: draft.replyTo ?? id, memory: '1' } });
@@ -51,12 +71,14 @@ function MemoryComposer({
   profiles,
   self,
   onCreatePerson,
+  onDirtyChange,
   onSave,
 }: {
   storyId: string;
   profiles: ProfileSummary[];
   self: ProfileSummary | undefined;
   onCreatePerson: (name: string) => Promise<string>;
+  onDirtyChange: (dirty: boolean) => void;
   onSave: (draft: StoryDraft) => Promise<void>;
 }) {
   const original = useStory(storyId);
@@ -80,6 +102,7 @@ function MemoryComposer({
           profiles={profiles}
           self={self}
           onCreatePerson={onCreatePerson}
+          onDirtyChange={onDirtyChange}
           onSave={onSave}
         />
       );
@@ -102,6 +125,7 @@ function MemoryComposer({
       }}
       audience={memoryAudience}
       onCreatePerson={onCreatePerson}
+      onDirtyChange={onDirtyChange}
       onSubmit={(draft) => onSave({ ...draft, replyTo: story.id })}
     />
   );

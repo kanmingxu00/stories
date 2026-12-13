@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
 
 import type { LiveStory, ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
@@ -15,6 +16,10 @@ const mockPush = jest.fn();
 const mockDismissTo = jest.fn();
 const mockCreate = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
+// CL-2: the latest usePreventRemove call, so a test can try to leave the sheet.
+type Prevent = { prevent: boolean; callback?: (o: { data: { action: unknown }; repeat: () => void }) => void };
+const mockPrevent: { current: Prevent } = { current: { prevent: false } };
+const mockDisable = jest.fn();
 const mockStory: { current: LiveStory } = { current: undefined as unknown as LiveStory };
 const mockMemories: { current: LiveStory[] } = { current: [] };
 
@@ -26,6 +31,10 @@ jest.mock('expo-router', () => ({
     setParams: jest.fn(),
   },
   useLocalSearchParams: () => mockParams.current,
+  usePreventRemove: (prevent: boolean, callback: Prevent['callback']) => {
+    mockPrevent.current = { prevent, callback };
+    return mockDisable;
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -207,6 +216,44 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
       expect(mockDismissTo).toHaveBeenCalledWith({ pathname: '/story/[id]', params: { id: 's1', memory: '1' } }),
     );
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('CL-2: lets an empty sheet close, and asks before discarding a memory being written', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockParams.current = { id: 's1' };
+    await render(<AddMemoryScreen />);
+    expect(mockPrevent.current.prevent).toBe(false);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    expect(mockPrevent.current.prevent).toBe(true);
+
+    // Swipe-down or Cancel: blocked, and asked.
+    const repeat = jest.fn();
+    mockPrevent.current.callback?.({ data: { action: { type: 'GO_BACK' } }, repeat });
+    expect(alert).toHaveBeenCalledTimes(1);
+    const [title, , buttons] = alert.mock.calls[0] as [string, string, AlertButton[]];
+    expect(title).toBe('Discard this memory?');
+    expect(buttons.map((b) => b.text)).toEqual(['Keep writing', 'Discard']);
+    buttons[0].onPress?.();
+    expect(repeat).not.toHaveBeenCalled();
+    buttons[1].onPress?.();
+    expect(repeat).toHaveBeenCalledTimes(1);
+
+    // Clearing the words again lets it close without asking.
+    await fireEvent.changeText(screen.getByTestId('story-body'), '  ');
+    expect(mockPrevent.current.prevent).toBe(false);
+    alert.mockRestore();
+  });
+
+  it('CL-2: saving leaves without asking', async () => {
+    mockParams.current = { id: 's1' };
+    mockCreate.mockResolvedValue('m9');
+    mockDisable.mockClear();
+    await render(<AddMemoryScreen />);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalled());
+    expect(mockDisable).toHaveBeenCalled();
+    expect(mockDisable.mock.invocationCallOrder[0]).toBeLessThan(mockDismissTo.mock.invocationCallOrder[0]);
   });
 
   it('the Write tab never holds a memory, even when a link asks for one (TAP-R4-02)', async () => {

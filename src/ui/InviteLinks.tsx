@@ -25,6 +25,19 @@ export function openLinkLine(link: OpenInvite, now: Date = new Date()): string {
   return `Link made ${madeWhen(link.createdAt, now)}, works until ${formatTimestamp(link.expiresAt)}`;
 }
 
+const timeOf = (ts: string, seconds = false) =>
+  new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+
+/**
+ * A VoiceOver name for each row's Cancel link that says which link it cancels
+ * (CL-6, G2). Links made in the same minute add the seconds, so no two match.
+ */
+export function cancelLinkLabels(links: OpenInvite[], now: Date = new Date()): string[] {
+  const label = (l: OpenInvite, seconds: boolean) => `Cancel the link made ${madeWhen(l.createdAt, now)} at ${timeOf(l.createdAt, seconds)}`;
+  const first = links.map((l) => label(l, false));
+  return links.map((l, i) => (first.indexOf(first[i]) !== first.lastIndexOf(first[i]) ? label(l, true) : first[i]));
+}
+
 /**
  * ACT-01, US-INVITE-06: someone without an account. Makes a single-story link
  * and opens the iOS share sheet; the writer chooses who gets it and how. The
@@ -64,18 +77,26 @@ export function InviteLinks({ storyId }: { storyId: string }) {
     ]);
   const open = invites.data?.open ?? [];
   const joined = invites.data?.joined ?? [];
+  const cancelLabels = cancelLinkLabels(open);
   return (
     <View style={{ gap: space.xs }}>
       <Text variant="caption" muted>
         No Stories account yet? Send a link. One person can use it to read this story, after they make an account.
       </Text>
       <Button testID="invite-link" kind="secondary" small label="Invite with a link" disabled={invite.isPending} onPress={send} />
-      {open.map((link) => (
+      {open.map((link, i) => (
         <Row key={link.id} stack testID="open-invite" style={{ justifyContent: 'space-between' }}>
           <Text muted style={{ flexShrink: 1 }}>
             {openLinkLine(link)}
           </Text>
-          <Button kind="secondary" small label="Cancel link" disabled={revoke.isPending} onPress={() => cancel(link.id)} />
+          <Button
+            kind="secondary"
+            small
+            label="Cancel link"
+            accessibilityLabel={cancelLabels[i]}
+            disabled={revoke.isPending}
+            onPress={() => cancel(link.id)}
+          />
         </Row>
       ))}
       {joined.map((j) => (

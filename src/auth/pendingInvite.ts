@@ -142,13 +142,22 @@ export async function acceptPendingInvite(
   return true;
 }
 
-/** Whether an invite is waiting on this device (for one plain line before sign-up). */
-export function useInviteWaiting(): boolean {
-  const [waiting, setWaiting] = useState(false);
+/**
+ * Whether an invite is waiting on this device, and how it came (for one plain
+ * line before sign-up). A link was made for a story; a typed code is only
+ * checked by the server once the account exists, so it may not be one (CL-3).
+ */
+export type WaitingInvite = 'link' | 'code' | null;
+
+export function useInviteWaiting(): WaitingInvite {
+  const [waiting, setWaiting] = useState<WaitingInvite>(null);
   useEffect(() => {
     let live = true;
     const check = () => {
-      peekPendingInvite().then((t) => live && setWaiting(!!t), () => {});
+      peekPendingInvite().then(
+        (t) => live && setWaiting(!t ? null : t.startsWith(CODE_PREFIX) ? 'code' : 'link'),
+        () => {},
+      );
     };
     check();
     // A code typed on its own screen comes back to this one already waiting.

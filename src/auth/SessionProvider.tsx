@@ -47,7 +47,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   let session: Session;
   if (userId === undefined || (userId && me.isPending)) session = { status: 'loading' };
   else if (!userId) session = { status: 'signedOut' };
-  else if (me.isError) session = { status: 'error', message: me.error.message, retry: () => void me.refetch() };
+  // Only when the account never loaded: a failed background refresh (no signal on
+  // coming back to the app) keeps what is on screen, drafts included (CL-1).
+  else if (me.isError && me.data === undefined)
+    session = { status: 'error', message: me.error.message, retry: () => void me.refetch() };
   else if (!me.data) session = { status: 'needsOnboarding', userId };
   else if (me.data.closesAfter) session = { status: 'closing', userId, me: me.data };
   else session = { status: 'ready', userId, me: me.data };

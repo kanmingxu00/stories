@@ -1,4 +1,4 @@
-import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, MutationCache, QueryCache, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -146,17 +146,20 @@ function Navigator() {
 /** Signed in while the account is set to close (US-SELF-07): keep it, or sign out. */
 export function ClosingScreen({ closesAfter }: { closesAfter: string }) {
   const { auth } = useApis();
+  const client = useQueryClient();
   const keep = useCancelAccountClosure();
+  // Refresh the account even when keeping fails: it may already have been kept on another device (CL-5).
+  const onKeep = () => keep.mutate(undefined, { onError: () => void client.invalidateQueries({ queryKey: keys.me }) });
   const day = new Date(closesAfter).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <Screen title={`Your account is set to close on ${day}`}>
       <Text>
         {
-          "Nothing has been erased yet. Anything that was waiting for an answer ended when you chose to close. If you've changed your mind, keep your account."
+          "Your account hasn't been erased yet. Anything that was waiting for an answer ended when you chose to close. If you've changed your mind, keep your account."
         }
       </Text>
       {keep.error ? <Text color="danger">{keep.error.message}</Text> : null}
-      <Button testID="keep-account" label="Keep my account" disabled={keep.isPending} onPress={() => keep.mutate()} />
+      <Button testID="keep-account" label="Keep my account" disabled={keep.isPending} onPress={onKeep} />
       <Button testID="closing-sign-out" kind="secondary" label="Sign out" onPress={() => void auth.signOut()} />
     </Screen>
   );
