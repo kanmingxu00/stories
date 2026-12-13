@@ -18,6 +18,24 @@ import { space } from './theme';
 export const memoryAudience =
   "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.";
 
+/** The same rule, said under the list of memories (VC-R4-03): narrower than the story's own readers. */
+export const memoryAudienceForList = 'Only the people in this story, and whoever looks after them, see these memories.';
+
+/**
+ * Who can see a memory once its original can't be opened (purged, FN-R4-01):
+ * it keeps the people it already had (decision 2026-12-12, memory_fixes), so
+ * say "only you" only when its teller is the one person left in it (G1.2).
+ */
+export function memoryAudienceWithoutOriginal(people: LiveStory['people']): string {
+  const teller = people.find((p) => p.isTeller);
+  if (!teller || people.some((p) => !p.isTeller)) {
+    return "Only the people in it, and whoever looks after them, can see this. It can't be shared further.";
+  }
+  return teller.isSelf
+    ? 'Only you, and whoever looks after your page, can see this now.'
+    : `Only ${teller.displayName}, and whoever looks after their page, can see this now.`;
+}
+
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -33,6 +51,9 @@ export function Memories({ storyId }: { storyId: string }) {
   return (
     <View testID="memories" style={{ gap: space.sm }}>
       <SectionHeader title="Memories" />
+      <Text variant="ui" muted>
+        {memoryAudienceForList}
+      </Text>
       {live.map((m) => (
         <MemoryCard key={m.id} memory={m} />
       ))}

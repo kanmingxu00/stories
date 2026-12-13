@@ -19,7 +19,7 @@ import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { InviteLinks } from '@/ui/InviteLinks';
-import { Memories, memoryAudience } from '@/ui/Memories';
+import { Memories, memoryAudience, memoryAudienceWithoutOriginal } from '@/ui/Memories';
 import { SavedNote } from '@/ui/NextStory';
 import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
 import { space } from '@/ui/theme';
@@ -66,8 +66,8 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
       <Card>
         <Text variant="title">This story has been deleted.</Text>
         <Text muted>
-          Deleted by {by} on {formatTimestamp(story.lastEditedAt)}. As an owner or manager of someone in it, you can still see
-          its history and restore it.
+          Deleted by {by} on {formatTimestamp(story.lastEditedAt)}. Because you look after someone in it, you can still see
+          its history and bring it back.
         </Text>
       </Card>
       <Button
@@ -103,7 +103,9 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
   const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
-  const memoryRoot = story.isMemory ? (story.replyTo ?? null) : story.id;
+  // A memory is how others answer a story (B7): its teller, or whoever wrote it, has Edit instead (ACT-R4-06).
+  const toldIt = story.createdByMe || story.people.some((p) => p.isSelf && p.isTeller);
+  const memoryRoot = story.isMemory ? (story.replyTo ?? null) : toldIt ? null : story.id;
 
   return (
     <Screen>
@@ -128,7 +130,9 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
           ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
           : ''}
       </Text>
-      {/* ACT-04: anyone who can read it may add their own memory; only the story's people will see it.
+      {/* The one choice meant for the person written about, before anything else and never next to Delete (TAP-R4-03). */}
+      {story.people.some((p) => p.isSelf && !p.isTeller) ? <KeepOffMyPage story={story} /> : null}
+      {/* ACT-04: anyone who can read it, other than its teller, may add their own memory; only the story's people will see it.
           On a memory it adds to the original (the server re-roots too), and only if the original can be opened. */}
       {memoryRoot ? (
         <Button
@@ -139,7 +143,6 @@ function LiveStoryView({ story, saved }: { story: LiveStory; saved?: boolean }) 
       ) : null}
       {story.isMemory ? null : <Memories storyId={story.id} />}
       {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
-      {story.people.some((p) => p.isSelf && !p.isTeller) ? <KeepOffMyPage story={story} /> : null}
     </Screen>
   );
 }
@@ -189,10 +192,11 @@ function SharingCard({ story }: { story: LiveStory }) {
       <Text variant="heading" accessibilityRole="header">
         Who can see it
       </Text>
+      {/* A memory's audience comes from its people, not from replyTo, which is also empty once the original is erased (FN-R4-01). */}
       <Text muted>{story.isMemory
           ? story.replyTo
             ? memoryAudience
-            : 'Only you, and whoever looks after your page, can see this now.'
+            : memoryAudienceWithoutOriginal(story.people)
           : audienceSentence(story.lookedAfterBy ?? [])}</Text>
       {audience.isError ? (
         <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
@@ -312,21 +316,26 @@ function KeepOffMyPage({ story }: { story: LiveStory }) {
   const keep = useKeepOffMyPage();
   const kept = story.keptOffMyPage === true;
   return (
-    <View testID="keep-off-my-page" style={{ gap: space.sm }}>
-      <Text muted>
-        {/* The page itself changes, so its helpers no longer see the story there either (ux/F2). */}
-        {kept
-          ? "It's off your page, for you and anyone who views it. It stays everywhere else."
-          : "It stays everywhere else. It just won't be on your page, for you or anyone who views it."}
-      </Text>
-      <Button
-        testID={kept ? 'show-on-my-page' : 'keep-off-page'}
-        kind="secondary"
-        small
-        label={kept ? 'Show on my page' : 'Keep off my page'}
-        disabled={keep.isPending}
-        onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
-      />
+    <View testID="keep-off-my-page">
+      <Card>
+        <Text variant="heading" accessibilityRole="header">
+          On your page
+        </Text>
+        <Button
+          testID={kept ? 'show-on-my-page' : 'keep-off-page'}
+          kind="secondary"
+          small
+          label={kept ? 'Show on my page' : 'Keep off my page'}
+          disabled={keep.isPending}
+          onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
+        />
+        <Text muted>
+          {/* The page itself changes, so its helpers no longer see the story there either (ux/F2). */}
+          {kept
+            ? 'This story is off your page, for you and anyone who views it. It stays everywhere else.'
+            : "This story stays everywhere else. It just won't be on your page, for you or anyone who views it."}
+        </Text>
+      </Card>
     </View>
   );
 }
