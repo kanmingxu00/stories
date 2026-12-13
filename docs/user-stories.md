@@ -355,6 +355,15 @@ As a steward I want to record that June is Walter's mother so that a reader in s
 As a steward of a large family I want the list to page so that it stays fast.
 - Given an account with 500 profiles, when the People tab opens, then the first page shows in a stated time and more load on scroll. (`listProfiles` is unpaginated today: `docs/architecture.md`, known limits.)
 
+#### US-SEARCH-01 Find a story by a word in it
+*Side: Both · Priority: Next · Status: Built 2026-12-12 — `api.search_stories` (`searchStories`); Search tab, under the people it finds (RD-04)*
+
+As Alex I want to type "lighthouse" and find the story it is in, even when I can't remember who told it.
+- Given a story I can see (as one of its people, someone who looks after one of them, or a reader it was shared with), when I search a word from its title or text, whatever its case, then it is in the results.
+- Then a query shorter than two characters finds nothing, and `%` or `_` match only themselves, never "anything".
+- Then a deleted story is not found.
+- Not: a story I cannot see is never found, and searching says nothing about whether it exists.
+
 ### 6.5 A person's timeline as biography (BIO)
 
 #### US-BIO-01 Read a person's life in the order it happened
@@ -1102,7 +1111,7 @@ As Alex in my first week I want to invite Sam from the fishing story so that the
 - Not: the invitation does not upload my contacts and cannot be sent in bulk.
 
 #### US-INVITE-02 An invitation is single-use, expiring and specific
-*Side: Both · Priority: MVP · Status: Built 2026-12-12 — single use, 30 days, hashed token, one neutral refusal (no revoke UI yet)*
+*Side: Both · Priority: MVP · Status: Built 2026-12-12 — single use, 30 days, hashed token and short code, one neutral refusal; only the teller's side makes one; cancel under US-INVITE-06 (2026-12-13)*
 
 As an inviter I want a link that works once, for a limited time, for one stated purpose.
 - Given an invitation to manage Dad, when it is accepted, then a second attempt with the same link fails.
@@ -1111,7 +1120,7 @@ As an inviter I want a link that works once, for a limited time, for one stated 
 - Not: a forwarded link accepted by an unintended person is visible to the inviter, who can undo the grant.
 
 #### US-INVITE-03 Land on what I was invited to
-*Side: Social · Priority: Next · Status: New*
+*Side: Social · Priority: Next · Status: Built 2026-12-12 — a link or code from before sign-up is kept on the device and accepted once the account is ready, then the story opens (`src/auth/pendingInvite.ts`, `src/app/_layout.tsx`; Maestro `e2e/flows/invite.yaml`)*
 
 As Sam I want to arrive, after sign-up, at the story or person I was invited to.
 - Given I accept an invitation tied to the fishing story, then after onboarding the first screen is that story with "Add your memory".
@@ -1247,7 +1256,7 @@ As the archive I want every ghost profile to have more than one person looking a
 - Not: the suggestion does not repeat after it is dismissed.
 
 #### US-MANAGE-08 Becoming a manager is something I agree to
-*Side: Both · Priority: Next · Status: Planned*
+*Side: Both · Priority: Next · Status: Built 2026-12-12 — `grantManager` leaves an offer the person accepts under Waiting (`20261212050500_offers_for_roles.sql`, FN-12); being told of a step-down is not built (US-NOTIF-02)*
 
 As Sam I want to accept before I am made responsible for a profile. Decided 2026-11-25, item 1.
 - Given Alex offers Sam a manager role on Dad, then until Sam accepts, Dad is absent from Sam's `listProfiles()`, `getProfile(dadId)` fails with `not_found` for Sam, and `managers` does not include Sam.
@@ -2169,7 +2178,7 @@ The feature list was built separately from the story list, from these sources: C
 | F05 | Profile separate from account; roles owner and manager | C, D, X | Built | US-SELF-05, US-MANAGE-01 to -06 |
 | F06 | Ghost profile create, view, edit | C, P | Built | US-GHOST-01 to -03 |
 | F07 | Private relationship labels | C, D | Built | US-GHOST-04, US-PRIVACY-07, -10 |
-| F08 | People list and on-device search | C, U | Built; paging planned | US-PEOPLE-01 to -03, -08 |
+| F08 | People list and on-device search; story search on the server | C, U | Built; paging planned | US-PEOPLE-01 to -03, -08, US-SEARCH-01 |
 | F09 | Profile photo, dates, bio | D | Bio built; rest planned | US-SELF-02, -04 |
 | F10 | Merge duplicate profiles | D (open e) | Planned | US-PEOPLE-04 to -06 |
 | F11 | Text story with required other person | C, P, A | Built | US-COMPOSE-01, -02, -04, -05 |
@@ -2188,7 +2197,7 @@ The feature list was built separately from the story list, from these sources: C
 | F24 | Claim links "this is me" and merges old self profile | D25 item 2 | Partly built: "it's you" offers and "this is me" requests link the profile (`20261126020000_offers_and_requests.sql`); merging a self profile that has stories is refused, not built | US-CLAIM-07, -08, -11 |
 | F25 | Linked self profile cannot be handed over | D25 item 3 | Built (`20261126000000_rules_hardening.sql`) | US-SELF-08 |
 | F26 | Edited-out profile keeps its versions; restore checked like edit | D25 item 5 | Partly built: restore checked like an edit (`20261126000000_rules_hardening.sql`); an edited-out profile still loses the story | US-VERSION-11, -12 |
-| F27 | No profile without an owner; unstewarded state; stewardship request; 12-month rule | D25 item 6 | Planned | US-SELF-07, US-SUCCESSION-05, -06, -08 |
+| F27 | No profile without an owner; unstewarded state; stewardship request; 12-month rule | D25 item 6 | Partly built: closing an account waits for every page to have a home (2026-12-13); the rest planned | US-SELF-07, US-SUCCESSION-05, -06, -08 |
 | F28 | Successor, inactivity takeover, death report | D, D25 item 7 | Planned | US-SUCCESSION-01 to -04, -07, US-SELF-06 |
 | F29 | Server withholds deleted content; 30-day announced purge | D25 item 8 | Partly built: the server withholds deleted content (`20261126000000_rules_hardening.sql`); permanent delete is still immediate and unannounced | US-DELETE-07, -09, -14, US-HOME-09, US-VERSION-08 |
 | F30 | Names follow access | D25 item 9 | Built differently: labels end with the access they were set under (`20261126000000_rules_hardening.sql`); names are nicknames instead of following access (owner input 2026-11-26, `20261126030000_names_are_nicknames.sql`) | US-PRIVACY-09, -10 |
@@ -2197,9 +2206,9 @@ The feature list was built separately from the story list, from these sources: C
 | F33 | Tables unreachable; API-only surface | C, A | Built | US-PRIVACY-04, -05, -06, US-AUTH-04 |
 | F34 | Audit trail | C, A, X | Built (write only) | US-OPS-01, -02, US-DELETE-12 |
 | F35 | Swappable host behind one contract | C, A | Built | US-OPS-06 |
-| F36 | Invitations | R (slice 3), D | Planned | US-INVITE-01 to -07 |
+| F36 | Invitations | R (slice 3), D | Partly built: single-story links with a short code, kept through sign-up, listed and cancellable (2026-12-12/13); manage or claim invitations planned; what an invitee sees before joining open | US-INVITE-01 to -07 |
 | F37 | Connections; mention another user's claimed profile | D (known gap) | Partly built: connect on invite acceptance, mention a connection (ACT-10) | US-CONNECT-01 to -05 |
-| F38 | Tag consent: approval, hiding, "this is about me" | P, D (open f) | Planned / open | US-CONSENT-01 to -07 |
+| F38 | Tag consent: approval, hiding, "this is about me" | P, D (open f) | Partly built: keep a story off my page (2026-12-12); the rest planned / open | US-CONSENT-01 to -07 |
 | F39 | Abuse reporting, moderation | R, D | Planned / open | US-MOD-01 to -07 |
 | F40 | Photos; private media by signed URL | P, A, R | Planned | US-MEDIA-01 to -04, US-DELETE-13 |
 | F41 | Audio and transcription | P | Planned | US-MEDIA-05, -06 |
@@ -2211,7 +2220,7 @@ The feature list was built separately from the story list, from these sources: C
 | F47 | "This month in <year>"; on this day | G, H | Planned | US-RESURF-01 to -03 |
 | F48 | Finite "new since" list | H | Planned | US-HOME-03 |
 | F49 | Names instead of counts; "remember this" | G, H | Planned | US-REACT-01 to -03 |
-| F50 | Differing memory inline; "Add your memory" | G, H | Planned | US-MEMORY-01 to -03, -07 |
+| F50 | Differing memory inline; "Add your memory" | G, H | Partly built: "Add your memory", seen by the original's people (2026-12-12); differing-memory display planned | US-MEMORY-01 to -04, -07 |
 | F51 | Every card shows who can see it | H | Planned | US-HOME-04 |
 | F52 | First-week state; invite one person who was there | H | Planned | US-HOME-05, US-INVITE-01 |
 | F53 | Audience picker: story only, circles, specific people; reach sentence | G | Partly built: the teller's side shares a story with an account by email; anyone in it can narrow (`20261126010000_teller_names_and_readers.sql`); pickers, circles and defaults planned | US-AUD-02, -03, -07, -08, -10, -13, US-COMPOSE-07 |

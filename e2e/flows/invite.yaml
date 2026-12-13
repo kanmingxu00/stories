@@ -1,0 +1,203 @@
+# Guard for FN-R4-11: invites on a build, with real taps after the link opens.
+# US-INVITE-01 / US-INVITE-03: signed out, a story://invite/<token> link (here
+#   exp://…/--/invite/<token> in Expo Go) goes to sign-in, which says a story
+#   is waiting; after sign-up and the name step the new account lands on that
+#   story as a reader.
+# US-CONNECT-01 / US-CONSENT-03: the invite connects Priya and Alex, so Alex can
+#   mention her; she sees "About you" on Home, reads it, keeps it off her page
+#   and puts it back.
+# US-INVITE-01 (ACT-R4-01): another new account types the short code under
+#   "Have a code?" before the name step and lands on the story too.
+# Needs the seeded fictional Rivera stack (supabase/seed.sql) plus two invites
+# made by e2e/scripts/make-invite.sh on Alex's "Fishing at the lake"; run with
+#   ./e2e/scripts/flow.sh e2e/flows/invite.yaml
+# (passes NEW_EMAIL, SECOND_EMAIL, INVITE_TOKEN and INVITE_CODE).
+appId: host.exp.Exponent
+name: Invite link and code
+---
+- runFlow: common/open_app.yaml
+
+# --- Priya opens the link signed out ------------------------------------------
+- runFlow:
+    file: common/go.yaml
+    env:
+      ROUTE: /invite/${INVITE_TOKEN}
+# Sign-in says a story waits and nothing about it (G1.8), so not common/sign_in.yaml.
+- extendedWaitUntil:
+    visible: "Someone shared a story with you. Sign in to read it."
+    timeout: 15000
+- assertNotVisible: "Fishing at the lake"
+- takeScreenshot: invite-01-sign-in-waiting
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: email
+- inputText: ${NEW_EMAIL}
+- tapOn:
+    id: "send-code"
+- extendedWaitUntil:
+    visible: "We sent a 6-digit code.*"
+    timeout: 15000
+- runScript:
+    file: scripts/code.js
+    env:
+      EMAIL: ${NEW_EMAIL}
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: code
+- inputText: ${output.code}
+# The name step, then straight to the story (not common/onboard.yaml, which waits for Home).
+- extendedWaitUntil:
+    visible: "Someone shared a story with you. Add your name to read it."
+    timeout: 15000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: display-name
+- inputText: "Priya"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Fishing at the lake"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Shared with you"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- assertVisible:
+    id: "add-memory"
+- takeScreenshot: invite-02-landed-on-story
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+
+# --- Alex, now connected with Priya, writes a story about her ------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The swim"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "@Pri"
+- extendedWaitUntil:
+    visible:
+      id: "mention-connections-label"
+    timeout: 10000
+- tapOn: "Priya( .*)?"
+- inputText: " swam all the way across the lake."
+- extendedWaitUntil:
+    visible: "About:"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    centerElement: true
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "saved-note"
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+
+# --- Priya sees it once on Home, and keeps it off her page --------------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${NEW_EMAIL}
+- scrollUntilVisible:
+    element:
+      id: "about-you"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- assertVisible: ".* wrote about you: The swim"
+- tapOn:
+    id: "about-you-read"
+- scrollUntilVisible:
+    element:
+      id: "keep-off-page"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: invite-03-keep-off-card
+- tapOn:
+    id: "keep-off-page"
+- extendedWaitUntil:
+    visible:
+      id: "show-on-my-page"
+    timeout: 10000
+- assertVisible: "This story is off your page, for you and anyone who views it. It stays everywhere else."
+- tapOn:
+    id: "show-on-my-page"
+- extendedWaitUntil:
+    visible:
+      id: "keep-off-page"
+    timeout: 10000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- runFlow: common/sign_out.yaml
+
+# --- Dev has no link, only the code: types it before the name step ------------
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: ${SECOND_EMAIL}
+- extendedWaitUntil:
+    visible:
+      id: "display-name"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "have-a-code"
+    centerElement: true
+- tapOn:
+    id: "have-a-code"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: invite-code
+- inputText: ${INVITE_CODE}
+- takeScreenshot: invite-04-code
+# Return is Done, like the button.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "display-name"
+    timeout: 15000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: display-name
+- inputText: "Dev"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Fishing at the lake"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Shared with you"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: invite-05-code-landed-on-story

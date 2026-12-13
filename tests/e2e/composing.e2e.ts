@@ -255,7 +255,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
 });
 
 /**
- * ACT-04 / US-MEMORY-01, US-MEMORY-02: "Add your memory". The rule implemented:
+ * ACT-04 / US-MEMORY-01, US-MEMORY-04: "Add your memory". The rule implemented:
  * anyone who can read a story may add a memory to it; the memory is seen by the
  * original story's people (and whoever tells it) only, not by someone the
  * original was merely shared with as a reader; and it is never shared further.
@@ -291,19 +291,19 @@ describe('US-MEMORY: adding your memory to a story', () => {
     }
   });
 
-  it("US-MEMORY-02: a memory's people are the original's people plus its teller, whatever it mentions", async () => {
+  it("US-MEMORY-04: a memory's people are the original's people plus its teller, whatever it mentions", async () => {
     const want = (await priya.api.getStory(original)).people.map((p) => p.id);
     const got = (await priya.api.getStory(memory)).people.map((p) => p.id);
     expect(new Set(got)).toEqual(new Set([...want, dev.selfId]));
   });
 
-  it('US-MEMORY-02: someone the original was only shared with as a reader, and who is not in its people, does not see the memory', async () => {
+  it('US-MEMORY-04: someone the original was only shared with as a reader, and who is not in its people, does not see the memory', async () => {
     expect(await sam.api.listMemories(original)).toEqual([]);
     expect(await kind(sam.api.getStory(memory))).toBe('not_found');
     expect(await visibleTitles(sam.api)).toEqual(['Porch swing']);
   });
 
-  it('US-MEMORY-02: a memory is never shared further', async () => {
+  it('US-MEMORY-04: a memory is never shared further', async () => {
     expect(await refusal(dev.api.shareStory(memory, sam.email))).toEqual({
       kind: 'invalid',
       message: "A memory stays with the people in the story it was added to, so it can't be shared further.",
@@ -312,7 +312,7 @@ describe('US-MEMORY: adding your memory to a story', () => {
   });
 
   // access/F3, ux/F1 (decision review 2026-12-12): a memory says it is one, and no link is made for it.
-  it('US-MEMORY-02: a memory is not offered for sharing and no invite link is made for it', async () => {
+  it('US-MEMORY-04: a memory is not offered for sharing and no invite link is made for it', async () => {
     const got = await dev.api.getStory(memory);
     expect(got.isMemory).toBe(true);
     expect(got.replyTo).toBe(original);

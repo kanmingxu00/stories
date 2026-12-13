@@ -200,7 +200,7 @@ describe('INVITE: a single-story invite link', () => {
     porch = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} fixed the porch.`, { title: 'The porch' }));
   });
 
-  it('US-INVITE-01/02/03: Alex makes a link; Priya signs up, accepts, reads that story and nothing else', async () => {
+  it('US-INVITE-01 / US-INVITE-02 / US-INVITE-03: Alex makes a link; Priya signs up, accepts, reads that story and nothing else', async () => {
     const token = await alex.api.createStoryInvite(kite);
     expect(token).toMatch(/^[0-9a-f]{64}$/);
 
@@ -223,7 +223,7 @@ describe('INVITE: a single-story invite link', () => {
     expect((await alex.api.listConnections()).map((c) => c.selfProfileId)).toEqual([priya.selfId]);
   });
 
-  it('US-INVITE-07: a used or made-up link gets one neutral answer that says nothing about the story', async () => {
+  it('US-INVITE-02: a used or made-up link gets one neutral answer that says nothing about the story', async () => {
     const token = await alex.api.createStoryInvite(kite);
     const priya = await signUp('Priya2', 'invite');
     await priya.api.acceptStoryInvite(token);
@@ -235,7 +235,7 @@ describe('INVITE: a single-story invite link', () => {
     expect(await dev.api.listConnections()).toEqual([]);
   });
 
-  it('US-INVITE-07: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
+  it('US-INVITE-02: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
     const sam = await signUp('Sam', 'invite');
     await addHelper(alex, dad, sam);
     const tooHigh = await alex.api.createStory(draft(dad, `${tok('Alex', alex.selfId)} flew it too high.`, { title: 'Too high' }));
