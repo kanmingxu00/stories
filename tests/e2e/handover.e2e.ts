@@ -1,4 +1,4 @@
-import { draft, emailFor, kind, refusal, signIn, signUp, tok, visibleTitles, type User } from './support/stack';
+import { acceptOffer, addHelper, draft, emailFor, kind, refusal, signIn, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area OFFER / REQ: giving a profile to someone (an offer they accept) and
@@ -77,10 +77,11 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await refusal(bea.api.respondOffer(second.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
     });
 
-    it('US-CLAIM-06: a transfer ends the pending offer; the new owner never sees it and it cannot come back (was OFFER-03)', async () => {
+    it('US-CLAIM-06: a handover ends the pending offer; the new owner never sees it and it cannot come back (was OFFER-03)', async () => {
       const ray = await alma.api.createProfile({ name: 'Ray Hale (offer ends)' });
       const sent = await alma.api.offerProfile(ray, cole.email, 'owner', true);
       await alma.api.transferOwnership(ray, { accountId: bea.accountId });
+      await acceptOffer(bea, ray);
 
       // Bea owns Ray now; Alma's offer is not hers to show or cancel.
       expect((await bea.api.getProfile(ray)).pendingOffer).toBeNull();
@@ -89,6 +90,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
 
       // Ray goes back to Alma: the old offer stays ended.
       await bea.api.transferOwnership(ray, { accountId: alma.accountId });
+      await acceptOffer(alma, ray);
       expect((await alma.api.getProfile(ray)).pendingOffer).toBeNull();
       expect((await cole.api.waiting()).offers.map((o) => o.id)).not.toContain(sent.id);
       expect(await refusal(cole.api.respondOffer(sent.id, true))).toEqual({ kind: 'invalid', message: 'This offer has ended.' });
@@ -195,6 +197,20 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect((await alma.api.waiting()).requests).toEqual([]);
     });
 
+    it('US-MANAGE-01: once the asker helps (they accepted an offer to help), their ask is closed and can no longer be approved (FN-16)', async () => {
+      const otto = await alma.api.createProfile({ name: 'Otto Hale (asked twice)', label: 'Great-uncle Otto' });
+      const id = await story(alma, alma.selfId, `${tok('Great-uncle Otto', otto)} fixed clocks.`, 'Clocks');
+      await alma.api.shareStory(id, cole.email);
+      const rid = await cole.api.requestProfile(otto, 'manage');
+
+      await addHelper(alma, otto, cole);
+      expect((await cole.api.getProfile(otto)).role).toBe('manager');
+      expect((await cole.api.waiting()).myRequests.find((r) => r.id === rid)).toMatchObject({ status: 'approved' });
+      expect((await alma.api.waiting()).requests.map((r) => r.id)).not.toContain(rid);
+      expect(await refusal(alma.api.respondRequest(rid, true))).toEqual({ kind: 'invalid', message: 'This request has been answered.' });
+      await alma.api.revokeManager(otto, cole.accountId);
+    });
+
     it('US-CLAIM-07: "this is me": the owner approves and the profile becomes the asker’s own (was REQ-02)', async () => {
       const younger = await alma.api.createProfile({ name: 'Cole Hale', label: 'little Cole' });
       const id = await story(alma, alma.selfId, `${tok('little Cole', younger)} fell in the creek.`, 'Creek');
@@ -259,6 +275,12 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
         message: "Your own profile already has stories. Joining two profiles into one isn't possible yet.",
       });
       expect((await alma.api.getProfile(lookalike)).role).toBe('owner');
+
+      // ACT-12: an offer saying "this is you" tells Bea's app it can't be accepted yet, so it can say so instead of a button that fails.
+      const sent = await alma.api.offerProfile(lookalike, bea.email, 'claim', true);
+      expect((await bea.api.waiting()).offers.find((o) => o.id === sent.id)).toMatchObject({ kind: 'claim', selfHasStories: true });
+      expect((await cole.api.waiting()).offers.every((o) => !o.selfHasStories)).toBe(true);
+      await alma.api.cancelOffer(sent.id);
     });
   });
 });

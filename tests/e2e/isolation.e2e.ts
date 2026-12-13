@@ -1,4 +1,4 @@
-import { auditTrail, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { acceptOffer, addHelper, auditTrail, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area ISO / AUDIT: what other accounts can see and do, that refusals never
@@ -24,7 +24,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     aboutDad = await iris.api.createStory(draft(iris.selfId, `${tok('Dad', dad)} woke me at five.`, { title: 'About Dad' }));
     aboutGran = await iris.api.createStory(draft(iris.selfId, `${tok('Gran', gran)} baked.`, { title: 'About Gran' }));
     aboutDadVersion = (await iris.api.getStory(aboutDad)).currentVersionId;
-    await iris.api.grantManager(dad, hedy.email);
+    await addHelper(iris, dad, hedy);
   });
 
   it('US-AUD-01: a story is seen only by accounts that own or manage someone in it (was ISO-01)', async () => {
@@ -131,16 +131,20 @@ describe('ISO, AUDIT: isolation between accounts', () => {
   it('US-OPS-01: every change to who can reach a profile is recorded with who did it and to whom (was AUDIT-02)', async () => {
     const ray = await iris.api.createProfile({ name: 'Ray Marsh' });
     await iris.api.updateProfile(ray, { name: 'Raymond Marsh', bio: '' });
-    await iris.api.grantManager(ray, hedy.email);
+    await addHelper(iris, ray, hedy);
     await sten.api.grantManager(ray, sten.email).catch(() => undefined); // refused: leaves no trace
     await iris.api.revokeManager(ray, hedy.accountId);
     await iris.api.transferOwnership(ray, { email: hedy.email });
+    await acceptOffer(hedy, ray);
 
+    // Offers name nobody until they are accepted (FN-12).
     expect(auditTrail('profile_id', ray)).toEqual([
       { action: 'profile.created', actorId: iris.accountId, targetId: '' },
       { action: 'profile.updated', actorId: iris.accountId, targetId: '' },
+      { action: 'access.offered', actorId: iris.accountId, targetId: '' },
       { action: 'access.granted', actorId: iris.accountId, targetId: hedy.accountId },
       { action: 'access.revoked', actorId: iris.accountId, targetId: hedy.accountId },
+      { action: 'profile.offered', actorId: iris.accountId, targetId: '' },
       { action: 'ownership.transferred', actorId: iris.accountId, targetId: hedy.accountId },
     ]);
     expect(auditTrail('profile_id', hedy.selfId).map((e) => [e.action, e.actorId])).toEqual([['account.created', hedy.accountId]]);
@@ -151,7 +155,7 @@ describe('ISO, AUDIT: isolation between accounts', () => {
   it('US-PRIVACY-10: a relationship label ends with the access it was set under (decision 9) (was ISO-07)', async () => {
     await hedy.api.setLabel(dad, 'Pops');
     await iris.api.revokeManager(dad, hedy.accountId);
-    await iris.api.grantManager(dad, hedy.email);
+    await addHelper(iris, dad, hedy);
     expect((await hedy.api.getProfile(dad)).label).toBeNull();
   });
 

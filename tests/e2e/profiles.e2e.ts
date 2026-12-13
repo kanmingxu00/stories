@@ -1,4 +1,4 @@
-import { auditTrail, draft, kind, nobody, refusal, signUp, tok, type User } from './support/stack';
+import { addHelper, auditTrail, draft, kind, nobody, refusal, signUp, tok, type User } from './support/stack';
 
 /**
  * Area SELF / GHOST / PEOPLE: the profile that is me, profiles for people
@@ -93,7 +93,7 @@ describe('SELF, GHOST, PEOPLE: profiles and the people list', () => {
   });
 
   it('US-MANAGE-06: a profile shows who owns it and who helps manage it (was GHOST-05)', async () => {
-    await odile.api.grantManager(dad, hollis.email);
+    await addHelper(odile, dad, hollis);
     for (const viewer of [odile, hollis]) {
       const detail = await viewer.api.getProfile(dad);
       expect(detail.owner).toEqual({ id: odile.accountId, displayName: 'Odile' });
@@ -178,7 +178,7 @@ describe('MEMORIAL: the passed-away marker', () => {
 
   it('US-MEMORIAL-01: only the owner can set or clear the marker; managers and others cannot', async () => {
     const june = await alex.api.createProfile({ name: 'June Rivera', label: 'Grandma' });
-    await alex.api.grantManager(june, sam.email);
+    await addHelper(alex, june, sam);
 
     expect(await kind(sam.api.setRemembered(june, true))).toBe('forbidden');
     expect(await kind(walter.api.setRemembered(june, true))).toBe('not_found');

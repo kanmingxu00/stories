@@ -52,11 +52,14 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await kind(device.api.createProfile({ name: 'Walter Marsh' }))).toBe('forbidden');
     expect(await kind(device.api.listStories({ sort: 'created', direction: 'desc' }))).toBe('forbidden');
     expect(await kind(device.api.getProfile(resident.selfId))).toBe('forbidden');
-    // Others cannot share with a login that has not become an account yet.
-    expect(await refusal(resident.api.grantManager(resident.selfId, email))).toEqual({
-      kind: 'invalid',
-      message: 'No Stories account uses that email yet.',
-    });
+    // Asking a login that has not become an account yet to help is an offer that waits, the same
+    // reply as for any email (FN-12, decision 1); nothing is granted, and it can't be accepted yet.
+    expect(await kind(resident.api.grantManager(resident.selfId, email))).toBe('ok');
+    const [help] = (await device.api.waiting()).offers;
+    expect(help).toMatchObject({ kind: 'manager', profileId: resident.selfId });
+    expect(await kind(device.api.respondOffer(help.id, true))).toBe('forbidden');
+    expect(await kind(device.api.getProfile(resident.selfId))).toBe('forbidden');
+    await device.api.respondOffer(help.id, false);
   });
 
   it('US-AUTH-02: onboarding needs a name; a separate full name is optional (owner input 2026-11-26) (was AUTH-05)', async () => {

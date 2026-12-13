@@ -1,6 +1,6 @@
 import type { OccurredDate } from '@/domain/types';
 
-import { draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area STORY / MENTION / DATE: writing a story, the rule that every story
@@ -221,7 +221,7 @@ describe('STORY, MENTION, DATE: composing a story', () => {
 
     beforeAll(async () => {
       storyId = await ada.api.createStory(draft(ada.selfId, body(), { title: 'Pancakes' }));
-      await ada.api.grantManager(dad, hale.email);
+      await addHelper(ada, dad, hale);
     });
 
     it('US-MENTION-03: the words stay as written, while each reader sees people by the name they use (was MENTION-05)', async () => {

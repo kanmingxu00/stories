@@ -21,18 +21,27 @@ const REFUSE = 'No thanks';
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
     ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
-    : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
+    : offer.kind === 'manager'
+      ? `${offer.fromName} asked you to help look after ${offer.profileName}`
+      : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
 
 /**
  * What saying yes means (US-CONSENT-05): the page becomes yours, and whether
  * the sender stays on. Never a count of stories (G3).
  */
 export function offerMeaning(offer: IncomingOffer): string {
+  if (offer.kind === 'manager') {
+    return `If you say yes, you can add and change stories about ${offer.profileName}. ${offer.fromName} still looks after the page.`;
+  }
   const yours =
     offer.kind === 'claim' ? 'If it is, this page becomes yours to look after.' : 'If you say yes, this page is yours to look after.';
   const sender = offer.keepSender ? `${offer.fromName} stays on to help.` : `${offer.fromName} won't look after it any more.`;
   return `${yours} ${sender}`;
 }
+
+/** Said instead of "That's me" when my own page already has stories (ACT-12). */
+export const joiningNotBuilt = (offer: IncomingOffer) =>
+  `Joining two pages isn't built yet. Ask ${offer.fromName} to add you as a helper for now.`;
 
 const requestTitle = (request: IncomingRequest) =>
   request.kind === 'claim'
@@ -77,6 +86,8 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
 function OfferCard({ offer }: { offer: IncomingOffer }) {
   const respond = useRespondOffer();
   const title = offerTitle(offer);
+  // Saying yes would be refused: merging two pages is not built (ACT-12, G4).
+  const cantJoin = offer.kind === 'claim' && !!offer.selfHasStories;
   const accept = async () => {
     await respond.mutateAsync({ offerId: offer.id, accept: true });
     if (offer.kind === 'claim') {
@@ -92,15 +103,17 @@ function OfferCard({ offer }: { offer: IncomingOffer }) {
     <Card>
       <Text variant="heading">{title}</Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
-      <Text muted>{offerMeaning(offer)}</Text>
+      {cantJoin ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
       <Row stack testID={`offer-actions-${offer.profileName}`}>
-        <Button
-          testID={`accept-offer-${offer.profileName}`}
-          small
-          kind="secondary"
-          label={offer.kind === 'claim' ? "That's me" : 'Accept'}
-          onPress={() => accept().catch(fail)}
-        />
+        {cantJoin ? null : (
+          <Button
+            testID={`accept-offer-${offer.profileName}`}
+            small
+            kind="secondary"
+            label={offer.kind === 'claim' ? "That's me" : 'Accept'}
+            onPress={() => accept().catch(fail)}
+          />
+        )}
         <Button
           testID={`decline-offer-${offer.profileName}`}
           small

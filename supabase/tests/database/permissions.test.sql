@@ -2,7 +2,7 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(113);
+select plan(137);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -31,6 +31,12 @@ create function pg_temp.tok(display text, k text) returns text language sql as $
   select format('@[%s](p:%s)', display, current_setting('t.' || k))
 $$;
 grant execute on function pg_temp.tok(text, text) to authenticated, anon;
+-- The offer waiting for the caller on a profile (FN-12: roles are offers the recipient accepts).
+create function pg_temp.offer_for(k text) returns uuid language sql as $$
+  select (o ->> 'id')::uuid from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.' || k) limit 1
+$$;
+grant execute on function pg_temp.offer_for(text) to authenticated, anon;
 
 select pg_temp.as_user('manager');
 select api.complete_onboarding('Manager', 'Manager Self');
@@ -45,6 +51,9 @@ select set_config('t.grandma', api.create_profile('June', 'Grandma')::text, true
 select api.grant_manager(pg_temp.id('dad'), 'manager@test.local');
 select set_config('t.story', api.create_story(pg_temp.id('me'), 'Fishing',
   pg_temp.tok('Dad', 'dad') || ' took me fishing.', '{"from":{"year":2003}}')::text, true);
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -144,6 +153,13 @@ select is((select count(*)::int from app.audit_events where story_id = pg_temp.i
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('owner');
 select api.transfer_ownership(pg_temp.id('dad'), null, 'manager@test.local');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'FN-12: a handover changes nothing until it is accepted');
+reset role;
+select pg_temp.as_user('manager');
+select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'manager', 'FN-12: the recipient keeps their role until they accept');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
+select pg_temp.as_user('owner');
 select throws_ok($$ select api.get_profile(pg_temp.id('dad')) $$, 'P0002', null, 'former owner loses access');
 select is(api.get_profile(pg_temp.id('grandma')) ->> 'role', 'owner', 'other ghosts are untouched by a transfer');
 reset role;
@@ -151,18 +167,25 @@ select pg_temp.as_user('manager');
 select is(api.get_profile(pg_temp.id('dad')) ->> 'role', 'owner', 'new owner owns');
 select lives_ok($$ select api.transfer_ownership(pg_temp.id('dad'), 'aaaaaaaa-0000-4000-8000-000000000001') $$, 'new owner can hand it back');
 reset role;
+select pg_temp.as_user('owner');
+select api.respond_offer(pg_temp.offer_for('dad'), true);
+reset role;
 
 -- An offer ends when the owner changes, and an ended offer can never be accepted.
 select pg_temp.as_user('owner');
 select set_config('t.offer', (api.offer_profile(pg_temp.id('grandma'), 'stranger@test.local', 'owner', true) ->> 'id'), true);
 select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000002');
 reset role;
-select is((select status from app.profile_offers where id = pg_temp.id('offer')), 'cancelled', 'a transfer ends the pending offer');
+select is((select status from app.profile_offers where id = pg_temp.id('offer')), 'cancelled', 'a handover ends the pending offer');
 select is((select count(*)::int from app.audit_events where profile_id = pg_temp.id('grandma') and action = 'profile.offer_cancelled'), 1,
   'the ended offer is audited');
 select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('grandma'), true);
 select is(api.get_profile(pg_temp.id('grandma')) -> 'pendingOffer', 'null'::jsonb, 'the new owner does not see the old owner''s offer');
 select api.transfer_ownership(pg_temp.id('grandma'), 'aaaaaaaa-0000-4000-8000-000000000001');
+reset role;
+select pg_temp.as_user('owner');
+select api.respond_offer(pg_temp.offer_for('grandma'), true);
 reset role;
 select pg_temp.as_user('stranger');
 select is(jsonb_array_length(api.waiting() -> 'offers'), 0, 'an ended offer is not waiting for anyone');
@@ -180,6 +203,9 @@ select pg_temp.as_user('owner');
 select set_config('t.ray', api.create_profile('Ray Rivera', 'Grandpa')::text, true);
 select api.grant_manager(pg_temp.id('ray'), 'manager@test.local');
 select set_config('t.rayoffer', (api.offer_profile(pg_temp.id('ray'), 'stranger@test.local', 'claim', true) ->> 'id'), true);
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('ray'), true);
 reset role;
 select pg_temp.as_user('manager');
 select throws_ok($$ select api.set_remembered(pg_temp.id('ray'), true, null) $$, '42501', null, 'a manager cannot set the marker');
@@ -224,6 +250,9 @@ select api.grant_manager(pg_temp.id('rosa'), 'manager@test.local');
 select set_config('t.picnic', api.create_story(pg_temp.id('me'), 'Picnic',
   pg_temp.tok('Aunt Priya', 'rosa') || ' and ' || pg_temp.tok('Uncle Dev', 'lou') || ' brought pie.', '{"from":{"year":1999}}')::text, true);
 select api.share_story(pg_temp.id('picnic'), 'stranger@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select api.respond_offer(pg_temp.offer_for('rosa'), true);
 reset role;
 
 select pg_temp.as_user('stranger');
@@ -291,6 +320,100 @@ select is((select count(*)::int from app.audit_events where profile_id = pg_temp
 select pg_temp.as_user('stranger');
 select is((select r ->> 'profileName' from jsonb_array_elements(api.waiting() -> 'myRequests') r
   where r ->> 'id' = current_setting('t.loureq')), 'Dev Rivera', 'the closed request still names him for the asker');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- FN-12 / US-MANAGE-08: asking someone to help is an offer; nothing changes
+-- until they accept. FN-16: approving "let me help" from someone who already
+-- helps is refused in words, and accepting closes their ask. ACT-12: an offer
+-- says when "this is you" can't be accepted yet.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('owner');
+select set_config('t.iris', api.create_profile('Priya Rivera', 'Cousin Priya')::text, true);
+select set_config('t.quilt', api.create_story(pg_temp.id('me'), 'Quilt',
+  pg_temp.tok('Cousin Priya', 'iris') || ' sewed a quilt.', '{"from":{"year":1988}}')::text, true);
+select api.share_story(pg_temp.id('quilt'), 'stranger@test.local');
+select lives_ok($$ select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local') $$, 'the owner asks someone to help');
+select lives_ok($$ select api.grant_manager(pg_temp.id('iris'), 'nobody-yet@test.local') $$,
+  'asking an email with no account gets the same answer (no existence leak)');
+select is(jsonb_array_length(api.get_profile(pg_temp.id('iris')) -> 'managers'), 0, 'asking changes nobody''s role');
+select is((select array_agg(h ->> 'email' order by h ->> 'email') from jsonb_array_elements(api.get_profile(pg_temp.id('iris')) -> 'pendingHelpers') h),
+  array['nobody-yet@test.local', 'stranger@test.local'], 'the owner sees who was asked');
+select throws_ok($$ select api.grant_manager(pg_temp.id('iris'), 'owner@test.local') $$, '22023', 'That''s your own email.', 'not your own email');
+reset role;
+select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('iris')), 1, 'only the owner has access while the asks wait');
+
+select pg_temp.as_user('stranger');
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'the person asked cannot open the page before saying yes');
+select is((select o ->> 'kind' from jsonb_array_elements(api.waiting() -> 'offers') o where o ->> 'profileId' = current_setting('t.iris')),
+  'manager', 'the person asked sees the offer waiting');
+select set_config('t.irisask', api.request_profile(pg_temp.id('iris'), 'manage')::text, true);
+select api.respond_offer(pg_temp.offer_for('iris'), false);
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'saying no thanks changes nothing');
+reset role;
+select is((select status from app.profile_requests where id = pg_temp.id('irisask')), 'pending', 'no thanks to an offer leaves their own ask open');
+
+select pg_temp.as_user('owner');
+select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local');
+reset role;
+select pg_temp.as_user('stranger');
+select api.respond_offer(pg_temp.offer_for('iris'), true);
+select is(api.get_profile(pg_temp.id('iris')) ->> 'role', 'manager', 'accepting makes them a helper');
+reset role;
+select is((select status from app.profile_requests where id = pg_temp.id('irisask')), 'approved', 'accepting closes their own ask to help');
+select is((select actor_id from app.audit_events where profile_id = pg_temp.id('iris') and action = 'access.granted'),
+  'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'the grant is audited as the owner''s');
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.grant_manager(pg_temp.id('iris'), 'stranger@test.local') $$, '22023', 'They already help look after Cousin Priya.',
+  'asking someone who already helps is refused in words');
+-- A handover to a helper, picked by name, is an offer too; no thanks changes nothing.
+select api.transfer_ownership(pg_temp.id('iris'), 'aaaaaaaa-0000-4000-8000-000000000003');
+select is(api.get_profile(pg_temp.id('iris')) -> 'pendingOffer' ->> 'email', 'Stranger', 'the owner sees the helper by name, never their email');
+reset role;
+select pg_temp.as_user('stranger');
+select api.respond_offer(pg_temp.offer_for('iris'), false);
+select is(api.get_profile(pg_temp.id('iris')) ->> 'role', 'manager', 'declining a handover changes nothing');
+reset role;
+
+-- FN-16: a "let me help" ask left pending by someone who gained access elsewhere.
+select pg_temp.as_user('manager');
+select throws_ok($$ select api.get_profile(pg_temp.id('iris')) $$, 'P0002', null, 'the manager of Dad cannot see Cousin Priya');
+reset role;
+select pg_temp.as_user('owner');
+select api.share_story(pg_temp.id('quilt'), 'manager@test.local');
+reset role;
+select pg_temp.as_user('manager');
+select set_config('t.irisask2', api.request_profile(pg_temp.id('iris'), 'manage')::text, true);
+reset role;
+insert into app.profile_access (profile_id, account_id, role, granted_by)
+values (pg_temp.id('iris'), 'aaaaaaaa-0000-4000-8000-000000000002', 'manager', 'aaaaaaaa-0000-4000-8000-000000000001');
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.respond_request(pg_temp.id('irisask2'), true) $$, '22023', 'They already help look after Cousin Priya.',
+  'approving "let me help" from someone who already helps is refused in words');
+select lives_ok($$ select api.respond_request(pg_temp.id('irisask2'), false) $$, 'and the owner can still close it');
+reset role;
+select is((select count(*)::int from app.profile_access where profile_id = pg_temp.id('iris') and account_id = 'aaaaaaaa-0000-4000-8000-000000000002'),
+  1, 'the refusal changed nobody''s role');
+
+-- ACT-12: "this is you" offers say when the recipient's own page already has stories.
+select pg_temp.as_user('stranger');
+select set_config('t.pip', api.create_profile('Pip', 'Pip')::text, true);
+select api.create_story(pg_temp.id('stranger_self'), 'Walk', pg_temp.tok('Pip', 'pip') || ' pulled the lead.', '{"from":{"year":2010}}');
+reset role;
+select pg_temp.as_user('owner');
+select set_config('t.lookalike', api.create_profile('Stranger Lookalike')::text, true);
+select api.offer_profile(pg_temp.id('lookalike'), 'stranger@test.local', 'claim', true);
+reset role;
+select pg_temp.as_user('stranger');
+select is((select (o ->> 'selfHasStories')::boolean from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.lookalike')), true, 'a "this is you" offer says the recipient''s own page has stories');
+reset role;
+select pg_temp.as_user('owner');
+select api.offer_profile(pg_temp.id('lookalike'), 'newbie@test.local', 'claim', true);
+reset role;
+select pg_temp.as_user('newbie');
+select is((select (o ->> 'selfHasStories')::boolean from jsonb_array_elements(api.waiting() -> 'offers') o
+  where o ->> 'profileId' = current_setting('t.lookalike')), false, 'someone with no account yet can say "that''s me"');
 reset role;
 
 -- ---------------------------------------------------------------------------

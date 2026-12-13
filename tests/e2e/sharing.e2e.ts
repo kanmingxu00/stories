@@ -1,4 +1,4 @@
-import { draft, kind, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
+import { addHelper, draft, kind, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
  * Area SHARE / TELLER: sharing a story with readers (read-only, decision B5)
@@ -20,7 +20,7 @@ describe('SHARE, TELLER: readers and saved teller names', () => {
     rhea = await signUp('Rhea', 'sharing');
     dad = await tara.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
     gran = await tara.api.createProfile({ name: 'June Marsh', label: 'Gran' });
-    await tara.api.grantManager(gran, milo.email);
+    await addHelper(tara, gran, milo);
     flood = await tara.api.createStory(draft(dad, `${tok('Mom', gran)} rowed us to the church.`, { title: 'The flood' }));
   });
 
@@ -129,8 +129,8 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     june = await signUp('June', 'audience');
     dad = await alex.api.createProfile({ name: 'Walter Rivera', label: 'Dad' });
     mom = await alex.api.createProfile({ name: 'June Rivera', label: 'Mom' });
-    await alex.api.grantManager(dad, sam.email);
-    await alex.api.grantManager(mom, ray.email);
+    await addHelper(alex, dad, sam);
+    await addHelper(alex, mom, ray);
     fishing = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} taught me to fish.`, { title: 'Fishing trip' }));
     picnic = await alex.api.createStory(
       draft(alex.selfId, `${tok('Dad', dad)} and ${tok('Mom', mom)} packed a picnic.`, { title: 'Picnic' }),
