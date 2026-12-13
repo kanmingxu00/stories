@@ -237,7 +237,7 @@ describe('INVITE: a single-story invite link', () => {
 
   it('US-INVITE-07: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
     const sam = await signUp('Sam', 'invite');
-    await alex.api.grantManager(dad, sam.email);
+    await addHelper(alex, dad, sam);
     const tooHigh = await alex.api.createStory(draft(dad, `${tok('Alex', alex.selfId)} flew it too high.`, { title: 'Too high' }));
     // Sam manages Dad, the teller, so Sam may make a link too; a reader may not.
     expect(await kind(sam.api.createStoryInvite(tooHigh))).toBe('ok');

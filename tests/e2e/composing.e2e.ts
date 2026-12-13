@@ -276,7 +276,7 @@ describe('US-MEMORY: adding your memory to a story', () => {
     sam = await signUp('Sam', 'memories');
     grandpa = await priya.api.createProfile({ name: 'Ray Rivera', label: 'Grandpa' });
     // June helps look after Grandpa, so she is one of the story's people.
-    await priya.api.grantManager(grandpa, june.email);
+    await addHelper(priya, grandpa, june);
     original = await priya.api.createStory(draft(priya.selfId, `${tok('Grandpa', grandpa)} built the porch swing.`, { title: 'Porch swing' }));
     // Dev and Sam can only read it.
     await priya.api.shareStory(original, dev.email);
