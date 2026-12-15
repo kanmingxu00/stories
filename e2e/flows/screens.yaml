@@ -72,6 +72,8 @@ name: Stories screens
 - scrollUntilVisible:
     element:
       id: "composer-adding-to"
+    # The sheet opens focused on the story field, already scrolled past this line.
+    direction: UP
     visibilityPercentage: 50
     centerElement: true
     timeout: 20000
@@ -82,18 +84,26 @@ name: Stories screens
 - inputText: "She hid the first biscuit for whoever came down first."
 - takeScreenshot: 06-memory-composer
 - runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
+# Last thing on the sheet; at large text scrollUntilVisible gives up before it.
+- repeat:
+    while:
+      notVisible:
+        id: "submit-story"
+    times: 8
+    commands:
+      - scroll
 - tapOn:
     id: "submit-story"
+- waitForAnimationToEnd
+# The story page comes back scrolled to the bottom; the note sits above.
 - scrollUntilVisible:
     element:
       id: "memory-saved-note"
+    direction: UP
     visibilityPercentage: 30
     timeout: 60000
-    centerElement: true
+- assertVisible:
+    id: "memory-saved-note"
 - takeScreenshot: 07-memory-added
 - runFlow:
     file: common/tab.yaml
@@ -145,6 +155,12 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 14-people
+# The search field is at the top; the list was scrolled down to Dad.
+- scrollUntilVisible:
+    element:
+      id: search-field
+    direction: UP
+    timeout: 20000
 - runFlow:
     file: common/focus.yaml
     env:
@@ -156,6 +172,12 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 40-search-results
+# The results were scrolled down; the search field is at the top.
+- scrollUntilVisible:
+    element:
+      id: search-field
+    direction: UP
+    timeout: 20000
 - runFlow:
     file: common/focus.yaml
     env:
@@ -284,11 +306,10 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: Home
-- scrollUntilVisible:
-    element: "Story: Saturday mornings in the kitchen\\..*"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Story: Saturday mornings in the kitchen\\..*"
 - tapOn: "Story: Saturday mornings in the kitchen\\..*"
 - scrollUntilVisible:
     element: "Memory from .*"
@@ -554,15 +575,24 @@ name: Stories screens
     env:
       ID: story-title
 - inputText: "The swim"
+# At large text the story field's centre sits under the keyboard; close it first.
+- runFlow: common/dismiss_keyboard.yaml
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-body
 - inputText: "@Pri"
-- extendedWaitUntil:
-    visible:
+# At large text the connections section starts below the keyboard.
+- scrollUntilVisible:
+    element:
       id: "mention-connections-label"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Priya( .*)?"
+    visibilityPercentage: 50
+    timeout: 20000
+    centerElement: true
 - tapOn: "Priya( .*)?"
 - inputText: " swam all the way across the lake."
 - runFlow: common/dismiss_composer_keyboard.yaml

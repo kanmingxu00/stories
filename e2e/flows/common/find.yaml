@@ -1,0 +1,16 @@
+# Bring an element with text ${TEXT} on screen, wherever the page is scrolled to:
+# look upwards first (optional, so a miss is fine), then scroll down to it and centre it.
+# Use on tab pages only: on a modal sheet an upward scroll at the top can close the sheet.
+appId: host.exp.Exponent
+---
+- scrollUntilVisible:
+    element: ${TEXT}
+    direction: UP
+    visibilityPercentage: 30
+    timeout: 15000
+    optional: true
+- scrollUntilVisible:
+    element: ${TEXT}
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
