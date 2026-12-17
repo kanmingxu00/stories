@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
+import { useInviteWaiting } from '@/auth/pendingInvite';
 import { Button, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
 
@@ -10,6 +11,9 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Email + 6-digit code. The same flow creates an account on first use. */
 export default function SignInScreen() {
   const { auth } = useApis();
+  // An invite link opened before sign-up: say a story waits, and nothing about it (G1.8).
+  // A typed code waits too, but isn't checked until after sign-in (CL-3).
+  const inviteWaiting = useInviteWaiting();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'email' | 'code'>('email');
@@ -47,7 +51,19 @@ export default function SignInScreen() {
 
   // The code step drops the tagline so the code field sits near the top at large text.
   return (
-    <Screen tab title="Stories" subtitle={step === 'email' ? 'Keep the stories of the people you love.' : undefined}>
+    <Screen
+      tab
+      title="Stories"
+      subtitle={
+        step !== 'email'
+          ? undefined
+          : inviteWaiting === 'link'
+            ? 'Someone shared a story with you. Sign in to read it.'
+            : inviteWaiting === 'code'
+              ? // Only checked once signed in, so no promise of a story yet (CL-3).
+                "Sign in and we'll check your code."
+              : 'Keep the stories of the people you love.'
+      }>
       {step === 'email' ? (
         <View style={{ gap: space.lg }}>
           <Field

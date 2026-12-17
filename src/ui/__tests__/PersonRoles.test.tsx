@@ -30,11 +30,11 @@ let mockDad: ProfileDetail;
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false });
   return {
-    useProfile: () => ({ isPending: false, data: mockDad, error: null }),
+    useProfile: () => ({ isPending: false, data: mockDad, error: null, refetch: jest.fn() }),
     useProfiles: () => ({ data: [], isPending: false, refetch: jest.fn() }),
     useStories: () => ({ data: { pages: [{ items: [] }] }, hasNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn() }),
     useGrantManager: () => ({ mutateAsync: (args: unknown) => mockGrant(args) }),
-    useCancelOffer: () => ({ mutate: (args: unknown) => mockCancel(args), error: null, isPending: false }),
+    useCancelOffer: () => ({ mutateAsync: (args: unknown) => mockCancel(args), error: null, isPending: false }),
     useRevokeManager: idle,
     useSetLabel: idle,
     useTransferOwnership: () => ({ mutateAsync: (args: unknown) => mockTransfer(args) }),
@@ -106,10 +106,10 @@ describe('JOY-14 who looks after Dad, in warm words', () => {
 });
 
 describe('FN-12 adding a helper and handing over are offers', () => {
-  it('US-MANAGE-08 shows who was asked to help, with Cancel', async () => {
+  it('US-MANAGE-08 shows who was asked to help, with Cancel ask', async () => {
     await render(<PersonScreen />);
     expect(screen.getByText('Asked priya@example.com to help · waiting for them to say yes')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId('cancel-helper-priya@example.com'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask' }));
     expect(mockCancel).toHaveBeenCalledWith({ offerId: 'h1', profileId: 'dad' });
   });
 
@@ -129,8 +129,9 @@ describe('FN-12 adding a helper and handing over are offers', () => {
 });
 
 describe('JOY-04 leaving', () => {
-  it('US-SELF-07 You says plainly that closing an account is not built yet', async () => {
+  it('US-SELF-07 You offers a quiet Close my account, and no longer says it is not built', async () => {
     await render(<YouScreen />);
-    expect(screen.getByText("Closing your account isn't built yet.")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Close my account' })).toBeOnTheScreen();
+    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
   });
 });

@@ -98,11 +98,12 @@ describe('VER: editing, version history and restore', () => {
     expect(await kind(hugo.api.editStory(id, draft(gran, `${base} ${tok('Vera', vera.selfId)} helped.`, { title: 'Garden' })))).toBe('forbidden');
     expect(await kind(hugo.api.editStory(id, draft(vera.selfId, `${base} ${tok('Gran', gran)} watched.`, { title: 'Garden' })))).toBe('forbidden');
     expect((await vera.api.getStory(id)).versionCount).toBe(2);
-    // He can add himself, and can retell it in Dad's voice, keeping Vera in it.
+    // He can add himself, but not retell it in Dad's voice: changing who tells it
+    // belongs to the teller's side (MC-1, 2026-12-13), since the teller's side may share it.
     await hugo.api.editStory(id, draft(vera.selfId, `${base} ${tok('Hugo', hugo.selfId)} dug.`, { title: 'Garden' }));
-    await hugo.api.editStory(id, draft(dad, `${tok('Vera', vera.selfId)} and ${tok('Hugo', hugo.selfId)} dug my garden.`, { title: 'Garden' }));
+    expect(await kind(hugo.api.editStory(id, draft(dad, `${tok('Vera', vera.selfId)} and ${tok('Hugo', hugo.selfId)} dug my garden.`, { title: 'Garden' })))).toBe('forbidden');
     const story = await vera.api.getStory(id);
-    expect(story).toMatchObject({ versionCount: 4, tellerProfileId: dad });
+    expect(story).toMatchObject({ versionCount: 3, tellerProfileId: vera.selfId });
     expect(story.people.map((p) => p.id).sort()).toEqual([dad, vera.selfId, hugo.selfId].sort());
   });
 

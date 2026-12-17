@@ -67,7 +67,16 @@ async function inboxIds(email: string): Promise<string[]> {
  */
 export async function requestCode(auth: AuthApi, email: string): Promise<string> {
   const before = new Set(await inboxIds(email));
-  await auth.sendCode(email);
+  // The stack allows one code per email per second (auth.email.max_frequency); a quick re-sign-in waits it out.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await auth.sendCode(email);
+      break;
+    } catch (e) {
+      if (attempt >= 3 || !/only request this after/i.test(String((e as Error).message))) throw e;
+      await sleep(1100);
+    }
+  }
   for (let i = 0; i < 40; i++) {
     const fresh = (await inboxIds(email)).find((id) => !before.has(id));
     if (fresh) {

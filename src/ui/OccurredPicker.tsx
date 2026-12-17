@@ -14,16 +14,19 @@ const PRECISIONS: { value: Precision; label: string }[] = [
   { value: 'decade', label: 'Decade' },
 ];
 
+/**
+ * The date at a precision, keeping only the parts already known: choosing
+ * Month or Exact day never invents January or the 1st (US-DATE-05). Until a
+ * month is picked the date stays at the year.
+ */
 function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
-  const { year } = date.from;
-  const month = date.from.month ?? 1;
-  const day = date.from.day ?? 1;
+  const { year, month, day } = date.from;
   const circa = date.circa;
   switch (precision) {
     case 'day':
-      return { from: { year, month, day }, circa };
+      return { from: month == null ? { year } : day == null ? { year, month } : { year, month, day }, circa };
     case 'month':
-      return { from: { year, month }, circa };
+      return { from: month == null ? { year } : { year, month }, circa };
     case 'year':
       return { from: { year }, circa };
     case 'decade':
@@ -31,12 +34,16 @@ function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
   }
 }
 
+const RANK: Record<Precision, number> = { year: 0, month: 1, day: 2, decade: -1 };
+
 /**
  * When did it happen? Optional and fuzzy by design (TAP-02). With no date it is
- * one link, "Add when it happened", that opens the choices at this year; with a
- * date it is one line ("When: 1962 · Change"), so the date never stands between
- * the story and Save. The open choices can remove the date again, and open by
- * themselves if the date is invalid.
+ * one link, "Add when it happened", that opens the choices with an empty,
+ * focused year; no date is set until four digits are typed (US-DATE-05,
+ * decisions 2026-12-12 Dates). With a date it is one line ("When: 1962 ·
+ * Change"), so the date never stands between the story and Save. The open
+ * choices can remove the date again, and open by themselves if the date is
+ * invalid.
  */
 export function OccurredPicker({
   value,
@@ -49,8 +56,11 @@ export function OccurredPicker({
   const [dayText, setDayText] = useState(value?.from.day ? String(value.from.day) : '');
   const error = value ? validateOccurred(value) : null;
   const [open, setOpen] = useState(false);
+  // The precision chosen that the date can't hold yet: before a year is typed,
+  // or Month / Exact day before a month is picked.
+  const [draftPrecision, setDraftPrecision] = useState<Precision>(value ? precisionOf(value) : 'year');
 
-  if (value == null) {
+  if (value == null && !open) {
     return (
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
@@ -59,21 +69,21 @@ export function OccurredPicker({
           small
           label="Add when it happened"
           onPress={() => {
-            // Opens at this year: a year is easier to correct than a day.
-            const year = new Date().getFullYear();
-            setYearText(String(year));
+            setYearText('');
             setDayText('');
+            setDraftPrecision('year');
             setOpen(true);
-            onChange({ from: { year } });
           }}
         />
       </Row>
     );
   }
 
-  const precision = precisionOf(value);
+  const held = value ? precisionOf(value) : null;
+  const precision =
+    !held || (held !== 'decade' && draftPrecision !== 'decade' && RANK[draftPrecision] > RANK[held]) ? draftPrecision : held;
 
-  if (!open && !error) {
+  if (value && !open && !error) {
     return (
       <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Text style={{ flexShrink: 1 }}>When: {formatOccurred(value)}</Text>
@@ -86,15 +96,21 @@ export function OccurredPicker({
     const digits = text.replace(/\D/g, '').slice(0, 4);
     setYearText(digits);
     const year = Number(digits);
-    if (digits.length === 4) {
+    if (digits.length !== 4) return;
+    if (value) {
       onChange({ ...value, from: { ...value.from, year: value.decade ? Math.floor(year / 10) * 10 : year } });
+    } else {
+      // The first date, written only now that a whole year is typed. A month (and
+      // any day typed already) joins it once a month is picked.
+      onChange(withPrecision({ from: { year } }, precision));
     }
   };
 
   const setDay = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, 2);
     setDayText(digits);
-    if (digits) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
+    // A day only counts once there is a month to hold it.
+    if (digits && value?.from.month != null) onChange({ ...value, from: { ...value.from, day: Number(digits) } });
   };
 
   return (
@@ -107,6 +123,8 @@ export function OccurredPicker({
         options={PRECISIONS}
         value={precision}
         onChange={(p) => {
+          setDraftPrecision(p);
+          if (!value) return;
           const next = withPrecision(value, p);
           setYearText(String(next.from.year));
           setDayText(next.from.day ? String(next.from.day) : '');
@@ -121,6 +139,7 @@ export function OccurredPicker({
             onChangeText={setYear}
             keyboardType="number-pad"
             maxLength={4}
+            autoFocus={open}
             testID="occurred-year"
           />
         </View>
@@ -130,28 +149,33 @@ export function OccurredPicker({
           </View>
         ) : null}
       </Row>
-      {precision === 'day' || precision === 'month' ? (
+      {value && (precision === 'day' || precision === 'month') ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
           {MONTH_NAMES.map((name, i) => (
             <Chip
               key={name}
               label={name}
               selected={value.from.month === i + 1}
-              onPress={() => onChange({ ...value, from: { ...value.from, month: i + 1 } })}
+              onPress={() => {
+                const day = precision === 'day' ? (value.from.day ?? (Number(dayText) || undefined)) : undefined;
+                onChange({ ...value, from: day ? { year: value.from.year, month: i + 1, day } : { year: value.from.year, month: i + 1 } });
+              }}
             />
           ))}
         </ScrollView>
       ) : null}
-      <Row>
-        <Chip
-          label="Around then"
-          selected={value.circa}
-          onPress={() => onChange({ ...value, circa: !value.circa })}
-        />
-        <Text variant="caption" muted style={{ flex: 1 }}>
-          {error ? null : formatOccurred(value)}
-        </Text>
-      </Row>
+      {value ? (
+        <Row>
+          <Chip
+            label="Around then"
+            selected={value.circa}
+            onPress={() => onChange({ ...value, circa: !value.circa })}
+          />
+          <Text variant="caption" muted style={{ flex: 1 }}>
+            {error ? null : formatOccurred(value)}
+          </Text>
+        </Row>
+      ) : null}
       {error ? (
         <Text variant="caption" color="danger">
           {error}

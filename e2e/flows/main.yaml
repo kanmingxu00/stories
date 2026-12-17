@@ -340,4 +340,58 @@ name: Stories end to end
     timeout: 10000
 - assertNotVisible: "People you help look after"
 - takeScreenshot: e2e/artifacts/13-sam-owns-dad
+
+# --- Sam adds a memory to Alex's story (US-MEMORY-01, sheet over the story) ----
+# Keep off my page needs a story about your own page by someone else, which only
+# an invite connection allows; e2e/flows/invite.yaml drives it (US-CONSENT-03).
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Story: Fishing trip\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Story: Fishing trip\\..*"
+- scrollUntilVisible:
+    element:
+      id: "add-memory"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "add-memory"
+- extendedWaitUntil:
+    visible:
+      id: "composer-adding-to"
+    timeout: 10000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He packed a thermos of cocoa and forgot the bait."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    centerElement: true
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "memory-saved-note"
+    timeout: 15000
+- takeScreenshot: e2e/artifacts/14-sam-added-memory
+- scrollUntilVisible:
+    element: "Memory from .*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Memory from .*"
+- extendedWaitUntil:
+    visible:
+      id: "memory-of"
+    timeout: 10000
+- takeScreenshot: e2e/artifacts/15-memory-page
 - stopRecording

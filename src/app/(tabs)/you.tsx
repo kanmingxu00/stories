@@ -25,7 +25,7 @@ export default function YouScreen() {
         <Text variant="title">{me.displayName}</Text>
         <Text muted>{me.email}</Text>
         {me.selfProfileId ? (
-          <Button kind="secondary" small label="Your profile" onPress={() => router.push(`/person/${me.selfProfileId}`)} />
+          <Button kind="secondary" small label="Your page" onPress={() => router.push(`/person/${me.selfProfileId}`)} />
         ) : null}
       </Card>
 
@@ -60,9 +60,7 @@ export default function YouScreen() {
           ])
         }
       />
-      <Text testID="closing-account" muted>
-        {"Closing your account isn't built yet."}
-      </Text>
+      <Button testID="close-account" kind="ghost" small label="Close my account" onPress={() => router.push('/close-account')} />
     </Screen>
   );
 }

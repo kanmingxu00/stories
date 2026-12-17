@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { Button, Chip, Segmented } from '@/ui/components';
+import { Button, Chip, EmptyState, Segmented } from '@/ui/components';
 
 const mockUseWindowDimensions = jest.fn();
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -74,5 +74,12 @@ describe('US-A11Y-01: Segmented stacks at large text sizes', () => {
     mockFontScale(1.6);
     await render(<Segmented label="Sort" options={[...OPTIONS]} value="recent" onChange={() => {}} />);
     expect(flat(screen.getByLabelText('Sort')).flexDirection).toBe('column');
+  });
+});
+
+describe('US-A11Y-02: the EmptyState title is a heading', () => {
+  it('marks the title as a header for the VoiceOver headings rotor', async () => {
+    await render(<EmptyState title="Can't open this invite" body="Ask Walter for a new one." />);
+    expect(screen.getByRole('header', { name: "Can't open this invite" })).toBeOnTheScreen();
   });
 });

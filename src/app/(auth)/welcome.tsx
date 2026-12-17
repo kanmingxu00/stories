@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import type { IncomingOffer } from '@/api/contract';
 import { keys, useRespondOffer, useWaiting } from '@/api/hooks';
+import { useInviteWaiting } from '@/auth/pendingInvite';
 import { arriveWhenReady } from '@/ui/arrival';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
@@ -22,6 +24,7 @@ export default function WelcomeScreen() {
   const client = useQueryClient();
   const waiting = useWaiting();
   const respond = useRespondOffer();
+  const inviteWaiting = useInviteWaiting();
   const [name, setName] = useState('');
   const [claim, setClaim] = useState<IncomingOffer | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -102,6 +105,10 @@ export default function WelcomeScreen() {
 
   return (
     <Screen tab title="Welcome">
+      {/* An invite opened before sign-up: it opens after this step. Nothing about the story (G1.8).
+          A typed code is only checked after this step, so it promises no story yet (CL-3). */}
+      {inviteWaiting === 'link' ? <Text>Someone shared a story with you. Add your name to read it.</Text> : null}
+      {inviteWaiting === 'code' ? <Text>Add your name and we&apos;ll check your code.</Text> : null}
       {skipped.length > 0 && !claim ? (
         <Text muted>
           {declineFailed
@@ -120,6 +127,16 @@ export default function WelcomeScreen() {
       />
       {error ? <Text color="danger">{error}</Text> : null}
       <Button testID="finish-onboarding" label={busy ? 'Setting up…' : 'Start'} onPress={finish} disabled={busy || !name.trim()} />
+      {/* ACT-R4-01: an invite message for someone without the app carries a code to type here.
+          A code already typed can be typed again, in case of a slip (CL-3). */}
+      {inviteWaiting === 'link' ? null : (
+        <Button
+          testID="have-a-code"
+          kind="ghost"
+          label={inviteWaiting === 'code' ? 'Change code' : 'Have a code?'}
+          onPress={() => router.push('/invite/code')}
+        />
+      )}
       <Button kind="ghost" label="Sign out" onPress={() => auth.signOut()} />
     </Screen>
   );

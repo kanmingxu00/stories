@@ -2,8 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
-import type { ProfileSummary } from '@/api/contract';
+import type { ProfileSummary, Story } from '@/api/contract';
 import { useProfiles, useSearchStories } from '@/api/hooks';
+import { listAudience } from '@/domain/audience';
+import { toPlainText } from '@/domain/mentions';
 import { Avatar } from '@/ui/Avatar';
 import { Button, Card, EmptyState, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
@@ -64,20 +66,81 @@ function PeopleSection({ title, people }: { title: string; people: ProfileSummar
   );
 }
 
-/** `settled` is false while the debounce waits, so "No stories match" never shows for an older query. */
-function StoryResults({ query, settled }: { query: string; settled: boolean }) {
-  const stories = useSearchStories(query);
+/** Roughly what a card's four body lines hold; a match past this is out of sight on the card. */
+const CARD_PREVIEW_CHARS = 120;
+const EXCERPT_LEAD = 30;
+const EXCERPT_TAIL = 60;
+
+/**
+ * The words around a match the card does not already show (VC-R4-16): null when
+ * the title or the start of the body has it, or the body does not contain it.
+ */
+function matchExcerpt(story: Story, query: string): { before: string; match: string; after: string } | null {
+  if (story.isDeleted || !query) return null;
+  const q = query.toLowerCase();
+  if (story.title.toLowerCase().includes(q)) return null;
+  const plain = toPlainText(story.body).replace(/\s+/g, ' ').trim();
+  const at = plain.toLowerCase().indexOf(q);
+  if (at < CARD_PREVIEW_CHARS) return null;
+  const from = plain.lastIndexOf(' ', at - EXCERPT_LEAD) + 1;
+  const end = at + q.length;
+  const cut = plain.indexOf(' ', end + EXCERPT_TAIL);
+  const to = cut === -1 ? plain.length : cut;
+  return {
+    before: `…${plain.slice(from, at)}`,
+    match: plain.slice(at, end),
+    after: `${plain.slice(end, to)}${to < plain.length ? '…' : ''}`,
+  };
+}
+
+function MatchExcerpt({ story, query }: { story: Story; query: string }) {
+  const excerpt = matchExcerpt(story, query);
+  if (!excerpt) return null;
+  return (
+    <Text testID="search-excerpt" variant="caption" muted numberOfLines={2}>
+      {excerpt.before}
+      <Text variant="caption" style={{ fontWeight: '700' }}>
+        {excerpt.match}
+      </Text>
+      {excerpt.after}
+    </Text>
+  );
+}
+
+/**
+ * `settled` is false while the debounce waits, so "No stories match" never shows for an older query.
+ * The query lives in the screen, so pull to refresh can refetch it too (FN-R4-09).
+ */
+function StoryResults({
+  query,
+  settled,
+  stories,
+}: {
+  query: string;
+  settled: boolean;
+  stories: ReturnType<typeof useSearchStories>;
+}) {
   const items = stories.data ?? [];
+  // Said once, as on Home; readers are only told "Shared with you" (VC-R4-04).
+  const canChangeAny = items.some((s) => s.access !== 'reader');
   return (
     <View style={{ gap: space.sm }}>
       <SectionHeader title="Stories" />
+      {canChangeAny ? (
+        <Text testID="list-audience" variant="ui" muted>
+          {listAudience}
+        </Text>
+      ) : null}
       {stories.error && !stories.data ? <LoadError what="stories" onRetry={() => stories.refetch()} /> : null}
       {!stories.data && !stories.error ? <ActivityIndicator accessibilityLabel="Looking for stories" /> : null}
       {settled && stories.data && !stories.isPlaceholderData && items.length === 0 ? (
         <Text muted>No stories match “{query}”.</Text>
       ) : null}
       {items.map((s) => (
-        <StoryCard key={s.id} story={s} />
+        <View key={s.id} style={{ gap: space.xs }}>
+          <StoryCard story={s} />
+          <MatchExcerpt story={s} query={query} />
+        </View>
       ))}
     </View>
   );
@@ -93,6 +156,8 @@ export default function SearchScreen() {
   const typed = query.trim();
   const q = typed.toLowerCase();
   const storyQuery = useDebounced(typed, SEARCH_DELAY_MS);
+  const stories = useSearchStories(storyQuery);
+  const searchingStories = typed.length >= 2;
 
   // Home's search button opens this tab with ?focus=1. The tab may already be
   // mounted, so focus on the param, then clear it so coming back stays calm.
@@ -106,7 +171,12 @@ export default function SearchScreen() {
   const matches = all.filter((p) => p.name.toLowerCase().includes(q) || (p.label ?? '').toLowerCase().includes(q));
 
   return (
-    <Screen tab onRefresh={() => profiles.refetch()}>
+    <Screen
+      tab
+      title="Search"
+      onRefresh={() =>
+        Promise.all([profiles.refetch(), searchingStories && storyQuery.length >= 2 ? stories.refetch() : null])
+      }>
       <TextInput
         ref={field}
         testID="search-field"
@@ -145,7 +215,7 @@ export default function SearchScreen() {
               <PersonRow key={p.id} profile={p} />
             ))}
           </View>
-          {typed.length >= 2 ? <StoryResults query={storyQuery} settled={storyQuery === typed} /> : null}
+          {searchingStories ? <StoryResults query={storyQuery} settled={storyQuery === typed} stories={stories} /> : null}
         </>
       ) : (
         <>

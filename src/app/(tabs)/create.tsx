@@ -2,46 +2,39 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
-import type { ProfileSummary, StoryDraft } from '@/api/contract';
-import { useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
-import { Button, Screen, Text } from '@/ui/components';
-import { canRetry, CantOpen, LoadError } from '@/ui/ErrorState';
-import { memoryAudience } from '@/ui/Memories';
+import { useConnections, useCreateProfile, useCreateStory, useProfiles } from '@/api/hooks';
+import { Screen } from '@/ui/components';
+import { LoadError } from '@/ui/ErrorState';
 import { promptText } from '@/ui/NextStory';
-import { StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
+import { mentionableConnections, StoryComposer, type ComposerInitial } from '@/ui/StoryComposer';
 
 export default function CreateScreen() {
   const profiles = useProfiles();
+  // People you're connected with can be mentioned in a new story (ACT-10).
+  const connections = useConnections();
   const createStory = useCreateStory();
   const createProfile = useCreateProfile();
-  const params = useLocalSearchParams<{ about?: string; teller?: string; prompt?: string; replyTo?: string }>();
+  const params = useLocalSearchParams<{ about?: string; teller?: string; prompt?: string }>();
   // Who the next story is by/about. Taken from the link once, then the link is
   // cleared, so clearing it later can never wipe a draft that is being typed.
-  // replyTo: adding a memory to that story (ACT-04).
-  const [seed, setSeed] = useState<{ n: number; about?: string; teller?: string; prompt?: string; replyTo?: string }>({
+  // A memory is never written here: it has its own sheet, story/[id]/memory (TAP-R4-02).
+  const [seed, setSeed] = useState<{ n: number; about?: string; teller?: string; prompt?: string }>({
     n: 0,
     about: params.about,
     teller: params.teller,
     prompt: params.prompt,
-    replyTo: params.replyTo,
   });
-  const link = `${params.about ?? ''}|${params.teller ?? ''}|${params.prompt ?? ''}|${params.replyTo ?? ''}`;
+  const link = `${params.about ?? ''}|${params.teller ?? ''}|${params.prompt ?? ''}`;
   const [lastLink, setLastLink] = useState(link);
   if (link !== lastLink) {
     setLastLink(link);
-    if (params.about || params.teller || params.prompt || params.replyTo)
-      setSeed((s) => ({
-        n: s.n + 1,
-        about: params.about,
-        teller: params.teller,
-        prompt: params.prompt,
-        replyTo: params.replyTo,
-      }));
+    if (params.about || params.teller || params.prompt)
+      setSeed((s) => ({ n: s.n + 1, about: params.about, teller: params.teller, prompt: params.prompt }));
   }
   useEffect(() => {
-    if (params.about || params.teller || params.prompt || params.replyTo)
-      router.setParams({ about: undefined, teller: undefined, prompt: undefined, replyTo: undefined });
-  }, [params.about, params.teller, params.prompt, params.replyTo]);
+    if (params.about || params.teller || params.prompt)
+      router.setParams({ about: undefined, teller: undefined, prompt: undefined });
+  }, [params.about, params.teller, params.prompt]);
 
   if (!profiles.data) {
     return (
@@ -53,28 +46,6 @@ export default function CreateScreen() {
 
   const list = profiles.data;
   const self = list.find((p) => p.isSelf);
-
-  if (seed.replyTo) {
-    return (
-      <Screen tab title="Add your memory" subtitle="Write down how you remember it.">
-        <MemoryComposer
-          key={`${seed.n}-${seed.replyTo}`}
-          storyId={seed.replyTo}
-          profiles={list}
-          self={self}
-          onCreatePerson={(name) => createProfile.mutateAsync({ name })}
-          onSave={async (draft) => {
-            await createStory.mutateAsync(draft);
-            // The story it was added to: the original, even when answering a memory (ux/F5).
-            const storyId = draft.replyTo ?? (seed.replyTo as string);
-            setSeed((s) => ({ n: s.n + 1 }));
-            router.push({ pathname: '/story/[id]', params: { id: storyId } });
-          }}
-          onCancel={() => setSeed((s) => ({ n: s.n + 1 }))}
-        />
-      </Screen>
-    );
-  }
 
   const teller = list.find((p) => p.id === seed.teller)?.id ?? self?.id ?? null;
   const about = list.find((p) => p.id === seed.about && !p.isSelf);
@@ -99,6 +70,7 @@ export default function CreateScreen() {
         key={`${seed.n}-${teller}-${about?.id ?? ''}`}
         initial={initial}
         profiles={list}
+        connections={mentionableConnections(connections.data)}
         submitLabel="Save story"
         prompt={prompt}
         focusBody={!!about || toldBySomeoneElse}
@@ -110,83 +82,5 @@ export default function CreateScreen() {
         }}
       />
     </Screen>
-  );
-}
-
-/** Adding a memory to a story (ACT-04): the composer with the story's people fixed. */
-function MemoryComposer({
-  storyId,
-  profiles,
-  self,
-  onCreatePerson,
-  onSave,
-  onCancel,
-}: {
-  storyId: string;
-  profiles: ProfileSummary[];
-  self: ProfileSummary | undefined;
-  onCreatePerson: (name: string) => Promise<string>;
-  onSave: (draft: StoryDraft) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const original = useStory(storyId);
-  if (original.isPending) return <ActivityIndicator />;
-  if (!original.data) {
-    return (
-      <CantOpen
-        body={original.error?.message ?? "This story doesn't exist or you don't have access."}
-        onRetry={canRetry(original.error) ? () => original.refetch() : undefined}
-      />
-    );
-  }
-  const story = original.data;
-  // A memory of a memory is added to the original (api.add_memory re-roots), so
-  // compose against the original's title and people (ux/F5).
-  if (story.isMemory) {
-    if (story.replyTo && story.replyTo !== storyId) {
-      return (
-        <MemoryComposer
-          storyId={story.replyTo}
-          profiles={profiles}
-          self={self}
-          onCreatePerson={onCreatePerson}
-          onSave={onSave}
-          onCancel={onCancel}
-        />
-      );
-    }
-    return (
-      <>
-        <Text muted>This memory can&apos;t take memories of its own.</Text>
-        <Button kind="secondary" label="Write a new story instead" onPress={onCancel} />
-      </>
-    );
-  }
-  if (story.isDeleted) {
-    return (
-      <>
-        <Text muted>This story has been deleted, so it can&apos;t take new memories.</Text>
-        <Button kind="secondary" label="Write a new story instead" onPress={onCancel} />
-      </>
-    );
-  }
-  return (
-    <>
-      <StoryComposer
-        initial={{ tellerProfileId: self?.id ?? null, title: '', plain: '', mentions: [], occurred: story.occurred }}
-        profiles={profiles}
-        knownNames={Object.fromEntries(story.people.map((p) => [p.id, p.displayName]))}
-        submitLabel="Add memory"
-        focusBody
-        replyTo={{
-          title: story.title,
-          people: story.people.map((p) => ({ id: p.id, displayName: p.isSelf ? 'You' : p.displayName })),
-        }}
-        audience={memoryAudience}
-        onCreatePerson={onCreatePerson}
-        onSubmit={(draft) => onSave({ ...draft, replyTo: story.id })}
-      />
-      <Button kind="ghost" label="Write a new story instead" onPress={onCancel} />
-    </>
   );
 }

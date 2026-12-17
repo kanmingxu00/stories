@@ -87,12 +87,14 @@ describe('RD-01: Home is one feed, newest first', () => {
     }
   });
 
-  it('a search button in the header opens the Search tab', async () => {
+  it('US-HOME-01: a search button in the header opens the Search tab with the field focused', async () => {
     await render(<HomeScreen />);
     const search = screen.getByTestId('home-search');
-    expect(screen.getByRole('button', { name: 'Search' })).toBe(search);
+    // Its own name, not the Search tab's (TAP-R4-05, VC-R4-07).
+    expect(screen.getByRole('button', { name: 'Search people and stories' })).toBe(search);
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     fireEvent.press(search);
-    expect(mockNavigate).toHaveBeenCalledWith('/people');
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: '/people', params: { focus: '1' } });
   });
 
   it('keeps the story cards in the feed', async () => {
@@ -146,7 +148,7 @@ describe('RD-02: a feed card reads like a post', () => {
     await render(<StoryCard story={s} />);
     const card = screen.getByRole('button', { name: /^Story: Saturday biscuits\./ });
     expect(card.props.accessibilityLabel).toBe(storyCardLabel(s));
-    expect(card.props.accessibilityLabel).toBe('Story: Saturday biscuits. 1962, told by Walter Rivera. Shared with you.');
+    expect(card.props.accessibilityLabel).toBe('Story: Saturday biscuits. 1962, told by Walter Rivera, written down by you. Shared with you.');
     expect(screen.getByText('Shared with you')).toBeTruthy();
     fireEvent.press(card);
     expect(mockPush).toHaveBeenCalledWith('/story/s1');

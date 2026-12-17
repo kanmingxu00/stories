@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
 
 import type { AccountRef, OfferAnswer, ProfileDetail, StorySort } from '@/api/contract';
 import {
@@ -45,7 +45,7 @@ export default function PersonScreen() {
       </Screen>
     );
   }
-  return <Person profile={profile.data} />;
+  return <Person profile={profile.data} refetch={() => profile.refetch()} />;
 }
 
 /** "you, Sam Rivera and June Rivera" */
@@ -55,7 +55,7 @@ function names(list: string[]): string {
 
 /**
  * Who looks after this page, in one warm line for the header (TAP-05). The
- * full list, with its controls, stays in "Who looks after this profile".
+ * full list, with its controls, stays in "Who looks after this page".
  */
 function lookedAfterLine(profile: ProfileDetail, meId: string): string | null {
   const people = [profile.owner, ...profile.managers].filter((a): a is AccountRef => !!a);
@@ -70,13 +70,16 @@ function lookedAfterLine(profile: ProfileDetail, meId: string): string | null {
   return `Looked after by ${names([...mine, ...unique.filter((a) => a.id !== meId).map((a) => a.displayName)])}`;
 }
 
-function Person({ profile }: { profile: ProfileDetail }) {
+function Person({ profile, refetch }: { profile: ProfileDetail; refetch: () => Promise<unknown> }) {
   const me = useMeOrThrow();
   const id = profile.id;
   // Newest first, like any profile; "When it happened" (oldest first) is one tap away (RD-06).
   const [sort, setSort] = useState<StorySort>('created');
   const [filter, setFilter] = useState<Filter>('all');
   const [showOptions, setShowOptions] = useState(false);
+  // The header's "Looked after by" line opens who-looks-after right under it, so asking
+  // someone to help never means scrolling past every story (TAP-R4-08).
+  const [accessOpen, setAccessOpen] = useState(false);
   const withMe = filter === 'withMe' && !profile.isSelf && me.selfProfileId ? me.selfProfileId : undefined;
   const stories = useStories({ profileId: id, withProfileId: withMe, sort, direction: sort === 'occurred' ? 'asc' : 'desc' });
   // What is applied stays visible once the options are folded away (FN-R2-03).
@@ -87,6 +90,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
   const roles = lookedAfterLine(profile, me.id);
   const remembered = rememberedLine(profile);
   const stacked = useStacked();
+  const access = <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} refetch={refetch} />;
 
   return (
     <Screen onRefresh={() => stories.refetch()}>
@@ -107,11 +111,19 @@ function Person({ profile }: { profile: ProfileDetail }) {
         </Row>
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
         {roles ? (
-          <Text testID="profile-roles" muted>
-            {roles}
-          </Text>
+          <Pressable
+            testID="profile-roles"
+            accessibilityRole="button"
+            accessibilityHint={accessOpen ? 'Moves who looks after this page back down' : 'Shows who looks after this page, and lets you ask someone to help'}
+            accessibilityState={{ expanded: accessOpen }}
+            hitSlop={6}
+            onPress={() => setAccessOpen((v) => !v)}
+            style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text color="accent">{roles}</Text>
+          </Pressable>
         ) : null}
       </View>
+      {accessOpen ? access : null}
 
       <View style={{ gap: space.sm }}>
         <Row stack testID="profile-actions" style={{ flexWrap: 'wrap' }}>
@@ -198,7 +210,7 @@ function Person({ profile }: { profile: ProfileDetail }) {
       </View>
 
       {!profile.isSelf ? <LabelEditor profile={profile} /> : null}
-      <AccessCard profile={profile} isOwner={isOwner} meId={me.id} heading={heading} />
+      {accessOpen ? null : access}
       <DetailsEditor profile={profile} />
       {isOwner && profile.isGhost && !profile.isSelf ? <RememberControl profile={profile} heading={heading} /> : null}
     </Screen>
@@ -217,7 +229,7 @@ function ArrivalNote({ profileId }: { profileId: string }) {
       </Text>
       {arrival.body ? <Text>{arrival.body}</Text> : null}
       <Row>
-        <Button testID="arrival-ok" small label="Got it" onPress={() => setSeen(true)} />
+        <Button testID="arrival-ok" small kind="ghost" label="Got it" onPress={() => setSeen(true)} />
       </Row>
     </Card>
   );
@@ -245,11 +257,14 @@ function AccessCard({
   isOwner,
   meId,
   heading,
+  refetch,
 }: {
   profile: ProfileDetail;
   isOwner: boolean;
   meId: string;
   heading: string;
+  /** Re-read the page after a failed change, so a row the server already closed goes away (FN-R4-06). */
+  refetch: () => Promise<unknown>;
 }) {
   const grant = useGrantManager();
   const revoke = useRevokeManager();
@@ -297,7 +312,7 @@ function AccessCard({
   return (
     <Card>
       <Text variant="heading" accessibilityRole="header">
-        Who looks after this profile
+        Who looks after this page
       </Text>
       <Text muted>{ownerLine(profile.owner, meId)}</Text>
       {profile.managers.map((m) => (
@@ -330,9 +345,12 @@ function AccessCard({
             testID={`cancel-helper-${h.email}`}
             kind="ghost"
             small
-            label="Cancel"
+            label="Cancel ask"
             disabled={cancel.isPending}
-            onPress={() => cancel.mutate({ offerId: h.id, profileId: profile.id })}
+            onPress={async () => {
+              // "This offer has ended." when they already said yes: say so, and refresh the row away.
+              if (!(await attempt(() => cancel.mutateAsync({ offerId: h.id, profileId: profile.id })))) await refetch();
+            }}
           />
         </Row>
       ))}

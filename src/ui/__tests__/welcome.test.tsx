@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 
 import WelcomeScreen from '@/app/(auth)/welcome';
 import type { IncomingOffer, Me, Waiting } from '@/api/contract';
+import { rememberInvite, rememberInviteCode, takePendingInvite } from '@/auth/pendingInvite';
 import { takePendingArrival } from '@/ui/arrival';
 
 const DAD = '00000000-0000-4000-8000-000000000002';
@@ -19,6 +20,10 @@ const mockApi = {
 const mockRespond = jest.fn(async (_args: { offerId: string; accept: boolean }) => {});
 let mockWaiting: Waiting;
 
+// Waiting keeps put-aside offers on the device (TAP-R4-07).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi, auth: { signOut: jest.fn() } }) }));
 jest.mock('@/api/hooks', () => ({
   ...jest.requireActual('@/api/hooks'),
@@ -50,7 +55,8 @@ async function renderWelcome() {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  await takePendingInvite();
   mockApi.completeOnboarding.mockClear();
   mockRespond.mockReset().mockResolvedValue(undefined);
   mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
@@ -110,5 +116,42 @@ describe('WelcomeScreen claim card', () => {
     await fireEvent.press(screen.getByTestId('finish-onboarding'));
     await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalled());
     expect(takePendingArrival()).toBeNull();
+  });
+});
+
+describe('WelcomeScreen with an invite waiting', () => {
+  const WAITING = 'Someone shared a story with you. Add your name to read it.';
+
+  it('US-INVITE-03 says a story is waiting, naming nothing about it', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInvite('a'.repeat(64));
+    await renderWelcome();
+    expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+    expect(screen.getByTestId('display-name')).toBeOnTheScreen();
+  });
+
+  it('keeps Have a code? out of the way of a link', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInvite('a'.repeat(64));
+    await renderWelcome();
+    expect(await screen.findByText(WAITING)).toBeOnTheScreen();
+    expect(screen.queryByTestId('have-a-code')).toBeNull();
+  });
+
+  it('CL-3: a typed code is not yet a story: says it will be checked, and the code can be changed', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await rememberInviteCode('K7QM-3XTR');
+    await renderWelcome();
+    expect(await screen.findByText("Add your name and we'll check your code.")).toBeOnTheScreen();
+    expect(screen.queryByText(WAITING)).toBeNull();
+    expect(screen.queryByText(/shared a story/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Change code' })).toBeOnTheScreen();
+  });
+
+  it('US-INVITE-03 says nothing of the kind when no invite is waiting', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    await renderWelcome();
+    await waitFor(() => expect(screen.getByTestId('display-name')).toBeOnTheScreen());
+    expect(screen.queryByText(WAITING)).toBeNull();
   });
 });

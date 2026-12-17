@@ -172,7 +172,7 @@ export function useGrantManager() {
   return useInvalidating(
     ({ profileId, email }: { profileId: string; email: string }) => api.grantManager(profileId, email),
     // Stories name who else looks after the people in them (lookedAfterBy).
-    ({ profileId }) => profileKeys(profileId),
+    ({ profileId }) => [...profileKeys(profileId), accountClosureKey],
   );
 }
 
@@ -189,7 +189,7 @@ export function useTransferOwnership() {
   return useInvalidating(
     ({ profileId, target }: { profileId: string; target: { accountId: string } | { email: string } }) =>
       api.transferOwnership(profileId, target),
-    ({ profileId }) => profileKeys(profileId),
+    ({ profileId }) => [...profileKeys(profileId), accountClosureKey],
   );
 }
 
@@ -202,7 +202,8 @@ export function useShareStory() {
   const { api } = useApis();
   return useInvalidating(
     ({ storyId, email }: { storyId: string; email: string }) => api.shareStory(storyId, email),
-    ({ storyId }) => [keys.audience(storyId)],
+    // Sharing again can bring a reader's memory back under the story (FN-R4-05).
+    ({ storyId }) => [keys.audience(storyId), keys.story(storyId), keys.stories()],
   );
 }
 
@@ -226,7 +227,7 @@ export function useOfferProfile() {
   return useInvalidating(
     ({ profileId, email, kind, keepMe }: { profileId: string; email: string; kind: OfferKind; keepMe: boolean }) =>
       api.offerProfile(profileId, email, kind, keepMe),
-    ({ profileId }) => [keys.profile(profileId)],
+    ({ profileId }) => [keys.profile(profileId), accountClosureKey],
   );
 }
 
@@ -234,7 +235,7 @@ export function useCancelOffer() {
   const { api } = useApis();
   return useInvalidating(
     ({ offerId }: { offerId: string; profileId: string }) => api.cancelOffer(offerId),
-    ({ profileId }) => [keys.profile(profileId)],
+    ({ profileId }) => [keys.profile(profileId), accountClosureKey],
   );
 }
 
@@ -305,7 +306,8 @@ export function useMemories(storyId: string) {
 /** The teller's side makes a single-story invite link (ACT-01). Changes nothing anyone sees until it is accepted. */
 export function useCreateStoryInvite() {
   const { api } = useApis();
-  return useMutation({ mutationFn: (storyId: string) => api.createStoryInvite(storyId) });
+  // With a code to type after installing (ACT-R4-01).
+  return useMutation({ mutationFn: (storyId: string) => api.createStoryInviteWithCode(storyId) });
 }
 
 /** Accepting an invite link adds a story to my feed and a connection. */
@@ -314,8 +316,65 @@ export function useAcceptStoryInvite() {
   return useInvalidating((token: string) => api.acceptStoryInvite(token), () => [keys.stories(), ['story'], ['connections']]);
 }
 
+/** Accepting by a typed code: the same as a link (ACT-R4-01). */
+export function useAcceptStoryInviteCode() {
+  const { api } = useApis();
+  return useInvalidating((code: string) => api.acceptStoryInviteCode(code), () => [keys.stories(), ['story'], ['connections']]);
+}
+
 /** People I'm connected with through an accepted invite link (ACT-10). */
 export function useConnections() {
   const { api } = useApis();
   return useQuery({ queryKey: ['connections'], queryFn: () => api.listConnections() });
+}
+
+/** A story's invite links that still work, and who joined with one (US-INVITE-06). Teller's side only. */
+export function useStoryInvites(storyId: string, enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.story(storyId), 'invites'] as const, queryFn: () => api.storyInvites(storyId), enabled, retry: false });
+}
+
+/** Cancel one invite link. Making a link refreshes this list too (see InviteLinks). */
+export function useRevokeStoryInvite(storyId: string) {
+  const { api } = useApis();
+  return useInvalidating((inviteId: string) => api.revokeStoryInvite(inviteId), () => [[...keys.story(storyId), 'invites']]);
+}
+
+/** Pages that need a home before my account can close (close-account). Handing a page on refreshes it. */
+const accountClosureKey = ['account-closure'] as const;
+
+/** Pages I look after alone, which need a home before my account can close. */
+export function useAccountClosure() {
+  const { api } = useApis();
+  return useQuery({ queryKey: accountClosureKey, queryFn: () => api.accountClosure() });
+}
+
+/**
+ * Start closing my account (true: my own page is erased when it closes).
+ * Refreshing me moves the app to the closing screen. A refusal means a page
+ * still needs a home, so the list is fetched again to name it.
+ */
+export function useRequestAccountClosure() {
+  const { api } = useApis();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (eraseOwnPage: boolean) => api.requestAccountClosure(eraseOwnPage),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.me }),
+    onError: () => client.invalidateQueries({ queryKey: accountClosureKey }),
+  });
+}
+
+/** Keep my account during the 14 days. What was waiting ended, so that refreshes too. */
+export function useCancelAccountClosure() {
+  const { api } = useApis();
+  return useInvalidating((_: void) => api.cancelAccountClosure(), () => [keys.me, keys.waiting, keys.profiles, ['profile']]);
+}
+
+/** Erase a page I alone look after (from the close screen). */
+export function useErasePage() {
+  const { api } = useApis();
+  return useInvalidating(
+    (profileId: string) => api.erasePage(profileId),
+    () => [accountClosureKey, keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
+  );
 }

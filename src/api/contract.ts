@@ -14,6 +14,8 @@ export type Me = {
   displayName: string;
   selfProfileId: string | null;
   email: string;
+  /** Set while the account is closing: when it will be erased (14 days after asking). */
+  closesAfter?: string | null;
 };
 
 export type ProfileSummary = {
@@ -146,6 +148,8 @@ type StoryBase = {
   isMemory?: boolean;
   /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
   replyTo?: string | null;
+  /** The writer's own profile is the teller (US-HOME-07); false: someone else wrote it down. */
+  writerIsTeller?: boolean;
 };
 
 export type LiveStory = StoryBase & {
@@ -219,7 +223,20 @@ export type StoryDraft = {
 /** Someone I'm connected with through an accepted invite link (decision B3). */
 export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
 
-export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown';
+/** An invite link that still works (US-INVITE-06). The token is never returned: only its hash is kept. */
+export type OpenInvite = { id: string; createdAt: string; expiresAt: string; createdByName: string | null };
+/** Someone who joined with a link in the last 30 days. */
+export type InviteJoin = { acceptedByName: string; acceptedAt: string };
+export type StoryInvites = { open: OpenInvite[]; joined: InviteJoin[] };
+/** A page I own that nobody else helps look after. */
+export type PageNeedingHome = { profileId: string; name: string; isSelf: boolean; offerPending: boolean };
+export type AccountClosure = { needsHome: PageNeedingHome[] };
+
+/** 'closing': refused because the account is set to close (the app then shows the closing screen). */
+export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown' | 'closing';
+
+/** A new invite: the link token and the code to type, each given once. */
+export type MadeInvite = { token: string; code: string };
 
 export class ApiError extends Error {
   constructor(
@@ -312,6 +329,41 @@ export interface StoriesApi {
    * expired, used, revoked or made up gets one neutral 'invalid' error.
    */
   acceptStoryInvite(token: string): Promise<string>;
+  /**
+   * ACT-R4-01: the same link plus a short code to type after installing
+   * (shown grouped, like 'K7QM-3XTP'). Same rule and 30 days as the link;
+   * using either one uses both. Only hashes are kept.
+   */
+  createStoryInviteWithCode(storyId: string): Promise<MadeInvite>;
+  /**
+   * Accept by typed code (case, dashes and spaces don't matter). The same
+   * result as acceptStoryInvite; a code that doesn't work gets one neutral
+   * 'invalid' sentence, and after too many tries in an hour a plain one.
+   */
+  acceptStoryInviteCode(code: string): Promise<string>;
   /** People I'm connected with (made by accepting an invite link). */
   listConnections(): Promise<Connection[]>;
+  /**
+   * For whoever may share the story (the same rule as createStoryInvite): its
+   * links that still work, and who joined with one in the last 30 days. A
+   * reader gets 'forbidden'; anyone else 'not_found'.
+   */
+  storyInvites(storyId: string): Promise<StoryInvites>;
+  /**
+   * Cancel one link (same people). Returns null when cancelled now, or a plain
+   * sentence when there was nothing to cancel (already used, cancelled or expired).
+   */
+  revokeStoryInvite(inviteId: string): Promise<string | null>;
+
+  /** Closing my account: the pages I look after alone, which need a home first. */
+  accountClosure(): Promise<AccountClosure>;
+  /**
+   * Start closing (refused while a page needs a home). Returns when it closes.
+   * With eraseOwnPage, my own page needs no home: it is erased when the closure finishes.
+   */
+  requestAccountClosure(eraseOwnPage?: boolean): Promise<{ closesAfter: string }>;
+  /** Keep my account during the 14 days. */
+  cancelAccountClosure(): Promise<void>;
+  /** Erase a page I alone look after, and its stories no one else can see. Never my own page. */
+  erasePage(profileId: string): Promise<void>;
 }

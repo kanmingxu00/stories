@@ -15,6 +15,10 @@ import { WaitingList } from '@/ui/Waiting';
  */
 
 const mockUseWindowDimensions = jest.fn();
+// Waiting keeps put-aside offers on the device (TAP-R4-07).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
   default: () => mockUseWindowDimensions(),
@@ -51,6 +55,8 @@ jest.mock('@/api/hooks', () => {
     useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useShareStory: idle,
     useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
+    useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
     useRestoreVersion: idle,

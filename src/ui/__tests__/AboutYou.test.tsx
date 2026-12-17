@@ -182,3 +182,82 @@ describe('About you: memories and untitled stories', () => {
     expect(screen.queryByText(/about you: $/)).toBeNull();
   });
 });
+
+// JOY-R4-02: the teller is never named as the writer, least of all someone who has died.
+describe('US-MEMORIAL-03: a remembered teller is not named as the writer', () => {
+  const JUNE = '00000000-0000-4000-8000-000000000004';
+  const toldByJune = () =>
+    story({
+      id: 'june',
+      title: 'The summer of the flood',
+      tellerProfileId: JUNE,
+      createdByName: 'Sam Rivera',
+      writerIsTeller: false,
+      people: [
+        { id: JUNE, displayName: 'Grandma', isTeller: true, isSelf: false, canOpen: true },
+        { id: ME, displayName: 'Alex Rivera', isTeller: false, isSelf: true, canOpen: true },
+      ],
+    });
+
+  it('says who wrote it down and whose story it is', async () => {
+    given([toldByJune()]);
+    await render(<AboutYou />);
+    await act(async () => {});
+    expect(screen.getByText('Sam Rivera wrote down a story Grandma told about you: The summer of the flood')).toBeTruthy();
+    expect(screen.queryByText(/Grandma wrote about you/)).toBeNull();
+  });
+
+  it('a story its teller wrote down themself keeps "wrote about you"', async () => {
+    given([story({ writerIsTeller: true })]);
+    await render(<AboutYou />);
+    await act(async () => {});
+    expect(screen.getByText('Walter Rivera wrote about you: The night the lights went out')).toBeTruthy();
+  });
+});
+
+// FN-R4-07: the card looks past the first page while stories are still within 14 days.
+describe('US-CONSENT-01: About you finds a story beyond the first 20', () => {
+  const ownTwenty = Array.from({ length: 20 }, (_, i) => mine({ id: `mine-${i}`, createdAt: ago(1) }));
+
+  it('asks for the next page, then shows the story found there', async () => {
+    const fetchNextPage = jest.fn();
+    mockUseStories.mockReturnValue({
+      data: { pages: [{ items: ownTwenty, nextCursor: { k: 'x', id: 'mine-19' } }] },
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage,
+    });
+    const view = await render(<AboutYou />);
+    await act(async () => {});
+    expect(screen.queryByTestId('about-you')).toBeNull();
+    expect(fetchNextPage).toHaveBeenCalled();
+
+    mockUseStories.mockReturnValue({
+      data: {
+        pages: [
+          { items: ownTwenty, nextCursor: { k: 'x', id: 'mine-19' } },
+          { items: [story({ id: 'later', title: 'Fishing at the lake', createdAt: ago(3) })], nextCursor: null },
+        ],
+      },
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage,
+    });
+    await view.rerender(<AboutYou />);
+    await act(async () => {});
+    expect(screen.getByText('Walter Rivera wrote about you: Fishing at the lake')).toBeTruthy();
+  });
+
+  it('stops once the stories are older than 14 days', async () => {
+    const fetchNextPage = jest.fn();
+    mockUseStories.mockReturnValue({
+      data: { pages: [{ items: [mine({ createdAt: ago(15) })], nextCursor: { k: 'x', id: 'mine' } }] },
+      hasNextPage: true,
+      isFetchingNextPage: false,
+      fetchNextPage,
+    });
+    await render(<AboutYou />);
+    await act(async () => {});
+    expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+});

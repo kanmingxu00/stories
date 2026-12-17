@@ -200,7 +200,7 @@ describe('INVITE: a single-story invite link', () => {
     porch = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} fixed the porch.`, { title: 'The porch' }));
   });
 
-  it('US-INVITE-01/02/03: Alex makes a link; Priya signs up, accepts, reads that story and nothing else', async () => {
+  it('US-INVITE-01 / US-INVITE-02 / US-INVITE-03: Alex makes a link; Priya signs up, accepts, reads that story and nothing else', async () => {
     const token = await alex.api.createStoryInvite(kite);
     expect(token).toMatch(/^[0-9a-f]{64}$/);
 
@@ -223,7 +223,7 @@ describe('INVITE: a single-story invite link', () => {
     expect((await alex.api.listConnections()).map((c) => c.selfProfileId)).toEqual([priya.selfId]);
   });
 
-  it('US-INVITE-07: a used or made-up link gets one neutral answer that says nothing about the story', async () => {
+  it('US-INVITE-02: a used or made-up link gets one neutral answer that says nothing about the story', async () => {
     const token = await alex.api.createStoryInvite(kite);
     const priya = await signUp('Priya2', 'invite');
     await priya.api.acceptStoryInvite(token);
@@ -235,7 +235,7 @@ describe('INVITE: a single-story invite link', () => {
     expect(await dev.api.listConnections()).toEqual([]);
   });
 
-  it('US-INVITE-07: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
+  it('US-INVITE-02: only the teller’s side can make a link, and a deleted story cannot be joined', async () => {
     const sam = await signUp('Sam', 'invite');
     await addHelper(alex, dad, sam);
     const tooHigh = await alex.api.createStory(draft(dad, `${tok('Alex', alex.selfId)} flew it too high.`, { title: 'Too high' }));
@@ -254,5 +254,80 @@ describe('INVITE: a single-story invite link', () => {
       message: 'This invite link has expired or was already used.',
     });
     expect(await kind(dev.api.getStory(porch))).toBe('not_found');
+  });
+
+  it('US-INVITE-06: Alex sees the links that still work, cancels one; it no longer works, the other does', async () => {
+    const story = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} taught us to whistle.`, { title: 'Whistling' }));
+    const first = await alex.api.createStoryInvite(story);
+    const second = await alex.api.createStoryInvite(story);
+    const listed = await alex.api.storyInvites(story);
+    expect(listed.open).toHaveLength(2);
+    expect(listed.joined).toEqual([]);
+    expect(JSON.stringify(listed)).not.toContain(first);
+    expect(JSON.stringify(listed)).not.toContain(second);
+    const [cancelled, kept] = listed.open;
+
+    // A stranger learns nothing; a reader may not cancel.
+    const dev = await signUp('Dev3', 'invite');
+    expect(await kind(dev.api.storyInvites(story))).toBe('not_found');
+    expect(await kind(dev.api.revokeStoryInvite(cancelled.id))).toBe('not_found');
+
+    expect(await alex.api.revokeStoryInvite(cancelled.id)).toBeNull();
+    expect((await alex.api.storyInvites(story)).open.map((i) => i.id)).toEqual([kept.id]);
+
+    // Which token belongs to which id isn't known to the client: exactly one of the two now works.
+    const priya = await signUp('Priya4', 'invite');
+    const ray = await signUp('Ray', 'invite');
+    const results = [await kind(priya.api.acceptStoryInvite(first)), await kind(ray.api.acceptStoryInvite(second))];
+    expect(results.filter((r) => r === 'ok')).toHaveLength(1);
+    const [joiner, refused] = results[0] === 'ok' ? [priya, second] : [ray, first];
+    const neutral = { kind: 'invalid', message: 'This invite link has expired or was already used.' };
+    expect(await refusal(dev.api.acceptStoryInvite(refused))).toEqual(neutral);
+
+    expect(await refusal(joiner.api.revokeStoryInvite(kept.id))).toEqual({
+      kind: 'forbidden',
+      message: 'Only the people in a story can change it.',
+    });
+    const after = await alex.api.storyInvites(story);
+    expect(after.open).toEqual([]);
+    expect(after.joined.map((j) => j.acceptedByName)).toEqual([joiner === priya ? 'Priya4' : 'Ray']);
+    expect(await alex.api.revokeStoryInvite(kept.id)).toBe('Someone already used this link, so there was nothing to cancel.');
+  });
+
+  it('US-INVITE-01 (ACT-R4-01): without the app, Priya types the short code after signing up; it works once, and spends the link too', async () => {
+    const story = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} sang in the car.`, { title: 'Car songs' }));
+    const made = await alex.api.createStoryInviteWithCode(story);
+    expect(made.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(made.code).toMatch(/^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
+    expect(JSON.stringify(await alex.api.storyInvites(story))).not.toContain(made.code);
+
+    expect(await kind(signedOut().api.acceptStoryInviteCode(made.code))).not.toBe('ok');
+    const priya = await signUp('Priya5', 'invite');
+    expect(await priya.api.acceptStoryInviteCode(` ${made.code.toLowerCase().replace('-', '')} `)).toBe(story);
+    expect(await priya.api.getStory(story)).toMatchObject({ access: 'reader', title: 'Car songs' });
+
+    const neutral = { kind: 'invalid', message: "That code didn't work. Check it, or ask whoever sent it for a new one." };
+    const dev = await signUp('Dev4', 'invite');
+    expect(await refusal(dev.api.acceptStoryInviteCode(made.code))).toEqual(neutral);
+    expect(await refusal(dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ'))).toEqual(neutral);
+    expect(await refusal(dev.api.acceptStoryInvite(made.token))).toEqual({
+      kind: 'invalid',
+      message: 'This invite link has expired or was already used.',
+    });
+    expect(await visibleTitles(dev.api)).toEqual([]);
+
+    // A cancelled code gets the same sentence.
+    const other = await alex.api.createStoryInviteWithCode(story);
+    const open = (await alex.api.storyInvites(story)).open;
+    expect(open).toHaveLength(1);
+    await alex.api.revokeStoryInvite(open[0].id);
+    expect(await refusal(dev.api.acceptStoryInviteCode(other.code))).toEqual(neutral);
+
+    // Guessing stops: ten failed tries in an hour, then a plain sentence.
+    for (let i = 0; i < 7; i += 1) await dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ').catch(() => undefined);
+    expect(await refusal(dev.api.acceptStoryInviteCode('ZZZZ-ZZZZ'))).toEqual({
+      kind: 'invalid',
+      message: 'Too many tries for now. Wait an hour, then try the code again.',
+    });
   });
 });

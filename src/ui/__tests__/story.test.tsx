@@ -4,7 +4,16 @@ import { StyleSheet } from 'react-native';
 import type { LiveStory, StoryPerson } from '@/api/contract';
 import { Chip, SectionHeader } from '@/ui/components';
 import { listAudience } from '@/domain/audience';
-import { MentionText, StoryCard, StoryList, StoryMeta, StoryPersonChip, storyByline, storyCardLabel } from '@/ui/story';
+import {
+  MentionText,
+  StoryCard,
+  StoryList,
+  StoryMeta,
+  StoryPersonChip,
+  storyByline,
+  storyCardLabel,
+  writtenDownBy,
+} from '@/ui/story';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
@@ -45,14 +54,14 @@ describe('US-A11Y-02: a story card is read from its parts', () => {
     await render(<StoryCard story={story()} />);
     const card = screen.getByRole('button', { name: /^Story: Fishing at the lake\./ });
     const label = card.props.accessibilityLabel as string;
-    expect(label).toMatch(/Around 1962, told by Dad\./);
+    expect(label).toMatch(/Around 1962, told by Dad, written down by you\./);
     expect(label).not.toMatch(/c\. 1962/);
     expect(label).toMatch(/Visible to the people in it/);
   });
 
   it('a reader card is read as shared with you, and nothing about who else', () => {
     const label = storyCardLabel(story({ access: 'reader', canShare: false }));
-    expect(label).toBe('Story: Fishing at the lake. Around 1962, told by Dad. Shared with you.');
+    expect(label).toBe('Story: Fishing at the lake. Around 1962, told by Dad, written down by you. Shared with you.');
   });
 
   it('section headers, not just screen titles, are headings', async () => {
@@ -155,13 +164,82 @@ describe('a story with no date yet', () => {
       ],
     });
 
-  it('the byline is just who it is about, and the meta just who told it', async () => {
-    expect(storyByline(undated())).toBe('about Dad');
+  it('US-DATE-01: the byline says there is no date yet, and the meta just who told it', async () => {
+    expect(storyByline(undated())).toBe('about Dad · no date yet');
     await render(<StoryMeta story={undated()} />);
     expect(screen.getByText('Told by you')).toBeOnTheScreen();
   });
 
   it('the card is read without a date', () => {
     expect(storyCardLabel(undated())).toMatch(/^Story: Fishing at the lake\. Told by you\. /);
+  });
+});
+
+// JOY-R4-02: voice and authorship are never confused.
+describe('US-HOME-07: the byline names who wrote it down', () => {
+  const WALTER = '00000000-0000-4000-8000-000000000003';
+  const toldByJune = (over: Partial<LiveStory> = {}) =>
+    story({
+      tellerProfileId: JUNE,
+      createdByMe: false,
+      createdByName: 'Alex Rivera',
+      writerIsTeller: false,
+      people: [
+        { id: JUNE, displayName: 'Grandma June', isTeller: true, isSelf: false, canOpen: true },
+        { id: WALTER, displayName: 'Walter Rivera', isTeller: false, isSelf: false, canOpen: true },
+      ],
+      ...over,
+    });
+
+  it('a story told by someone else says who wrote it down, on screen and to VoiceOver', async () => {
+    await render(<StoryCard story={toldByJune()} />);
+    expect(screen.getByText('Grandma June')).toBeTruthy();
+    expect(screen.getByText('written down by Alex Rivera')).toBeTruthy();
+    const label = screen.getByRole('button', { name: /^Story: Fishing/ }).props.accessibilityLabel as string;
+    expect(label).toMatch(/told by Grandma June, written down by Alex Rivera\./);
+  });
+
+  it('a story you wrote down for someone else says "written down by you"', () => {
+    expect(writtenDownBy(story({ createdByMe: true }))).toBe('you');
+  });
+
+  it('a story its teller wrote themself has no "written down by"', async () => {
+    await render(<StoryCard story={toldByJune({ writerIsTeller: true, createdByName: 'June Rivera' })} />);
+    expect(screen.queryByText(/written down by/)).toBeNull();
+    const ME = '00000000-0000-4000-8000-000000000001';
+    const mineToo = story({
+      createdByMe: true,
+      people: [{ id: ME, displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true }],
+    });
+    expect(writtenDownBy(mineToo)).toBeNull();
+  });
+});
+
+// VC-R4-05 / JOY-R4-04: a memory says what it is wherever it appears.
+describe('US-MEMORY-01: a memory card reads as a memory', () => {
+  const memory = () =>
+    story({
+      title: 'The red boat',
+      isMemory: true,
+      replyTo: 's-root',
+      people: [
+        { id: JUNE, displayName: 'Sam Rivera', isTeller: true, isSelf: false, canOpen: true },
+        { id: DAD, displayName: 'Dad', isTeller: false, isSelf: false, canOpen: true },
+      ],
+    });
+
+  it('its byline reads "a memory of" a story, not a story of its own', async () => {
+    expect(storyByline(memory())).toBe('a memory of a story about Dad · c. 1962');
+    await render(<StoryCard story={memory()} />);
+    expect(screen.getByText(/^a memory of a story about Dad/)).toBeTruthy();
+  });
+
+  it('its VoiceOver name starts "Memory:"', () => {
+    expect(storyCardLabel(memory())).toMatch(/^Memory: The red boat\. /);
+    expect(storyCardLabel(story())).toMatch(/^Story: /);
+  });
+
+  it('an undated memory is not told it has no date', () => {
+    expect(storyByline({ ...memory(), occurred: null })).toBe('a memory of a story about Dad');
   });
 });

@@ -10,6 +10,10 @@ import HistoryScreen from '@/app/story/[id]/history';
 import { StoryList } from '@/ui/story';
 import { WaitingList } from '@/ui/Waiting';
 
+// Waiting keeps put-aside offers on the device (TAP-R4-07).
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), setParams: jest.fn() },
   Stack: { Screen: () => null },
@@ -44,6 +48,8 @@ jest.mock('@/api/hooks', () => {
   return {
     useMemories: () => ({ data: [], error: null, refetch: jest.fn() }),
     useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
+    useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
+    useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfiles: () => ({
       ...mockState.profiles,
@@ -57,10 +63,12 @@ jest.mock('@/api/hooks', () => {
       refetch: mockRefetchWaiting,
     }),
     useStoryHistory: () => ({ ...mockState.history, isPending: false }),
+    useStory: () => ({ data: undefined, error: null, isPending: false, refetch: jest.fn() }),
     useSearchStories: () => ({ data: [], isPending: false, error: null, refetch: jest.fn() }),
     useRestoreVersion: idle,
     useCreateStory: idle,
     useCreateProfile: idle,
+    useConnections: () => ({ data: [] }),
     useRespondOffer: idle,
     useRespondRequest: idle,
     useWithdrawRequest: idle,

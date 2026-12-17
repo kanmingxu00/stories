@@ -7,9 +7,11 @@ import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi } from './co
  * database enforces permissions, so this layer only maps names and errors.
  */
 
-type PgError = { code?: string; message?: string; status?: number };
+type PgError = { code?: string; message?: string; hint?: string | null; status?: number };
 
 function kindFor(error: PgError): ApiErrorKind {
+  // The account is set to close (app.current_account).
+  if (error.hint === 'account_closing') return 'closing';
   switch (error.code) {
     case '42501':
       return 'forbidden';
@@ -124,7 +126,20 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     listMemories: (storyId) => call('list_memories', { p_story: storyId }),
     createStoryInvite: (storyId) => call('create_story_invite', { p_story: storyId }),
     acceptStoryInvite: (token) => call('accept_story_invite', { p_token: token }),
+    createStoryInviteWithCode: (storyId) => call('create_story_invite_with_code', { p_story: storyId }),
+    // A refused code comes back as data, so the server can count the try (ACT-R4-01).
+    acceptStoryInviteCode: async (code) => {
+      const r = await call<{ storyId?: string; refused?: string }>('accept_story_invite_code', { p_code: code });
+      if (!r.storyId) throw new ApiError('invalid', r.refused ?? 'Something went wrong. Please try again.');
+      return r.storyId;
+    },
     listConnections: () => call('list_connections'),
+    storyInvites: (storyId) => call('story_invites', { p_story: storyId }),
+    revokeStoryInvite: (inviteId) => call('revoke_story_invite', { p_invite: inviteId }),
+    accountClosure: () => call('account_closure'),
+    requestAccountClosure: (eraseOwnPage) => call('request_account_closure', { p_erase_own_page: eraseOwnPage ?? false }),
+    cancelAccountClosure: () => call('cancel_account_closure'),
+    erasePage: (profileId) => call('erase_page', { p_profile: profileId }),
   };
 }
 

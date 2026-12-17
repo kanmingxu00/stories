@@ -61,6 +61,16 @@ export const type = {
 };
 
 /**
+ * The type size for an avatar's initials at each avatar size in use, so the
+ * initials add no font size outside the scale above (D9).
+ */
+export const avatarType = { 32: 'caption', 40: 'ui', 80: 'display' } as const satisfies Record<
+  number,
+  keyof typeof type
+>;
+export type AvatarSize = keyof typeof avatarType;
+
+/**
  * How far a text variant may grow with Dynamic Type. Big serif titles stop
  * growing at about the size body text reaches at the largest setting (17 pt
  * x ~3.1 = ~53 pt), so a title is never smaller than the text under it and

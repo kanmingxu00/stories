@@ -1,6 +1,20 @@
 import type { Me } from '@/api/contract';
 
-import { emailFor, kind, newSession, nobody, refusal, requestCode, signedOut, signIn, signUp, sleep, type Session, type User } from './support/stack';
+import {
+  addHelper,
+  emailFor,
+  kind,
+  newSession,
+  nobody,
+  refusal,
+  requestCode,
+  signedOut,
+  signIn,
+  signUp,
+  sleep,
+  type Session,
+  type User,
+} from './support/stack';
 
 /**
  * Area AUTH: email-code sign-up, onboarding, returning sign-in, sign-out.
@@ -164,4 +178,31 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
   it.todo('US-AUTH-01 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget (was AUTH-13)');
   it.todo('US-SELF-03 (gap): there is no way to change the account display name or email after onboarding (was AUTH-14)');
   it.todo('US-SUCCESSION-06 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet (was AUTH-15)');
+});
+
+describe('SELF: closing an account', () => {
+  it('US-SELF-07: closing waits for every page to have a home, then signing in again shows it is closing, and Keep my account undoes it', async () => {
+    const ray = await signUp('Ray', 'closing');
+    // Ray's own page has nobody else helping, so it needs a home first; the server refuses too.
+    expect((await ray.api.accountClosure()).needsHome.map((p) => p.profileId)).toEqual([ray.selfId]);
+    expect(await kind(ray.api.requestAccountClosure())).toBe('invalid');
+
+    const sam = await signUp('Sam', 'closing');
+    await addHelper(ray, ray.selfId, sam);
+    expect((await ray.api.accountClosure()).needsHome).toEqual([]);
+
+    const { closesAfter } = await ray.api.requestAccountClosure();
+    expect(new Date(closesAfter).getTime() - Date.now()).toBeGreaterThan(13 * 24 * 3600 * 1000);
+    await ray.auth.signOut();
+
+    // Signing in during the 14 days: me() says when it closes (the app shows the closing screen),
+    // and nothing else works until the account is kept.
+    const again = await signIn(ray.email);
+    expect((await again.api.me())?.closesAfter).toBe(closesAfter);
+    expect(await kind(again.api.listProfiles())).toBe('closing');
+
+    await again.api.cancelAccountClosure();
+    expect((await again.api.me())?.closesAfter).toBeNull();
+    expect((await again.api.getProfile(ray.selfId)).role).toBe('owner');
+  });
 });

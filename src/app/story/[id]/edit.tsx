@@ -2,12 +2,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 
 import type { LiveStory, ProfileSummary } from '@/api/contract';
-import { useCreateProfile, useEditStory, useProfiles, useStory } from '@/api/hooks';
+import { useConnections, useCreateProfile, useEditStory, useProfiles, useStory } from '@/api/hooks';
 import { audienceSentence } from '@/domain/audience';
+import { canChangeStory, notTheWriter } from '@/domain/authorship';
 import { deserialize } from '@/domain/mentions';
 import { EmptyState, Screen } from '@/ui/components';
 import { memoryAudience } from '@/ui/Memories';
-import { StoryComposer, type ComposerReplyTo } from '@/ui/StoryComposer';
+import { mentionableConnections, StoryComposer, type ComposerReplyTo } from '@/ui/StoryComposer';
 
 export default function EditStoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -25,6 +26,14 @@ export default function EditStoryScreen() {
     return (
       <Screen>
         <EmptyState title="Can't edit" body="This story can't be edited right now." />
+      </Screen>
+    );
+  }
+  // Only whoever told a memory changes it (FN-R4-03; server: app.lock_story).
+  if (!canChangeStory(story.data)) {
+    return (
+      <Screen>
+        <EmptyState title="Can't edit" body={notTheWriter} />
       </Screen>
     );
   }
@@ -51,6 +60,7 @@ function EditMemoryWithOriginal({ story, rootId, profiles }: { story: LiveStory;
 function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles: ProfileSummary[]; original?: LiveStory | null }) {
   const edit = useEditStory();
   const createProfile = useCreateProfile();
+  const connections = useConnections();
   const { plain, mentions } = deserialize(s.body);
   const named = [...(original?.people ?? []), ...s.people];
   const knownNames = Object.fromEntries(named.map((p) => [p.id, p.isSelf ? 'you' : p.displayName]));
@@ -63,14 +73,17 @@ function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles
         people: (original ?? s).people.map((p) => ({ id: p.id, displayName: p.isSelf ? 'You' : p.displayName })),
       }
     : undefined;
-  // Only the teller's side may change who tells a memory (server: app.validate_memory).
-  const tellerFixed = !!s.isMemory && !profiles.some((p) => p.id === s.tellerProfileId);
+  // Only the teller's side may change who tells a story or memory (server: app.validate_draft,
+  // app.validate_memory; MC-1): someone mentioned in it can't make themselves its teller.
+  const tellerFixed = !profiles.some((p) => p.id === s.tellerProfileId);
   return (
     <Screen>
       <StoryComposer
         initial={{ tellerProfileId: s.tellerProfileId, title: s.title, plain, mentions, occurred: s.occurred }}
         profiles={profiles}
         knownNames={knownNames}
+        // People you're connected with can be mentioned in a story, not in a memory (server rule, ACT-10).
+        connections={s.isMemory ? [] : mentionableConnections(connections.data)}
         submitLabel="Save changes"
         replyTo={replyTo}
         tellerFixed={tellerFixed}

@@ -1,7 +1,7 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { InputAccessoryView, ScrollView, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
 
-import type { ProfileSummary, StoryDraft } from '@/api/contract';
+import type { Connection, ProfileSummary, StoryDraft } from '@/api/contract';
 import { audienceSentence } from '@/domain/audience';
 import { validateDraft } from '@/domain/draft';
 import {
@@ -29,6 +29,13 @@ export type ComposerInitial = {
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
 
+/** Someone the writer is connected with (an accepted invite link), offered by their own page (ACT-10). */
+export type ComposerConnection = { profileId: string; displayName: string };
+
+/** Connections that have their own page to mention; while they load, none. */
+export const mentionableConnections = (list: Connection[] | undefined): ComposerConnection[] =>
+  (list ?? []).flatMap((c) => (c.selfProfileId ? [{ profileId: c.selfProfileId, displayName: c.displayName }] : []));
+
 /** The story a memory is being added to (ACT-04). Its people are fixed: the server copies them. */
 export type ComposerReplyTo = {
   title: string;
@@ -53,6 +60,8 @@ export function StoryComposer({
   onSubmit,
   replyTo,
   tellerFixed = false,
+  connections = [],
+  onDirtyChange,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -73,6 +82,10 @@ export function StoryComposer({
   replyTo?: ComposerReplyTo;
   /** Only the starting teller is offered (a memory's teller changes only on the teller's side; server rule). */
   tellerFixed?: boolean;
+  /** People you're connected with: they can be mentioned, never chosen as teller (server rule). */
+  connections?: ComposerConnection[];
+  /** Told whether there are words to lose (a title or story changed from the start), so a sheet can ask before closing. */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -89,6 +102,8 @@ export function StoryComposer({
 
   const self = profiles.find((p) => p.isSelf);
   const body = serialize(plain, mentions);
+  const dirty = title.trim() !== initial.title.trim() || plain.trim() !== initial.plain.trim();
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   // A memory is already about the story's people, so it needs no mention (ACT-04).
   if (replyTo) delete errors.mentions;
@@ -96,9 +111,10 @@ export function StoryComposer({
 
   const names = useMemo(() => {
     const map: Record<string, string> = { ...knownNames };
+    for (const c of connections) map[c.profileId] ??= c.displayName;
     for (const p of profiles) map[p.id] = p.isSelf ? 'you' : nameOf(p);
     return map;
-  }, [profiles, knownNames]);
+  }, [profiles, knownNames, connections]);
 
   const tellers = useMemo(() => {
     if (tellerFixed && initial.tellerProfileId) return [initial.tellerProfileId];
@@ -118,8 +134,21 @@ export function StoryComposer({
         .filter((p) => p.id !== teller && (!q || p.name.toLowerCase().includes(q) || (p.label ?? '').toLowerCase().includes(q)))
         .slice(0, 5)
     : [];
+  // Connected people come after the people you look after, once each (ACT-10).
+  const connected = active
+    ? connections
+        .filter(
+          (c) =>
+            c.profileId !== teller &&
+            !profiles.some((p) => p.id === c.profileId) &&
+            (!q || c.displayName.toLowerCase().includes(q)),
+        )
+        .slice(0, 5)
+    : [];
   const newName = active ? sanitizeDisplay(active.query) : '';
-  const exact = suggestions.some((p) => [p.name, nameOf(p)].some((n) => n.toLowerCase() === newName.toLowerCase()));
+  const exact =
+    suggestions.some((p) => [p.name, nameOf(p)].some((n) => n.toLowerCase() === newName.toLowerCase())) ||
+    connected.some((c) => c.displayName.toLowerCase() === newName.toLowerCase());
   const tellerIsSelf = teller != null && teller === self?.id;
 
   const pick = (profileId: string, display: string) => {
@@ -222,10 +251,25 @@ export function StoryComposer({
                 onPress={() => pickProfile(p)}
               />
             ))}
+            {connected.length > 0 ? (
+              <>
+                <Text
+                  testID="mention-connections-label"
+                  variant="caption"
+                  muted
+                  accessibilityRole="header"
+                  style={{ paddingHorizontal: space.sm, paddingTop: space.sm }}>
+                  People you’re connected with
+                </Text>
+                {connected.map((c) => (
+                  <Button key={c.profileId} kind="ghost" small label={c.displayName} onPress={() => pick(c.profileId, c.displayName)} />
+                ))}
+              </>
+            ) : null}
             {newName && !exact ? (
               <Button kind="ghost" small disabled={busy} label={`+ Add “${newName}” as a new person`} onPress={createAndPick} />
             ) : null}
-            {!newName && suggestions.length === 0 ? (
+            {!newName && suggestions.length === 0 && connected.length === 0 ? (
               <Text variant="caption" muted style={{ padding: space.sm }}>
                 Start typing a name.
               </Text>
