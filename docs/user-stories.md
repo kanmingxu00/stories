@@ -557,9 +557,9 @@ As a storyteller I want "1958 to 1961" for the years Dad lived by the river.
 *Side: Archive · Priority: MVP · Status: Built — `createStory`, `editStory`*
 
 As the archive I want bad dates refused by the server so that timelines stay trustworthy.
-- A date in the future fails with `invalid` ("A story can't happen in the future.").
+- A date in the future fails with `invalid` ("A story can't happen in the future."). The server counts a day as the future only once it has not started anywhere on earth; the phone checks its own date exactly.
 - A year below 1000, month 13, a day with no month, and 30 February each fail with `invalid`.
-- Today's date is accepted.
+- Today's date is accepted, in any time zone.
 
 #### US-DATE-04 Sort by when it happened or by when it was written
 *Side: Both · Priority: MVP · Status: Built — `listStories` (`sort`, `direction`)*
@@ -2095,6 +2095,17 @@ As Alex at Dad's kitchen table with no signal I want to save and have it sent la
 
 - Given I opened a story to edit at version 2 and Sam saved version 3 before I saved, then I am shown that it changed and can review before saving. Today my save would simply become version 4 on top of Sam's; nothing is lost, but I am not warned.
 
+#### US-OFFLINE-06 Trying Save again never makes two stories
+*Side: Both · Priority: MVP · Status: Built — `createStory`, `addMemory` (`saveKey`)*
+
+As a writer on a bad connection I want to tap Save again without ending up with two copies.
+- Given a save whose answer was lost, when I save the same draft again, then there is one story.
+- Given I changed the words in between, then the story has my latest words and one more version.
+- Given someone else edited the story in between and I repeat the same words, then their edit stays.
+- The same holds for a memory.
+- Given a key already used for something else (another story's memory, or a story instead of a memory), then the save is refused, and never reported as done.
+- Not: the key means nothing to any other account, and a repeat makes every check an edit makes.
+
 ### 6.34 Operator and audit (OPS)
 
 #### US-OPS-01 Every access change and story event is recorded
@@ -2159,7 +2170,7 @@ Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts` when this
 | 13 | `purgeStory` erases immediately and notifies nobody. | The other party to a two-person story learns only by its absence. | US-DELETE-09 | Item 8 | Open (e2e todo US-DELETE-09). |
 | 14 | `people[].displayName` gives the profile's full name to readers who cannot open the profile. | Reveals a living ghost's real name to co-managers of other people. | US-PRIVACY-09 | Item 9 | Changed by the owner (2026-11-26, names are nicknames, `20261126030000_names_are_nicknames.sql`): everyone sees the real name unless they have their own name for the person; story text is shown as written (e2e US-MENTION-03). |
 | 15 | A relationship label row survives loss of access and is reused if access returns. Found by the e2e suite. | Minor, but private data outlives its basis. | US-PRIVACY-10 | Item 9 | Fixed (`20261126000000_rules_hardening.sql`; e2e US-PRIVACY-10). |
-| 16 | "Not in the future" compares the story date with the database server's current date. | A writer east of the server's time zone, early in their morning, can have "today" refused as the future. Not observed; follows from `current_date`. | US-DATE-03 | No | Open. |
+| 16 | "Not in the future" compares the story date with the database server's current date. | A writer east of the server's time zone, early in their morning, can have "today" refused as the future. Not observed; follows from `current_date`. | US-DATE-03 | No | Fixed (`20261225010200_identity_and_invites.sql`; pgTAP `identity.test.sql`). |
 | 17 | `transferOwnership` with an account id that does not exist fails on a foreign key and surfaces as `unknown`. Found also by the e2e suite. | Should be `invalid`. | US-CLAIM-01 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-CLAIM-01). |
 | 18 | Found by the e2e suite, not re-checked here: only spaces are trimmed, so a name or body of line breaks passes "not empty"; a range may end in the future; a fractional year, month or day fails as `unknown`. | Validation gaps. | US-COMPOSE-04, US-DATE-02, US-DATE-03 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-COMPOSE-04, US-DATE-02, US-DATE-03). |
 | 19 | Story audit events carry the story id but not the profiles involved. | "What happened to Dad's stories" cannot be answered from the trail after a purge. Found by the e2e suite. | US-OPS-02 | No | Open (e2e todo US-OPS-02). |
@@ -2459,6 +2470,7 @@ Cast: Alex owns Dad, Grandma, Ray. Sam manages Dad. Robin is unrelated. Error ki
 | US-PRIVACY-08 | `revokeManager`, `transferOwnership`, `editStory` | — | Next call after loss of access: `not_found`, absent from lists | MGR-08, OWN-02, VER-06 |
 | US-A11Y-09 | all | Every refusal carries a sentence a person can act on | No internal codes or SQL in messages | A11Y-01 |
 | US-OFFLINE-01 | `toApiError` | Unreachable → `network` with fixed message; unrecognised → `unknown` with generic message | No internal detail | — |
+| US-OFFLINE-06 | `createStory`, `addMemory` | Same key and words twice → one story, one version; changed words → one more version | Another account's same key → its own story; a repeat makes `editStory`'s checks | pgTAP `save_once` |
 | US-OPS-01 | all mutating functions + database | One audit row per successful change, with actor and target | Refused calls write none; no story text | AUDIT-01, -02 |
 | US-OPS-06 | contract | Suite passes against any implementation of `StoriesApi` | — | — |
 

@@ -10,11 +10,11 @@ select plan(26);
 -- Fixtures: Alex writes about Dad; Walter claims Dad as his own profile;
 -- Sam is shown the story; Priya can't see it.
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email, aud, role) values
-  ('bbbbbbbb-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated'),
-  ('bbbbbbbb-0000-4000-8000-000000000002', 'walter@test.local', 'authenticated', 'authenticated'),
-  ('bbbbbbbb-0000-4000-8000-000000000003', 'sam@test.local', 'authenticated', 'authenticated'),
-  ('bbbbbbbb-0000-4000-8000-000000000004', 'priya@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('bbbbbbbb-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated', now()),
+  ('bbbbbbbb-0000-4000-8000-000000000002', 'walter@test.local', 'authenticated', 'authenticated', now()),
+  ('bbbbbbbb-0000-4000-8000-000000000003', 'sam@test.local', 'authenticated', 'authenticated', now()),
+  ('bbbbbbbb-0000-4000-8000-000000000004', 'priya@test.local', 'authenticated', 'authenticated', now());
 
 create function pg_temp.as_user(who text) returns void language plpgsql as $$
 begin

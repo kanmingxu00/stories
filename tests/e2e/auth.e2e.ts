@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Me } from '@/api/contract';
 
 import {
@@ -6,6 +8,7 @@ import {
   kind,
   newSession,
   nobody,
+  NEWEST_FIRST,
   refusal,
   requestCode,
   signedOut,
@@ -164,6 +167,68 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
       // Internal helpers are not callable either, in their own schema or through the API's.
       expect((await client.schema('app').rpc('role_for', { p_account: resident.accountId, p_profile: resident.selfId })).error).toBeTruthy();
       expect((await client.schema('api').rpc('role_for', { p_account: resident.accountId, p_profile: resident.selfId })).error).toBeTruthy();
+    }
+  });
+
+  // The app has no password screen; these two go round it, straight to Auth (SEC-1).
+  it('US-AUTH-01: signing up with a password proves nothing about the address and gives no usable session', async () => {
+    const email = emailFor('Pass', 'auth');
+    const password = randomUUID();
+    const dad = await resident.api.createProfile({ name: 'Walter Marsh' });
+    const offer = await resident.api.offerProfile(dad, email, 'claim', true);
+
+    const stranger = newSession();
+    const { data } = await stranger.client.auth.signUp({ email, password });
+    expect(data.session).toBeNull();
+    await stranger.client.auth.signInWithPassword({ email, password });
+    expect(await stranger.auth.currentUserId()).toBeNull();
+    expect(await kind(stranger.api.waiting())).not.toBe('ok');
+    expect(await kind(stranger.api.completeOnboarding('Stranger', undefined, offer.id))).not.toBe('ok');
+    expect(await kind(stranger.api.respondOffer(offer.id, false))).not.toBe('ok');
+    expect(await resident.api.getProfile(dad)).toMatchObject({ role: 'owner', pendingOffer: { id: offer.id } });
+  });
+
+  it('US-AUTH-01: a password set before the address was confirmed opens nothing once its owner signs in with a code', async () => {
+    const email = emailFor('Early', 'auth');
+    const password = randomUUID();
+    const stranger = newSession();
+    await stranger.client.auth.signUp({ email, password });
+
+    const owner = await signIn(email); // requestCode waits out the one-code-a-second limit
+    const mine = await owner.api.completeOnboarding('Early');
+    // A code session is still one after its token is refreshed.
+    expect((await owner.client.auth.refreshSession()).error).toBeNull();
+    expect(await owner.api.me()).toEqual(mine);
+    expect(await owner.api.listProfiles()).toHaveLength(1);
+
+    // Auth may or may not still take that password; either way it opens nothing here.
+    await stranger.client.auth.signInWithPassword({ email, password });
+    expect(await stranger.api.me().catch(() => null)).toBeNull();
+    for (const call of [
+      stranger.api.listProfiles(),
+      stranger.api.listStories(NEWEST_FIRST),
+      stranger.api.completeOnboarding('Early'),
+      stranger.api.cancelAccountClosure(),
+    ]) {
+      expect(['forbidden', 'unauthenticated']).toContain(await kind(call));
+    }
+
+    // A password Auth certainly takes, so this session is real and only our own rule refuses it.
+    const known = randomUUID();
+    expect((await owner.client.auth.updateUser({ password: known })).error).toBeNull();
+    const byPassword = newSession();
+    const { data, error } = await byPassword.client.auth.signInWithPassword({ email, password: known });
+    expect(error).toBeNull();
+    expect(data.session).toBeTruthy();
+    expect(await byPassword.auth.currentUserId()).toBe(mine.id);
+    expect(await byPassword.api.me()).toBeNull();
+    for (const call of [
+      byPassword.api.listProfiles(),
+      byPassword.api.waiting(),
+      byPassword.api.completeOnboarding('Early'),
+      byPassword.api.cancelAccountClosure(),
+    ]) {
+      expect(await refusal(call)).toEqual({ kind: 'forbidden', message: 'Sign in with the code from your email.' });
     }
   });
 

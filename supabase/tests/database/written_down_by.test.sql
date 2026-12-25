@@ -5,8 +5,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(5);
 
-insert into auth.users (id, email, aud, role) values
-  ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated', now());
 
 create function pg_temp.as_alex() returns void language plpgsql as $$
 begin
