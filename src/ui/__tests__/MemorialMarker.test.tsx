@@ -36,6 +36,8 @@ jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false, isSuccess: false });
   return {
     useProfile: () => ({ isPending: false, data: mockProfile.current, error: null }),
+    useHomeQuiet: () => ({ data: undefined }),
+    useSetHomeQuiet: () => ({ mutate: jest.fn(), isPending: false, error: null }),
     useProfiles: () => ({ data: [mockProfile.current], isPending: false, refetch: jest.fn() }),
     useSearchStories: () => ({ data: undefined, error: null, refetch: jest.fn() }),
     useStories: () => ({ data: { pages: [] }, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn() }),

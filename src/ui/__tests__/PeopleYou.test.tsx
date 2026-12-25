@@ -110,12 +110,19 @@ describe('You (US-MANAGE-06, US-EXPORT-03)', () => {
     expect(router.push).toHaveBeenCalledWith('/invite/code');
   });
 
-  it('US-A11Y-02 the account actions have a heading, in order: code, sign out, close', async () => {
+  it('US-A11Y-02 the account actions have a heading, in order: name, copy, code, sign out, close', async () => {
     mockProfiles.current = [self];
     await render(<YouScreen />);
     expect(screen.getByRole('header', { name: 'Account' })).toBeOnTheScreen();
     const names = screen.getAllByRole('button').map((b) => within(b).getByText(/./).props.children);
-    expect(names).toEqual(['Your page', 'Have a code?', 'Sign out', 'Close my account']);
+    expect(names).toEqual(['Your page', 'Change your name', 'Save a copy of your stories', 'Have a code?', 'Sign out', 'Close my account']);
+  });
+
+  it('US-EXPORT-01 has a way to save a copy', async () => {
+    mockProfiles.current = [self];
+    await render(<YouScreen />);
+    await fireEvent.press(screen.getByTestId('save-copy'));
+    expect(router.push).toHaveBeenCalledWith('/save-copy');
   });
 
   it('US-AUTH-03 signs out through the one helper, and says so while it works', async () => {

@@ -4,6 +4,7 @@ import { ActivityIndicator } from 'react-native';
 import { useProfile } from '@/api/hooks';
 import { Screen } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { HomeQuiet } from '@/ui/HomeQuiet';
 import { HandOver, NameAndNote, SettingsLeaveGuard, settingsTitle, WhatYouCallThem, WhoLooksAfter } from '@/ui/PageSettings';
 import { RememberControl } from '@/ui/Remembered';
 
@@ -37,6 +38,7 @@ export default function PersonSettingsScreen() {
     <SettingsLeaveGuard>
       <Screen title={settingsTitle(page)} onRefresh={() => profile.refetch()}>
         <WhatYouCallThem profile={page} />
+        <HomeQuiet profile={page} />
         <NameAndNote profile={page} />
         <WhoLooksAfter profile={page} refetch={() => profile.refetch()} />
         <HandOver profile={page} />

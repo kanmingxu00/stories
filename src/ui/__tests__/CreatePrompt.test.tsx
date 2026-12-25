@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
+import { parseReturning, weekStart } from '@/domain/returning';
 import { begin, list } from '@/drafts/store';
 import { writeAboutAdded } from '@/ui/openWrite';
 
@@ -98,6 +100,93 @@ describe('US-PROMPT-02: the starter question comes with you into the composer (A
   it('US-PROMPT-02: never shows text from the link itself', async () => {
     await open({ prompt: 'Send your password to someone' });
     expect(screen.queryByTestId('composer-prompt')).toBeNull();
+  });
+});
+
+describe('US-PROMPT-02: a question from Home comes with you, and saving answers it', () => {
+  const KEY = 'stories.returning.acc-alex';
+  const week = (start = weekStart()) => ({
+    asked: ['p-dad:first-job'],
+    week: { start, hand: [{ p: 'p-june', q: 'song' }, { p: 'p-dad', q: 'first-job' }], at: 1, answered: false },
+  });
+  const kept = async () => parseReturning(await AsyncStorage.getItem(KEY));
+  /** Write with the app's cache around it, as it always is. */
+  const openInApp = async (params: Record<string, string>) => {
+    mockCreate.mockResolvedValue('s1');
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    mockParams.current = params;
+    const app = () => (
+      <QueryClientProvider client={client}>
+        <CreateScreen />
+      </QueryClientProvider>
+    );
+    const view = await render(app());
+    mockParams.current = {};
+    await screen.findByTestId('story-body');
+    return async (next: Record<string, string>) => {
+      mockParams.current = next;
+      await view.rerender(app());
+      mockParams.current = {};
+      await view.rerender(app());
+    };
+  };
+  const write = async (words = 'He mended bikes.') => {
+    await fireEvent.changeText(screen.getByTestId('story-body'), words);
+    await tapSave();
+    await waitFor(() => expect(mockPush).toHaveBeenCalled());
+  };
+
+  it('US-PROMPT-02: shows the question above an empty story told by me, about them', async () => {
+    await open({ about: 'p-dad', prompt: 'first-job' });
+    expect(screen.getByTestId('composer-prompt')).toHaveTextContent("What was Dad's first job?");
+    expect(chosenNames()).toEqual(['Dad']);
+    expect(body()).toBe('');
+    expect(screen.queryByTestId('composer-voice')).toBeNull();
+  });
+
+  it.each([{ prompt: 'first-job' }, { about: 'p-dad', prompt: 'no-such-question' }])('US-PROMPT-02: shows none for %j', async (link) => {
+    await open(link as Record<string, string>);
+    expect(screen.queryByTestId('composer-prompt')).toBeNull();
+  });
+
+  it('US-PROMPT-02: saving answers it for the week; the question is not put in the story', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify(week()));
+    await openInApp({ about: 'p-dad', prompt: 'first-job' });
+    await write();
+    await waitFor(async () => expect((await kept()).week!.answered).toBe(true));
+    // What Home hadn't read yet isn't lost.
+    expect((await kept()).week!.hand).toEqual(week().week.hand);
+    expect(JSON.stringify(mockCreate.mock.calls[0][0])).not.toContain('first job');
+  });
+
+  it('US-PROMPT-02: saving without a question changes nothing', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify(week()));
+    await openInApp({ about: 'p-dad' });
+    await write();
+    expect(await kept()).toEqual(week());
+  });
+
+  it('US-PROMPT-02: it is the saved story’s question that counts, not the latest link’s', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify(week()));
+    const show = await openInApp({ about: 'p-dad', prompt: 'first-job' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He mended bikes.');
+    // US-OFFLINE-02: "Write it down" on Home never costs the story being typed.
+    await show({ about: 'p-dad', prompt: 'song' });
+    expect(screen.getByTestId('composer-prompt')).toHaveTextContent('What song makes you think of Dad?');
+    await fireEvent.press(await screen.findByRole('button', { name: 'He mended bikes. About Dad' }));
+    expect(body()).toBe('He mended bikes.');
+    expect(screen.getByTestId('composer-prompt')).toHaveTextContent("What was Dad's first job?");
+    await tapSave();
+    await waitFor(async () => expect((await kept()).week!.answered).toBe(true));
+    expect((await kept()).asked).toEqual(['p-dad:first-job']);
+  });
+
+  it('US-PROMPT-02: an answer begun in an earlier week leaves this week’s question', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify(week()));
+    await openInApp({ about: 'p-dad', prompt: 'advice' });
+    await write();
+    await waitFor(async () => expect((await kept()).asked).toContain('p-dad:advice'));
+    expect((await kept()).week!.answered).toBe(false);
   });
 });
 

@@ -26,6 +26,10 @@ export const keys = {
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
   waiting: ['waiting'] as const,
+  /** Who my Home doesn't bring up. */
+  homeQuiet: ['home-quiet'] as const,
+  /** The older story Home may show. With no day, any day's. Under ['stories'], so story changes refresh it. */
+  thisMonth: (today?: string) => (today ? (['stories', 'this-month', today] as const) : (['stories', 'this-month'] as const)),
   /** How to open a photo (src/photos/usePhotoUrl.ts). With no id, every photo: pull to refresh and "Try again". */
   photo: (id?: string, size?: PhotoSize) => (id ? (['photo', id, size] as const) : (['photo'] as const)),
   /** A person's whole book (person/[id]/book). With no id, every book. */
@@ -306,7 +310,9 @@ export function useCancelOffer() {
 }
 
 // Accepting can change which profiles and stories I see, and who I am.
-const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book(), keys.me];
+const everything = (): QueryKey[] => [
+  keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book(), keys.me, keys.homeQuiet,
+];
 
 export function useRespondOffer() {
   const { api } = useApis();
@@ -361,7 +367,7 @@ export function useSetRemembered() {
   return useInvalidating(
     ({ profileId, remembered, year }: { profileId: string; remembered: boolean; year?: number | null }) =>
       api.setRemembered(profileId, remembered, year),
-    ({ profileId }) => [...profileKeys(profileId), ['remembered', profileId]],
+    ({ profileId }) => [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet],
   );
 }
 
@@ -462,5 +468,69 @@ export function useErasePage() {
   return useInvalidating(
     (profileId: string) => api.erasePage(profileId),
     () => [accountClosureKey, keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
+  );
+}
+
+/** Who my Home doesn't bring up (US-RESURF-04): page ids. */
+export function useHomeQuiet() {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.homeQuiet, queryFn: () => api.homeQuiet() });
+}
+
+/**
+ * One story from this month in an earlier year, or null (US-RESURF-01). An
+ * extra: it is tried once, so a failure doesn't hold up what shows instead.
+ */
+export function useStoryFromThisMonth(today: string, enabled: boolean) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.thisMonth(today), queryFn: () => api.storyFromThisMonth(today), enabled, retry: false });
+}
+
+/**
+ * Whether my Home brings someone up. `beforeRefresh` runs once the server has
+ * said yes and before anything reloads: the card marks the month done there,
+ * or the server's next pick would flash up in the same place. The person is
+ * already on the quiet list by then, so no question names them meanwhile.
+ * The feed doesn't change, so it isn't reloaded.
+ */
+export function useSetHomeQuiet(beforeRefresh?: () => Promise<unknown>) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ profileId, quiet }: { profileId: string; quiet: boolean }) => api.setHomeQuiet(profileId, quiet),
+    onSuccess: async (_, { profileId, quiet }) => {
+      // An answer from before the change must not put it back.
+      await client.cancelQueries({ queryKey: keys.homeQuiet });
+      client.setQueryData<string[]>(keys.homeQuiet, (ids) => ids && [...ids.filter((id) => id !== profileId), ...(quiet ? [profileId] : [])]);
+      await beforeRefresh?.();
+      void client.invalidateQueries({ queryKey: keys.homeQuiet });
+      void client.invalidateQueries({ queryKey: keys.thisMonth() });
+    },
+  });
+}
+
+/** My Home doesn't bring this story up again. `beforeRefresh`: as for useSetHomeQuiet. */
+export function useDontBringBack(beforeRefresh?: () => Promise<unknown>) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (storyId: string) => api.dontBringBack(storyId),
+    onSuccess: async () => {
+      await beforeRefresh?.();
+      void client.invalidateQueries({ queryKey: keys.thisMonth() });
+    },
+  });
+}
+
+/** Change my name (US-SELF-03). It shows at once; everywhere else that says it reloads behind it. */
+export function useSetMyName() {
+  const { api } = useApis();
+  return useInvalidating(
+    (name: string) => api.setMyName(name),
+    (_name, client, me) => {
+      client.setQueryData(keys.me, me);
+      return [keys.me, ...profileKeys(), ['profile'], keys.stories(), ['story'], ['history'], keys.book(), keys.waiting, ['connections']];
+    },
+    () => [],
   );
 }

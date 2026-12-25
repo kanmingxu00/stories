@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useMe, useProfiles, useWaiting } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
+import { ChangeName } from '@/ui/ChangeName';
 import { Button, Card, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { PeopleSection } from '@/ui/PersonRow';
@@ -36,6 +37,8 @@ export default function YouScreen() {
 
       <View style={{ gap: space.sm }}>
         <SectionHeader title="Account" />
+        <ChangeName />
+        <Button testID="save-copy" kind="secondary" label="Save a copy of your stories" onPress={() => router.push('/save-copy')} />
         {/* Always here: a second story can come with a code when Home is no longer empty (NEW-7). */}
         <Button testID="you-have-a-code" kind="ghost" small label="Have a code?" onPress={() => router.push('/invite/code')} />
         <Button

@@ -6,10 +6,11 @@ import { Pressable, View } from 'react-native';
 import { useProfiles, useStories } from '@/api/hooks';
 import { AboutYou } from '@/ui/AboutYou';
 import { Button, Screen } from '@/ui/components';
-import { NextStep, StarterQuestion } from '@/ui/NextStory';
+import { StarterQuestion } from '@/ui/NextStory';
 import { ReaderNext, storyToAddTo } from '@/ui/ReaderNext';
 import { StoryList } from '@/ui/story';
 import { useTheme } from '@/ui/theme';
+import { ThisWeek } from '@/ui/ThisWeek';
 import { WaitingBanner } from '@/ui/Waiting';
 
 /** Beside the title; finding a person or a story lives in Search (RD-01). */
@@ -51,14 +52,15 @@ export default function HomeScreen() {
   // own yet: they are asked for their memory of the newest one, or, once they've
   // added it, get a way into a first story (NEW-5, ACT-R4-07).
   const nobodyYet = !!profiles.data && !profiles.data.some((p) => !p.isSelf);
-  // At most two modules before the feed (VC-R4-10): the next step only shows
-  // when neither the waiting banner nor About you does; the one way in for
-  // someone with nobody yet gives way only to both together.
+  // At most two modules before the feed (VC-R4-10), so one place is left for
+  // this: it gives way only to the waiting banner and About you together. A
+  // request that waits for weeks doesn't switch the question off.
   const toAddTo = storyToAddTo(stories.data?.pages.flatMap((p) => p.items) ?? []);
   let next = null;
-  if (hasStories && nobodyYet && !(bannerShown && aboutYouShown)) {
-    next = toAddTo ? <ReaderNext story={toAddTo} /> : <StarterQuestion compact />;
-  } else if (hasStories && !nobodyYet && !bannerShown && !aboutYouShown) next = <NextStep />;
+  if (hasStories && !(bannerShown && aboutYouShown)) {
+    if (!nobodyYet) next = <ThisWeek quietWhenBusy={bannerShown || aboutYouShown} />;
+    else next = toAddTo ? <ReaderNext story={toAddTo} /> : <StarterQuestion compact />;
+  }
 
   return (
     <Screen tab title="Stories" titleAction={<SearchButton />} onRefresh={() => stories.refetch()}>
