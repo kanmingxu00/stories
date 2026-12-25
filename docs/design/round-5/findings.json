@@ -1,0 +1,660 @@
+[
+ {
+  "id": "SEC-1",
+  "title": "Auth config lets anyone sign up as any email without proving it, then take the \"this is you\" page waiting for that email",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/config.toml:222",
+   "/Users/kanmingxu/projects/stories/supabase/config.toml:227",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213010300_account_closure.sql:57",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212000200_offers_and_paging.sql:55",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212000200_offers_and_paging.sql:124"
+  ],
+  "scenario": "Alex offers Dad's page to walter@example.com. An attacker who knows or guesses that address skips the app and calls the public Auth endpoint POST /auth/v1/signup with that email and a password of their own. Confirmation is off, so Auth treats the email as confirmed and returns a session without sending a code. The attacker calls api.waiting(), then api.complete_onboarding(name, null, offer id). They now own Dad's page, can read every story about him, and can remove the other helpers. The same route takes helper and hand-over offers, and squats addresses before their real owners join. The app's emailed-code screen is only a client-side check.",
+  "evidence": "config.toml:227 has enable_confirmations = false with email sign-up on. The running Auth server agrees: GET /auth/v1/settings returns \"mailer_autoconfirm\":true, \"disable_signup\":false, \"email\":true, and the auth container has GOTRUE_MAILER_AUTOCONFIRM=true. In SQL, every offer check trusts app.my_email(), which reads auth.users.email and never checks email_confirmed_at. Rolled-back probe: a user row with email victim@x.test and email_confirmed_at NULL saw the offer, onboarded with it, became owner of the page and read 'uncle secret ...'. Limits: I did not call /signup, because that would write to the database, so the password step is inferred from the live settings. Only the local stack exists today, so the exposure starts if this config is used for a hosted project.",
+  "fix": "Set enable_confirmations = true in supabase/config.toml and e2e/supabase/config.toml. The confirmation template already points at the same code email, so sign-up by code should look the same; run the e2e sign-up tests to confirm. In a new migration, make app.my_email() return null unless email_confirmed_at is not null. Turning confirmations on is the essential half, because auto-confirm fills that column. Add a pgTAP test for the unconfirmed case and an integration test that a password sign-up yields no session.",
+  "severity": "major",
+  "verified": "Confirmed. supabase/config.toml [auth.email] has enable_signup = true and enable_confirmations = false, and e2e/supabase/config.toml:230 matches. The live /auth/v1/settings returns mailer_autoconfirm:true, email:true, disable_signup:false, and the auth container has GOTRUE_MAILER_AUTOCONFIRM=true. The last app.my_email() reads auth.users.email with no confirmation check. Rolled-back probe: a user with email_confirmed_at NULL called complete_onboarding with the claim offer, became the page's owner and read 'uncle secret ...'. The app itself only uses signInWithOtp/verifyOtp (src/api/supabase.ts:158,162), so password sign-up is an unused door. Not tested: I did not call POST /signup because it would write to the database, so that step is inferred from the settings. Severity lowered from blocking to major: only a local stack exists (decisions.md, 'No hosted project'), so nobody is exposed today. It must be fixed before any hosted project.",
+  "verified_fix": "Partly right, and possibly not enough. Do set enable_confirmations = true in both config files and make app.my_email() require email_confirmed_at. The pgTAP fixtures insert auth.users without email_confirmed_at, so every offer test needs that column set. Remaining hole, from my knowledge of GoTrue and not tested here: an attacker can sign up first with a password and leave the user unconfirmed. If the real person later confirms by code, the attacker's password may still work on that account. Close it on the server: since the app has only emailed codes, require the session's JWT 'amr' claim to include method 'otp' in app.current_account(), complete_onboarding, waiting and live_offer_for_me, and refuse password sessions. That holds even if the hosted Auth settings are wrong. Test fixtures then need an amr claim. Add integration tests that a password sign-up yields no usable session, and that a password set before confirmation cannot be used afterwards."
+ },
+ {
+  "id": "SEC-2",
+  "title": "Someone merely mentioned in a story can show it to their own connections by adding them as mentions (the refuted AUTH-1 claim is true)",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:29",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:61",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212050900_reconcile_decisions.sql:8",
+   "/Users/kanmingxu/projects/stories/docs/audits/2026-12-13-stories-improve.md:146"
+  ],
+  "scenario": "Anna writes a private story mentioning Sue. Sue is connected with Mal, whom Anna does not know. Sue is refused when she tries to share the story. She then edits it and adds @Mal. Mal becomes a full person in the story: he reads it and its whole history, can edit or delete it, and gets it on his page. Mal can then edit Sue out, and she loses access. Anna can no longer erase her own story, because it now counts three people.",
+  "evidence": "Rolled-back probe. Mal before: P0002. Sue calling share_story: 42501 'Only the teller's side can share this story.' Sue calling edit_story with @Mal added: OK. Mal's get_story access: 'coowner'. Mal's story_history returned all versions, including one Anna had already cut. Mal's edit dropping Sue: OK, and Sue then got P0002. Anna's purge_story: 22023 'Stories with three or more people need a removal request.' validate_draft guards only a change of teller. For a new mention it asks only whether the editor has a role on that page or is connected to it (line 61).\n\nJudged against decisions.md: 2026-11-26 (B6) says the teller's side widens and anyone in the story narrows. The 2026-12-13 authorship decision exists to stop a mentioned person sharing. The 2026-12-13 connection decision says a connection may edit, but nowhere says a non-teller may bring in their own connections. The behaviour contradicts the audience rule. The stated reason for refuting it ('the authorship rules already refuse both') is wrong.",
+  "fix": "In app.validate_draft, when p_prev_teller is not null and the actor has no role on it, refuse any mention not in p_prev_people that is allowed only through is_connected_self. Suggested message: 'Only whoever tells this story can add someone new to it.' This needs no decision reversed. The stricter version, also refusing pages the editor looks after, is cleaner because those pages can have other helpers. It would change the 'add mentions' row in docs/permissions.md, so record it as an owner decision. restore_version uses the same function and is covered. In the composer, hide the connected people for anyone not on the teller's side. Correct the AUTH-1 entry in the ledger.",
+  "severity": "major",
+  "verified": "Confirmed by rolled-back probe. Mal before: P0002. Sue, only mentioned: share_story gives 42501 'Only the teller's side can share this story.', but edit_story adding @Mal succeeds. Mal's access is then 'coowner', he reads the history, and he can edit Sue out (Sue then gets P0002). Anna's purge is refused with 'three or more people'. Cause: app.validate_draft (20261213030102) guards the teller change but accepts any new mention the editor has a role on or is connected with. This gets round B6 ('the teller's side can widen') and the purpose of the 2026-12-13 authorship decision. The ledger's reason for refuting AUTH-1 is wrong. Lowered from blocking to major: it takes a deliberate act by someone who can already read the story, it is not a default, and docs/permissions.md already lets a co-owner add pages they look after, whose helpers then read too.",
+  "verified_fix": "Right. In validate_draft, when p_prev_teller is not null and the actor has no role on it, refuse any mention not in p_prev_people that is allowed only through is_connected_self. That reverses no decision and also covers restore_version. Memories use validate_memory and are unaffected. Hide connected people in edit.tsx for anyone not on the teller's side. Extending the refusal to pages the editor looks after changes the 'add mentions' row in docs/permissions.md, so it needs the owner's yes; I would recommend it, because those pages can have helpers the teller doesn't know. Add pgTAP tests for edit and restore, and correct the AUTH-1 ledger line."
+ },
+ {
+  "id": "SEC-3",
+  "title": "Accepting \"this is you\" gives the previous owner and other helpers every story that had been shared privately with the claimant",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:199",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:215",
+   "/Users/kanmingxu/projects/stories/src/ui/Waiting.tsx"
+  ],
+  "scenario": "Sue shares a private story with Walter, for example one about Anna. Anna cannot see it. Anna looks after a page called Dad and offers it to Walter as \"this is you\", with 'keep me as a helper' on, which is the default. Walter taps That's me. His shared stories are copied onto the Dad page, where Anna is now a helper, so Sue's story appears in Anna's feed and search. Neither Sue nor Walter is told. Any other existing helper of Dad gets it too.",
+  "evidence": "Rolled-back probe. Anna before the claim: get_story gave P0002. After Walter's respond_offer(true): Anna's get_story returned 'reader private from anna ...', and api.search_stories('private') returned the story to her. The cause is the insert into app.story_audience for p_profile in adopt_self, combined with story_access letting every owner or helper of an audience page read. The decisions say shares 'follow them' to the claimed page, but not that the page's helpers gain them. The offer card says only '<name> stays on to help.' This breaks the rule that nothing widens who can see a story by default.",
+  "fix": "Keep the access with the person, not the page. The narrowest fix is to give story_audience an optional account_id, set for rows moved by adopt_self, and have story_access, list_stories, search_stories and story_shared_by honour such a row only for that account. If a schema change is unwanted, move the shares only when nobody but the claimant will have access to the page after the claim. Otherwise leave them on the old page and keep that page. Add a pgTAP test that a kept helper cannot open a story shared with the claimant before the claim.",
+  "severity": "blocking",
+  "verified": "Confirmed by rolled-back probe. Sue shares a story with Walter. Anna's get_story before the claim: P0002. Walter accepts Anna's 'this is you' offer with keep_sender at its default of true. Anna's get_story then returns the full body, and api.search_stories('private') returns the story to her with access 'reader'. Cause: app.adopt_self inserts story_audience rows for the claimed page, and story_access lets every owner or helper of an audience page read. offerMeaning in src/ui/Waiting.tsx says only '<name> stays on to help.' The 2026-11-26 decision says shares follow the person, not that the page's helpers gain them. Blocking stands: a default, silent widening breaks a hard limit. It affects only people who already had an account and shares before claiming; claiming during sign-up has no earlier shares.",
+  "verified_fix": "The account_id approach is right and is the better option. Every reader of story_audience must honour it: story_access, list_stories, search_stories, story_shared_by, unshare/leave, erase_page_now, the closure functions and memory_people_for (through story_access). Set it only on rows moved by adopt_self. Decide what happens to such a row if the page later changes hands: it should stay with the account or end, never pass to the new owner. The fallback of keeping shares on the old page is weaker: the old page is no longer the person's own, so it can be handed over with its shares. Existing rows widened by past claims cannot be told apart reliably, so say so in the migration. Add pgTAP tests for a kept helper and for another existing helper. Build together with SEC-4."
+ },
+ {
+  "id": "SEC-4",
+  "title": "After a claim, \"stop sharing\" leaves the person still able to read, through a second leftover share",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:215",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261126010000_teller_names_and_readers.sql:318"
+  ],
+  "scenario": "Sue shares a story with Walter, and he adds his memory to it. Later he claims his Dad page. His old page is kept because it tells a memory, and his shares are copied rather than moved. The story is now shared with two pages, both Walter's, listed to Sue as 'walter' and 'Dad'. Sue stops sharing with 'Dad' and believes she is done. Walter can still open the story. A reader who leaves the story also keeps access the same way. The old page is no longer his own page, so he can hand it over, and its shares go with it.",
+  "evidence": "Rolled-back probe. After the claim, api.story_audience returned two rows with two profile ids, 'walter' and 'Dad'. unshare_story for the Dad page: OK. Walter's get_story access afterwards: 'reader'. adopt_self inserts new audience rows and removes the old ones only by deleting the old page, which it skips when that page has any story_involvement. Keeping pages that only tell memories was introduced on 2026-12-13 (ACT-R4-02).",
+  "fix": "In adopt_self, delete the old page's story_audience rows after copying them, so shares move instead of doubling. Design this together with SEC-3. In the same migration, clean up existing doubles: where one account owns two audience pages of a story and one is its self page, delete the other row. Test unshare and leave after a claim by someone who has added a memory.",
+  "severity": "major",
+  "verified": "Confirmed by rolled-back probe. Walter, a reader, adds a memory and then claims Dad. api.story_audience then lists two rows, 'walter' and 'Dad'. Sue's unshare_story for Dad succeeds, yet Walter's access is still 'reader'. Without a memory the old page is deleted, one row remains and unshare works, so the bug needs the kept-page path from ACT-R4-02. It is narrow, but 'stop sharing' silently failing is a consent failure. Sue does see both rows, so she can remove the second if she realises it is the same person.",
+  "verified_fix": "The goal is right, but the fix as written causes a new bug. I patched adopt_self inside a rolled-back transaction to delete the old page's audience rows right after copying them. Walter's access ended correctly after unshare, but Sue lost Walter's memory (P0002) as soon as he claimed. respond_offer calls adopt_self before give_profile, so when the delete trigger recomputes the memory's people, the teller has no route to the original yet and the memory collapses to its teller alone. Deleting the old rows after the ownership change worked: Sue still read the memory, and unshare ended Walter's access. So move the shares after give_profile, or recompute the memories afterwards. With SEC-3's account_id rows, make sure the moved row gives access before the old one is deleted. The clean-up of existing doubles is fine. Test that the memory's audience is the same before and after the claim."
+ },
+ {
+  "id": "SEC-5",
+  "title": "Anyone newly mentioned can read words the writer removed before adding them",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261126010000_teller_names_and_readers.sql:185",
+   "/Users/kanmingxu/projects/stories/docs/decisions.md:70"
+  ],
+  "scenario": "Anna drafts a story with a hurtful line about Mal, thinks better of it, removes the line and then mentions Mal. The composer tells her the people in the story can see it. Mal opens History and reads the removed line. The same happens to a new helper of any page in the story, and to someone who claims a page.",
+  "evidence": "In the SEC-2 probe, Mal was added only in version 3, yet his api.story_history returned all three bodies, including version 1's 'SECRET-CUT about @[Sue]'. story_history returns every version to any coowner without checking whether their page was in that version. Decision item 5 (2026-11-25) says it 'confirms proposal (c)', and proposal (c) in 2026-10-30 reads 'a profile sees only versions it appears in'. The older 2026-10-30 line says owners and managers see the full history, so the docs conflict, but the later, confirmed decision is not what is built. Mentioning connections (2026-12-13) now exposes this to other people's real accounts.",
+  "fix": "In api.story_history, return a content version only if the caller has a role on that version's teller_profile_id or on one of app.mentioned_ids(v.body). Deletion entries can stay, as they carry no words. Apply the same check to p_version in restore_version, answering as for a missing version. The writer, on the teller's side, still sees everything. For memories, always allow the teller's side. Update the US-MANAGE and US-VERSION criteria and record how the two dated lines are reconciled.",
+  "severity": "major",
+  "verified": "Confirmed. In the probe Mal was added in version 3 and api.story_history gave him all three bodies, including version 1's 'SECRETCUT ...'. The last definition (20261126010000) returns every version to any co-owner. The policy is less clear than claimed: 2026-10-30 says owners and managers 'see the full version history', docs/permissions.md marks it allowed, and item 5 (2026-11-25) confirms proposal (c) mainly for people edited out, as US-VERSION-11 shows. So this is a decided direction not yet built, plus a real privacy harm for newly mentioned people, rather than a plain breach.",
+  "verified_fix": "Broadly right: return a content version only if the caller has a role on that version's teller or on someone mentioned in it, and apply the same check to p_version in restore_version. Adjustments: also let the current teller's side see everything, so a change of teller doesn't hide the writer's own drafts. For memories use the teller's side, since story_people there comes from the original. Null restoredFromNumber when it points to a hidden version, and make sure the history screen copes with gaps in numbering and with versionCount being larger than the list. Someone who claims a page, or a new helper, will still see old versions that name that page; that is consistent with (c) but should be stated. Because it narrows the 2026-10-30 line, record the reconciliation in decisions.md. Giving edited-out people read access (the other half of US-VERSION-11) is separate work."
+ },
+ {
+  "id": "SEC-6",
+  "title": "A mentioned person can erase the writer's two-person story at once, with no notice and no way back (the refuted AUTH-2 claim is true)",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:121",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:129",
+   "/Users/kanmingxu/projects/stories/docs/decisions.md:73"
+  ],
+  "scenario": "Anna writes a story mentioning only her connection Sue. Sue, or a helper of Sue's page, deletes it and then erases it in two calls. Every version is gone immediately. Anna is told nothing, and the story answers as if it never existed.",
+  "evidence": "Rolled-back probe. Sue called delete_story, then purge_story: OK. Anna's get_story: P0002 'This story isn't available.', and api.waiting() had nothing for her. may_change_story returns true for every coowner of a non-memory story, and purge_story checks only that removal_count is 2 or less.\n\nJudged against decisions.md: one side being able to erase is intended (2026-10-30 'One party can wipe', and 2026-11-25 item 8 'They cannot veto'), so a veto would reverse a decision. Item 8 also promises that the other side is notified and the erase runs after 30 days. Neither exists, and US-DELETE-09 lists them as MVP and Planned. The 2026-12-12 wording 'erases the story now' describes today's behaviour and does not say it replaces item 8. Connection mentions have since extended this power to people outside the writer's household.",
+  "fix": "Without touching the decision, build item 8's safeguard: purge_story sets purge_after = now() + 30 days, the story stays deleted for everyone, only the person who started it can undo, the other side is told once, and the existing pg_cron job finishes it. If that is too much for this round, ask the owner whether until then only the teller's side may erase immediately while everyone else can still delete or keep it off their page. That interim rule narrows a dated decision, so it needs the owner's yes. Correct the AUTH-2 entry in the ledger.",
+  "severity": "major",
+  "verified": "Confirmed by rolled-back probe. Sue, only mentioned, called delete_story and purge_story: both OK. Anna's get_story then gives P0002 and api.waiting() is empty. may_change_story is true for every co-owner of a non-memory story, and removal_count is 2. One side being able to erase is decided (2026-10-30, and item 8 says 'They cannot veto'), but item 8's notice and 30-day window are not built. This is a known gap, not a new discovery: US-DELETE-09 is Planned and the docs/user-stories.md gap table row 13 is Open. What is new is that mentioning connections extends the power to other households, and that the ledger wrongly says authorship rules refuse it.",
+  "verified_fix": "Right: build item 8 (purge_after = now() + 30 days, only the person who started it can undo, the other side told once, finished by a daily job). Details to settle: while a purge is pending, restore_version must be refused to everyone except the starter's undo (A3), and edit and share must be refused too. The other side keeps history access. If nobody else looks after any page in the story there is no one to notify. The confirmation text (src/domain/audience.ts purgeWarning, 'erases ... now') and the 2026-12-12 wording entry must change with it. erase_page and account closure stay on their own paths. The interim rule that only the teller's side may erase does narrow a dated decision and needs the owner's yes. Correct the AUTH-2 ledger line."
+ },
+ {
+  "id": "SEC-7",
+  "title": "One helper can permanently erase stories about someone who has died",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:121",
+   "/Users/kanmingxu/projects/stories/docs/decisions.md:85"
+  ],
+  "scenario": "Anna writes a story about Grandma, whose page is marked as remembered. A cousin who helps look after Grandma's page deletes the story and erases it. Anna, who wrote it and owns the page, loses it permanently and is not told.",
+  "evidence": "Rolled-back probe. Grandma's page was marked with set_remembered(true, 2020), and Mal was only a helper. Mal called delete_story, then purge_story: OK, and count(*) from app.stories for that id was 0. Neither purge_story nor removal_count looks at profiles.remembered_at. Decision A4 (2026-11-25, later) says: 'Stories involving a profile marked as passed away cannot be permanently deleted by one party ... purge needs every involved profile's side to agree.' The marker shipped on 2026-12-12 without this rule. docs/user-stories.md:1695 still calls the question open and cites only item 8, so it is out of date against A4.",
+  "fix": "In api.purge_story, refuse when any page in app.story_involvement for the story is remembered, unless the caller has a role on every involved page that someone still looks after. Suggested message: 'This story is about someone who has died, so it can't be erased by one person. It stays deleted.' Give story_json.canPurge the same condition through a shared helper so the button disappears. Hiding by delete stays available. Decide whether erase_page, which has its own path, should follow A4 too. Update user-stories.md:1695.",
+  "severity": "major",
+  "verified": "Confirmed by rolled-back probe. Anna's story mentions Grandma, marked with set_remembered(true, 2020). Mal, only a helper on Grandma's page, called delete_story then purge_story: both OK, and count(*) in app.stories for it was 0. purge_story and removal_count never look at profiles.remembered_at. Decision A4 (2026-11-25, later) says such stories 'cannot be permanently deleted by one party' and purge needs every involved profile's side to agree. The marker shipped on 2026-12-12 without it. US-MEMORIAL-06 still lists the question as open and cites only item 8, so that doc is out of date.",
+  "verified_fix": "Right in principle, with one correction. Using app.story_involvement for every story would break a dated decision: a memory's involvement includes the original's people, so a writer could no longer erase their own memory whenever the original mentions someone who has died, against FN-R4-04 (2026-12-13). Use the same people as app.removal_count: for a memory, its teller plus the pages mentioned in the memory itself. 'A role on every involved page that someone still looks after' is a fair reading of A4 until an agreement flow exists; it keeps the ability for someone who writes as themselves and looks after Grandma. Put the rule in one shared helper used by purge_story and story_json.canPurge. The deleted-story screen shows 'three or more people need a removal request' whenever canPurge is false (src/app/story/[id]/index.tsx:104), so return a reason and show the right sentence. Leave erase_page for an owner decision, and update US-MEMORIAL-06."
+ },
+ {
+  "id": "SEC-8",
+  "title": "Deleted stories still give readers the teller, the people and the date",
+  "files": [
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:138",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212060100_memory_fixes.sql:280",
+   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212060100_memory_fixes.sql:317"
+  ],
+  "scenario": "Sue deletes a story she had shared with Anna. Anna, only a reader, calls the API directly. get_story still names who told it and everyone in it. Listing with p_sort='occurred' and p_limit=1 returns a paging cursor holding the exact date the story happened.",
+  "evidence": "Rolled-back probe after deletion, called as the reader. title, occurred and tellerProfileId were null, but people returned [{displayName 'sue', isTeller true}, {displayName 'Bea', isTeller false}] with their page ids. list_stories(null,null,'occurred','asc',null,1) returned nextCursor {\"k\": 19740602, ...} for that isDeleted item, though the story's date of 2 June 1974 is meant to be withheld. Decision item 8, recorded as implemented on 2026-11-26, says deleted stories come back with 'no title, body, date or teller'. The impact is small because the reader could see all this before the deletion.",
+  "fix": "In app.story_json, when the story is deleted, return people as [] to readers, and drop isTeller for everyone in a deleted story. In list_stories, use the 'no date' sort key for deleted stories, in both the ordering and the cursor, when sorting by when it happened. Check that the deleted-story row in the app does not rely on people for readers.",
+  "severity": "minor",
+  "verified": "Confirmed by rolled-back probe, called as a reader after deletion. get_story returned title, body, occurred and tellerProfileId as null, but people still held [{displayName 'sue', isTeller true}, {displayName 'Bea', isTeller false}] with page ids. list_stories sorted by 'occurred' with limit 1 returned nextCursor {\"k\": 19740602, ...}. The app shows a reader none of this ('This story has been deleted.'), so it is reachable only by direct API calls, by someone who could already read the story. Also found: for that reader the same JSON says canPurge: true, because may_change_story is true for any non-memory story. The server still refuses the purge in lock_story, so this is a wrong flag, not a hole.",
+  "verified_fix": "Right. For readers of a deleted story return people as []; for co-owners keep people (A5 allows showing who was involved) but set isTeller to false rather than dropping it, so the client type holds. Also null writerIsTeller, which hints at the teller. In list_stories use the undated key for deleted stories in the sort, the comparison and the cursor together, or paging will skip or repeat rows. While there, make canPurge require access 'coowner'. Low priority: fold it into the migration that already replaces story_json."
+ },
+ {
+  "id": "REL-1",
+  "title": "A story being written is silently wiped by the app's own 'Write a story about X' buttons, and is lost if iOS ends the app",
+  "files": [
+   "src/app/(tabs)/create.tsx",
+   "src/ui/StoryComposer.tsx",
+   "src/app/person/[id]/index.tsx",
+   "src/app/person/new.tsx",
+   "src/ui/NextStory.tsx"
+  ],
+  "scenario": "Alex types three paragraphs in Write, switches to Dad's page to check a detail, then taps 'Write a story about Dad' (or Home's 'Write a story about Grandma', or adds a person from Search). The Write tab opens with an empty composer and the paragraphs are gone, with no question asked. Separately, if Alex takes a call and iOS ends the app in the background, or the session ends, the draft is also gone, because nothing is stored on the device.",
+  "evidence": "create.tsx:29-33: any new about/teller/prompt link bumps seed.n. create.tsx:70 uses `key={`${seed.n}-${teller}-${about?.id ?? ''}`}`, so the StoryComposer remounts and all of its useState text is dropped. There is no dirty check: create.tsx does not pass onDirtyChange, and only story/[id]/memory.tsx does. person/new.tsx always pushes /create?about= after saving. All composer text is component state (StoryComposer.tsx, title/plain/mentions/occurred); no AsyncStorage draft exists anywhere in src. docs/user-stories.md US-OFFLINE-02 'My draft survives' is priority MVP, status New, and ux-evaluation D10 level 3 says 'A draft is never lost'. Read from code, not run on a simulator.",
+  "fix": "Track dirty in CreateScreen. If a new seed arrives while the draft has words, ask 'Keep writing / Start a new story' and apply the seed only on the second choice. Save the draft (title, plain, mentions, teller, occurred) to AsyncStorage under an account-scoped key, debounced and on AppState inactive. Restore it on mount, and clear it on successful save, on discard and on sign-out (US-OFFLINE-02 requires removal at sign-out). Add an RNTL test for each path.",
+  "severity": "major",
+  "verified": "Confirmed by code reading, with one correction to the mechanism; not run on a simulator. create.tsx bumps seed.n for any new about/teller/prompt link and keys StoryComposer on it. All draft text is useState, there is no dirty check, and AsyncStorage in src holds no draft. US-OFFLINE-02 is MVP / New. Home's 'Write a story about X' (NextStory.tsx:29) and person/new (dismiss, then push) act inside the existing tabs, so they really wipe the draft. From Dad's page it differs. person/[id] sits in the root stack, and expo-router 58's resolveNavigationDestination stops at the root when the focused route is not (tabs). StackRouter then handles PUSH by adding a new route, so a SECOND (tabs) instance with an empty Write tab opens. The old draft is still mounted underneath, reachable only by going back, so to Alex it looks lost. Process death or session end loses the draft in every case.",
+  "verified_fix": "Right direction, but incomplete. (1) Stop person/[id] and the 'Write another story' button on a story page from stacking a second (tabs): return to the existing tabs first (router.dismissAll() or dismissTo), then open Write. Otherwise two composers share one draft key and overwrite each other, and the 'Keep writing / Start a new story' question never fires. (2) Ask only when words beyond the prefilled '@Dad ' exist. (3) Persist draft, seed and prompt together under an account-scoped key, and wait for the read before mounting the composer. (4) On restore, drop a teller or mention the account can no longer use. (5) Clear on save, discard and every sign-out path, including a session that ends by itself. Edit and memory sheets need their own keys or stay out of scope."
+ },
+ {
+  "id": "REL-2",
+  "title": "Two people with the same nickname collapse into one: the second mention is saved as the first person",
+  "files": [
+   "src/domain/mentions.ts",
+   "src/ui/StoryComposer.tsx"
+  ],
+  "scenario": "Alex has two grandmothers, both labelled 'Grandma'. She writes '@Grandma met @Grandma' and picks June, then Rosa. Both mentions are saved as June: Rosa is not in the story, it never appears on her page, and whoever looks after Rosa can't see it. It also damages existing stories: if a saved body has two different people shown as '@Mom', fixing a typo and saving silently replaces the second person with the first and removes the second person's side from the story.",
+  "evidence": "mentions.ts:64-65 builds `byDisplay` and keeps only the first mention per display text; serialize (line 71) then looks people up by text alone. I ran the module. serialize('@Grandma met @Grandma ', [{A,'Grandma'},{B,'Grandma'}]) gives '@[Grandma](p:A) met @[Grandma](p:A) '. deserialize then serialize of '@[Mom](p:A) called @[Mom](p:B).' gives '@[Mom](p:A) called @[Mom](p:A).'. The picker inserts nameOf(p), which is the label (StoryComposer.tsx pickProfile), and api.set_label has no uniqueness check. app.set_story_people rebuilds story_people from the mentions on each save, so the dropped person loses the story.",
+  "fix": "Bind mentions to position rather than text: keep start/end ranges per mention and shift them on each text change. A smaller fix: when a picked display already belongs to another profileId in the draft, insert a distinct display (the person's full name, e.g. '@Rosa Diaz'), and have deserialize disambiguate the same way when two ids share a display. Add round-trip tests with equal displays.",
+  "severity": "major",
+  "verified": "Ran src/domain/mentions.ts. '@Grandma met @Grandma ' with A and B serializes to A twice. deserialize then serialize of '@[Mom](p:A) called @[Mom](p:B).' gives A twice. api.set_label (live definition) has no uniqueness check, and app.set_story_people deletes and rebuilds the people from the mentions. Worse than reported: picked mentions are never removed when their text is deleted. If she picks June, deletes it and picks Rosa, '@Grandma baked' still saves as June (probed). The story then goes to whoever looks after June, who was not meant to see it, and not to Rosa's side. The 'About:' chip shows only the label, so nothing reveals the mistake. The picker also stays shut when '@Grandma' is typed in full a second time, because that display is already picked.",
+  "verified_fix": "The smaller fix is acceptable only with additions: drop mentions whose text is gone (or replace the old binding on a new pick), and reopen the picker when a typed display matches more than one person. When two ids share a display, use the full name for the second, and a further distinguisher if full names match too. Disambiguating in deserialize changes the visible wording of a saved story just by editing it, so position-bound ranges are the better fix, at least for loaded bodies. Show 'Grandma · Rosa Diaz' in the About chips when labels clash. Test equal displays, delete-and-repick, and the load/save round trip."
+ },
+ {
+  "id": "REL-3",
+  "title": "Edit story closes with a swipe or Cancel and throws away the changes without asking",
+  "files": [
+   "src/app/story/[id]/edit.tsx",
+   "src/ui/modal.tsx"
+  ],
+  "scenario": "Walter (71) spends ten minutes adding to a story in the Edit sheet. He pulls down to scroll to the top, or taps Cancel meaning to close the keyboard. The sheet closes and everything he added is gone. Adding a memory asks 'Discard this memory?' in the same situation; editing does not.",
+  "evidence": "edit.tsx:81-101 renders StoryComposer without onDirtyChange, and the screen never calls usePreventRemove. memory.tsx uses both. _layout.tsx registers story/[id]/edit with modalOptions('Edit story'), a swipe-dismissable `presentation: 'modal'` whose CancelButton calls router.back() directly (modal.tsx). Screenshot default/24-edit.png shows the sheet and Cancel. The 2026-12-12 improvement ledger listed 'swiping an edit sheet down discards typed text with no prompt'; the guard was only added to the memory sheet. Read from code, not run.",
+  "fix": "Move memory.tsx's guard into a shared hook (useDiscardGuard) and use it in edit.tsx with 'Discard your changes?' / 'Keep writing' / 'Discard'. Call allowLeaving() before router.back() after a successful save. Count date, teller and mention changes as dirty here, not just title and body.",
+  "severity": "major",
+  "verified": "edit.tsx renders StoryComposer with no onDirtyChange and no usePreventRemove; memory.tsx has both. _layout.tsx registers edit with modalOptions('Edit story'), presentation 'modal', and CancelButton calls router.back() directly. 24-edit.png shows the sheet with Cancel. No decision in docs/decisions.md says edits should close silently. Confirmed from code, not run.",
+  "verified_fix": "Yes. Share the memory.tsx guard as a hook, and call setDirty(false) and allowLeaving() before router.back() after a save. Edit needs a wider dirty check that includes teller, date and mentions (compare serialized body, not just plain text). Do not make that wider check fire for the memory sheet's starting values. Add tests for Cancel with changes, Cancel without changes, and save."
+ },
+ {
+  "id": "REL-4",
+  "title": "Words typed while 'Add as a new person' is saving are erased",
+  "files": [
+   "src/ui/StoryComposer.tsx",
+   "src/api/hooks.ts"
+  ],
+  "scenario": "On a slow connection Alex types '@Ray', taps '+ Add \"Ray\" as a new person' and carries on: ' taught me to drive in the old truck'. When the request finishes, the story snaps back to '@Ray ' and the sentence disappears.",
+  "evidence": "StoryComposer.tsx:167-173: createAndPick awaits onCreatePerson(name), then calls pick(id, name). pick is the closure from the render when the button was tapped, so `insertMention(plain, active.start, cursor, clean)` (line 157) and setPlain(next.plain) use the text from before the request. The TextInput has no `editable` guard while busy. The window is longer than one request: createProfile's mutateAsync also waits for the ['profiles'] refetch, because useInvalidating returns Promise.all(invalidateQueries) from onSuccess (hooks.ts:86). US-GHOST-05 requires 'the draft text is intact'. Read from code, not run.",
+  "fix": "Apply the result to the current text: use a ref or functional setPlain and replace the '@Ray' query only if it is still at active.start, keeping everything after it. Only move the cursor if the person has not typed since. Add a test with a deferred onCreatePerson and typing in between.",
+  "severity": "major",
+  "verified": "StoryComposer.tsx createAndPick awaits onCreatePerson, then calls the pick closure from the render when the button was tapped. That closure uses the old `plain`, `active` and `cursor`, and setPlain(next.plain) overwrites anything typed since. The body TextInput has no editable guard. The wait covers the create call plus the ['profiles'] refetch, since useInvalidating returns the invalidation promise. It contradicts US-GHOST-05 ('the draft text is intact'). The window is short on a good connection and long on a poor one. Confirmed from code, not run.",
+  "verified_fix": "Yes. Read the latest text from a ref and replace only the original '@Ray' at active.start if it is still there. If it is gone, leave the text alone and do not insert the mention. Keep the cursor offset if they typed on. Also hide the card while the request runs so it does not offer 'Ray taught' as another person (REL-8). The same loss exists during 'Saving…': the body stays editable, and words typed then vanish when the composer remounts, so make it non-editable while submitting."
+ },
+ {
+  "id": "REL-5",
+  "title": "Opening the app offline after an hour away shows a blank start, then the sign-in screen, as if signed out",
+  "files": [
+   "src/api/supabase.ts",
+   "src/auth/SessionProvider.tsx",
+   "src/app/(tabs)/you.tsx"
+  ],
+  "scenario": "Walter opens Stories at the lake with no signal, a day after last using it. The splash stays for about 25 seconds, then he gets 'Stories: Email me a code'. He was never signed out, but nothing says it is a connection problem, and asking for a code answers 'Network request failed'. Related: if the app was already open when the session expired offline, 'Yes, sign out' does nothing and says nothing, so the next person holding the phone still has his account.",
+  "evidence": "I ran the installed auth-js 2.118.0 with a stored expired session and a failing fetch. After 25.4 s it emitted INITIAL_SESSION null and getSession() returned null, while the session was still in storage. supabase.ts:169-175 (currentUserId, onChange) turns both into null and drops the error; SessionProvider.tsx then sets status 'signedOut', although it already has an 'error' state with 'Try again'. In the same run signOut() returned AuthRetryableFetchError and the session stayed stored. you.tsx:59 calls `auth.signOut()` with no catch, as do welcome.tsx:140 and _layout.tsx:163. With an unexpired token, offline sign-out did clear the session. The offline sendCode error text was the raw 'Network request failed'.",
+  "fix": "In AuthApi, tell 'no session' apart from 'could not refresh': when getSession returns a retryable fetch error, or INITIAL_SESSION is null while a session is still stored, report the offline state so SessionProvider shows 'Can't load your account' with Try again. Don't hold the splash for the whole retry. Make signOut always clear the local session (fall back to scope 'local', and remove the stored session if that also errors), and catch failures in the UI. Map auth network errors to the standard 'Can't reach the server' sentence.",
+  "severity": "major",
+  "verified": "Reproduced with the installed auth-js 2.118.0, a stored expired session and a failing fetch. INITIAL_SESSION null arrived at 25.4 s, and getSession returned null with AuthRetryableFetchError while the session was still in storage. signOut() returned the same error with the session kept. signInWithOtp gave the raw 'Network request failed'. supabase.ts currentUserId drops the error and onChange passes null, so SessionProvider sets 'signedOut'; _layout keeps the splash while 'loading'. you.tsx, and _layout's closing screen, call signOut with no catch.",
+  "verified_fix": "Mostly right, but scope 'local' does not help: I ran signOut({scope:'local'}) with the expired session offline and it also failed and left the session stored. Offline sign-out must remove the stored session key directly, tell SessionProvider the user is null (no SIGNED_OUT event fires), and clear the query cache. Stop auto-refresh first so an in-flight refresh cannot write the session back. The server-side refresh token stays valid until revoked; accept that. For startup, treat a retryable error with a stored session as the existing 'error' state, show it after a few seconds, and make Try again re-run the refresh. Only a real refusal of the refresh token should lead to sign-in."
+ },
+ {
+  "id": "REL-6",
+  "title": "A dropped response while saving creates the same story twice, and Save stays on 'Saving…' until every list has reloaded",
+  "files": [
+   "src/api/hooks.ts",
+   "src/api/supabase.ts",
+   "src/ui/StoryComposer.tsx"
+  ],
+  "scenario": "On a weak connection Alex taps Save. The server stores the story but the reply is lost. She sees \"Can't reach the server. Check your connection.\" with the text still there, taps Save again, and the family now has two copies in the feed. The same happens with a memory. Even when the save succeeds, the button stays on 'Saving…' while all open lists refetch, which invites people to quit and write it again.",
+  "evidence": "api.create_story (last definition, read from the running local database) inserts unconditionally and takes no client key; supabase.ts createStory sends only teller, title, body and date. StoryComposer.submit shows the error and re-enables Save. hooks.ts:86: `onSuccess: ... Promise.all(... invalidateQueries)`, which TanStack Query awaits before mutateAsync resolves, so navigation in create.tsx waits for the refetch of every mounted story list. Infinite lists refetch page by page: someone who has loaded 200 stories on Home waits for 10 sequential requests, plus up to 2 retries each when the signal is poor. Read from code, not reproduced over a real network.",
+  "fix": "New migration: give create_story and add_memory an optional p_client_id uuid, unique per account, that returns the existing story id when repeated. The composer generates one id per draft and keeps it across retries until success. In useInvalidating, start the invalidations without returning their promise, so the save resolves as soon as the server answers; check callers that rely on fresh data before navigating.",
+  "severity": "major",
+  "verified": "The live api.create_story and api.add_memory insert unconditionally, and neither takes a client key. createStory sends none, and StoryComposer.submit re-enables Save after a network error, so a lost reply followed by a second tap makes two stories. hooks.ts useInvalidating returns Promise.all(invalidateQueries), which the mutation awaits before mutateAsync resolves, so 'Saving…' lasts until active lists have refetched, page by page for infinite lists. Confirmed from code and live function definitions; the lost reply was not reproduced.",
+  "verified_fix": "The idea is right; two parts need changing. (1) If the text was edited between tries, returning the existing id would silently drop those edits. On a repeat with different content, save it as a new version through the normal edit path, or have the client compare and call edit_story. Scope the key to the account, enforce it with a unique index, and still run the access checks. Drop the old function signatures and re-grant, so PostgREST has no ambiguous overload. (2) Do not stop awaiting invalidations everywhere. person/new opens /create?about=<id> and needs the new person in ['profiles']; without it the composer opens blank, then remounts when the list arrives. Keep the wait (or setQueryData) for createProfile, and set the story in the cache for edits. Drop the wait for create story and memory only."
+ },
+ {
+  "id": "REL-7",
+  "title": "An invite opened before signing up is thrown away if the first accept fails on a bad connection",
+  "files": [
+   "src/auth/pendingInvite.ts",
+   "src/app/_layout.tsx"
+  ],
+  "scenario": "Priya opens a story link (or types the code from the message), signs up and enters her name. The signal drops at that moment. She sees \"Couldn't open the invite. Can't reach the server.\", taps OK and lands on an empty Home. The invite is no longer on her phone, so trying again or restarting does nothing; she has to find the message again or retype the code.",
+  "evidence": "pendingInvite.ts:137-141: acceptPendingInvite calls takePendingInvite(), which removes the token from memory and AsyncStorage, before the network call; on rejection it only runs fail(e.message). _layout.tsx turns that into an Alert with no retry. This contradicts the file's own header, which says the token is forgotten 'once taken (accepted or refused by the server)'; a network failure is neither. Repeating is safe: api.accept_story_invite and accept_story_invite_code take a row lock, and for someone who already has access a link that is still valid returns the story. The r4 activation audit noted the bare Alert, not the lost token.",
+  "fix": "Keep the token until the server has answered. Guard against a double accept with an in-flight flag, and clear it on success or on ApiError kinds invalid, forbidden or not_found. Keep it on network or unknown, and offer 'Try again' in the alert plus a retry on next launch. For a repeat after a lost reply, let the server return the story when the invite's accepted_by is the caller (new migration).",
+  "severity": "minor",
+  "verified": "pendingInvite.ts acceptPendingInvite calls takePendingInvite(), which clears memory and AsyncStorage, before the network call. A rejection only runs fail(message), shown as an Alert with no retry. This contradicts the file header ('accepted or refused by the server'). The live accept_story_invite refuses once accepted_at is set, even for the person who accepted it, so a retry after a lost reply reads 'expired or was already used'. Lowered to minor: the account must have loaded successfully just before, so the window is narrow, and the original message with the link or code still works.",
+  "verified_fix": "Yes. Keep the token until a definite server answer, use an in-flight guard, clear on success or invalid/forbidden/not_found, and keep it on network or unknown with 'Try again' in the alert. Clear it on sign-out so it is not accepted by the next account on the phone. The migration should return the story only when accepted_by is the caller AND app.story_access still allows it, so someone later removed gets the neutral message. Apply it to both the link and code functions, and do not count that repeat as a failed code try."
+ },
+ {
+  "id": "REL-8",
+  "title": "After picking someone, the next words reopen the picker and offer to add 'Dad went' as a new person",
+  "files": [
+   "src/domain/mentions.ts",
+   "src/ui/StoryComposer.tsx"
+  ],
+  "scenario": "Alex picks Dad and keeps typing. At '@Dad w' a card opens above the text, pushing it down, with '+ Add \"Dad w\" as a new person', then 'Dad went', then 'Dad went to'. It closes at the next word. This happens after a mention that ends in a single word, including the prefilled '@Dad ' from 'Write a story about Dad'. A stray tap creates a person called 'Dad went' and replaces the link to Dad, and there is no way to delete a person outside closing the account.",
+  "evidence": "I ran activeMentionQuery: '@Dad w' gives {query:'Dad w'}, '@Dad went' gives {query:'Dad went'}, '@Dad went to' gives {query:'Dad went to'}, and '@Dad went to the' gives null (the limit is three words). StoryComposer.tsx:130 only hides the picker when a picked display equals the whole query, so any following word reopens it. newName is then 'Dad went' and not `exact`, so the Add button shows. The existing composer tests type only up to the pick.",
+  "fix": "Treat the query as finished when it starts with an already picked display followed by a space or punctuation, unless a known person's name also starts with the full query (so '@Uncle Ray' still works after picking 'Uncle'). Add composer tests for '@Dad went' and for the prefilled opening.",
+  "severity": "major",
+  "verified": "Ran activeMentionQuery: '@Dad w', '@Dad went' and '@Dad went to' return those queries; '@Dad went to the' returns null; '@Dad, w' also returns a query. StoryComposer hides the picker only when a picked display equals the whole query. With no matching suggestion `exact` is false, so '+ Add “Dad went” as a new person' shows. Tapping it runs insertMention over '@Dad went', and the longer display wins in serialize, so the link to Dad is lost. 26-create-mention-picker.png shows the card above the text, so it pushes the text down. This affects ordinary typing after nearly every one-word mention, including the prefilled one. The existing tests stop at the pick. A person can only be erased through api.erase_page, which the app offers from the close-account screen.",
+  "verified_fix": "Yes. Treat a picked display followed by a space or punctuation as finished, unless a known person or connection still matches the full query as a prefix. '@Uncle Ray' as a brand-new person after picking 'Uncle' would no longer be offered; that is acceptable. Compare against the text at that '@', and coordinate with REL-2 so a second person with the same display can still be picked. Add tests for '@Dad went', '@Dad, w', and the prefilled opening."
+ },
+ {
+  "id": "REL-9",
+  "title": "A story dated today is refused as 'in the future' for people east of UTC",
+  "files": [
+   "supabase/migrations/20261212050600_optional_date.sql",
+   "src/domain/occurred.ts"
+  ],
+  "scenario": "Rosa in Sydney writes about this morning's christening at 9 am and picks today's date. The app accepts it, but Save fails with \"A story can't happen in the future.\" It keeps failing until about 10 or 11 am her time.",
+  "evidence": "app.validate_occurred (last definition, 20261212050600_optional_date.sql:44-45, confirmed in the running database) compares with current_date, and the local database's timezone is UTC. The client's validateOccurred compares with the phone's own date, so the two disagree for up to 14 hours a day in zones ahead of UTC. Already recorded as Open in docs/user-stories.md section 7, item 16 (US-DATE-03).",
+  "fix": "In a new migration, compare with the latest date anywhere on earth: (now() at time zone 'Pacific/Kiritimati')::date, for both the start and the end date. The client keeps the exact local check. Add a pgTAP case for tomorrow in UTC around that boundary.",
+  "severity": "minor",
+  "verified": "Probed in BEGIN...ROLLBACK: app.validate_occurred raises 'A story can't happen in the future.' for current_date + 1, and the database timezone is UTC. At probe time (19:41 UTC on 25 Dec) it was already 06:42 on 26 Dec in Sydney, so a story dated today there would be refused. The client compares with the phone's own date. Already listed open as user-stories.md section 7 item 16. Saving without a date, or waiting, works around it.",
+  "verified_fix": "Yes. Use (now() at time zone 'Pacific/Kiritimati')::date for both start and end in a new migration that re-creates the last definition. The server then tolerates up to one day ahead for people further west, which is harmless because the client keeps the exact local check. Write the pgTAP case relative to that same expression, not a fixed 'tomorrow in UTC', which would pass or fail depending on the hour."
+ },
+ {
+  "id": "REL-10",
+  "title": "The date fields can show one thing and save another",
+  "files": [
+   "src/ui/OccurredPicker.tsx"
+  ],
+  "scenario": "A story says Jul 12, 2003. Alex taps Change and deletes the day because she isn't sure of it. The Day box is empty, but Save keeps July 12. Or she clears the year and types '19' before being interrupted: the box shows 19 and Save keeps 2003. Nothing says the entry was ignored.",
+  "evidence": "OccurredPicker.tsx:113: `if (digits && value?.from.month != null) onChange(...)`, so an emptied day never reaches the value. Line 99: `if (digits.length !== 4) return;` leaves the old year in the value while yearText shows the partial one. The error shown comes only from validateOccurred(value), which still sees the old valid date, so Save stays enabled. The only hint is the small caption repeating the old date.",
+  "fix": "When the day is emptied, call onChange without `day` (keeping month and year). When the year has 1 to 3 digits, show 'Type all four digits of the year' and block Save by reporting an incomplete state to the composer, or restore the old year on blur. Add OccurredPicker tests for both.",
+  "severity": "minor",
+  "verified": "OccurredPicker.tsx setDay calls onChange only `if (digits && ...)`, so an emptied Day keeps the old day in the value. setYear returns early unless there are 4 digits, so a partial year keeps the old one. The error comes only from validateOccurred(value), which is still valid, so Save stays enabled. The small caption still shows the old date, the only hint. The same gap exists for a new date: typing '198' with no value saves the story with no date and says nothing. Confirmed from code.",
+  "verified_fix": "Yes. Emptying Day should call onChange without `day`; the segment stays on Exact day because draftPrecision is still 'day'. For a year of 1 to 3 digits, prefer the plain message plus blocked Save over silently restoring the old year on blur, and apply it to new dates too. Show the message on blur or on Save, not on each keystroke. An emptied year needs a rule too: treat it as incomplete and point to 'Remove date'."
+ },
+ {
+  "id": "REL-11",
+  "title": "Search shows only the 20 newest matches and never says there are more",
+  "files": [
+   "src/api/supabase.ts",
+   "src/app/(tabs)/people.tsx",
+   "supabase/migrations/20261212040100_search_stories.sql"
+  ],
+  "scenario": "A family has 200 stories. Alex searches 'Dad' or 'lake' for one from years ago. Twenty newest matches appear and the list simply ends: no 'Load more' and no hint to narrow the search. She concludes the older story is gone.",
+  "evidence": "supabase.ts:98 always passes p_limit: 20. api.search_stories (last definition) orders by created_at desc with `limit page_size` and returns a bare array with no cursor. people.tsx StoryResults renders the items and nothing after them, while every other story list (StoryList) ends with 'Load more' or \"That's every story for now.\"",
+  "fix": "Page it like list_stories: a new migration adds p_cursor and returns {items, nextCursor}, and the client uses useInfiniteQuery with the StoryList footer. As a stopgap, ask for 21, show 20 and add 'Showing the newest matches. Add another word to narrow it down.' with no number.",
+  "severity": "minor",
+  "verified": "supabase.ts searchStories always sends p_limit 20. The live api.search_stories orders by created_at desc, applies the limit and returns a bare array with no cursor or 'more' flag. StoryResults in people.tsx renders the items and nothing after them. Nothing in docs/decisions.md chooses a silent cut-off. It only bites families with more than 20 matches, and adding a word works around it.",
+  "verified_fix": "Yes, paging is the right end state. Changing the return shape breaks installed clients and existing tests, so add a new function or parameter form rather than changing the array in place. Page on (created_at, id), matching the existing order. The stopgap works without a migration, because the server allows up to 50: ask for 21, show 20, and say 'Showing the newest matches. Add another word to narrow it down.' only when a 21st came back."
+ },
+ {
+  "id": "REL-12",
+  "title": "Pulling to refresh a person's page doesn't refresh the page, only its stories",
+  "files": [
+   "src/app/person/[id]/index.tsx",
+   "src/app/(tabs)/you.tsx",
+   "src/api/hooks.ts"
+  ],
+  "scenario": "Alex offered Dad his page and he says on the phone that he accepted. She pulls down on his page: the spinner runs, but it still says 'Offered to Dad' with 'Cancel offer', and 'Who looks after this page' is unchanged. Tapping Cancel then gives an error about an offer that has ended. Likewise, You can say 'You now help look after Dad' while Dad is missing from the Search list and the composer's picker.",
+  "evidence": "person/[id]/index.tsx:96: `onRefresh={() => stories.refetch()}`. The profile's `refetch` is already passed into Person but used only by the access card after a failed cancel. The You screen has no onRefresh at all. useWaiting polls every 30 s (hooks.ts), but a newly approved request does not invalidate ['profiles'], and tabs stay mounted, so that list only updates on app focus, pull-to-refresh in Search, or one of the person's own changes. Same root as FN-R4-09, which was fixed for Search only.",
+  "fix": "Use `onRefresh={() => Promise.all([refetch(), stories.refetch()])}` on the person page. Add onRefresh to You (waiting and profiles). When a waiting poll shows one of my requests has changed to approved, invalidate ['profiles'], ['profile'] and ['stories']. Test that pulling on the person page calls getProfile.",
+  "severity": "minor",
+  "verified": "person/[id]/index.tsx:96 has onRefresh={() => stories.refetch()}. The profile refetch passed into Person goes only to AccessCard, where it runs after a failed cancel. YouScreen's Screen has no onRefresh. useWaiting polls every 30 s and api.waiting returns approved requests for 30 days, but nothing invalidates ['profiles'] when a status changes, so 'You now help look after Dad' can show while Dad is missing from Search and the picker. Reopening the page or returning to the app after the 30 s stale time refreshes it. Confirmed from code, not run.",
+  "verified_fix": "Yes. Refetch profile and stories together on the person page, and add onRefresh to You for waiting, profiles and me. For the poll, compare the previous and new status of my own requests and invalidate once on pending to approved, also covering ['story'], book and me, since an approved claim changes which page is mine (the existing `everything` key list fits). Do it in one place, because useWaiting is mounted on several screens."
+ },
+ {
+  "id": "VIS-1",
+  "title": "The \"Keep helping look after them\" switch has no VoiceOver name",
+  "files": [
+   "src/app/person/[id]/give.tsx:50-53"
+  ],
+  "scenario": "A VoiceOver user hands over Dad's page. The swipe order is the text \"Keep helping look after them\", then a separate control announced only as a switch that is on. Nothing says what turning it off does, yet it decides whether they keep access to the page.",
+  "evidence": "give.tsx:52 is <Switch testID=\"keep-me\" value={keepMe} onValueChange={setKeepMe} trackColor=.../> with no accessibilityLabel, and the label is a sibling Text in an ungrouped Row (line 51). Screens: default/20-give.png, dark/20-give.png. In dark the white thumb on the success-coloured track (#9CC7A2) is only 1.89:1, against 6.18:1 in light. The announcement is inferred from code, not heard on a device.",
+  "fix": "Add accessibilityLabel=\"Keep helping look after them\" to the Switch and hide the sibling Text from VoiceOver, or make the whole row one Pressable with role switch and accessibilityState.checked, which also makes the words tappable. In dark, use a darker track colour so the thumb reaches 3:1. Add an RNTL getByRole('switch', { name }) test.",
+  "severity": "major",
+  "verified": "Confirmed in code: src/app/person/[id]/give.tsx:50-53 is an ungrouped Row with a sibling Text and a <Switch> that has only testID, value, onValueChange and trackColor. It has no accessibilityLabel, and it is the only Switch in src/. This fails gate G2.4 (every control has a name). Recomputed contrast: white thumb on dark success #9CC7A2 is 1.89:1, against 6.18:1 in light; dark/20-give.png shows the washed-out thumb. The VoiceOver announcement is inferred from code, not heard. The thumb contrast alone would be minor, because position also shows the state.",
+  "verified_fix": "Yes. The smallest correct fix is accessibilityLabel=\"Keep helping look after them\" on the Switch, plus accessibilityElementsHidden on the sibling Text. Prefer that to a Pressable wrapping a Switch, which risks two nested accessible controls. Do not reuse light success #3F6B45 as the dark track: it is only 2.88:1 against the dark background. A mid green such as #5C8A63 gives about 4:1 with the white thumb and about 4.5:1 with the background. Give it its own palette token and leave `success` alone. Add Row `stack` or flexShrink to the text for large sizes. Add the getByRole('switch', { name }) test."
+ },
+ {
+  "id": "VIS-2",
+  "title": "Repeated row buttons all have the same VoiceOver name",
+  "files": [
+   "src/app/(tabs)/you.tsx:73-79",
+   "src/ui/Waiting.tsx:207-220",
+   "src/ui/Waiting.tsx:253",
+   "src/app/story/[id]/index.tsx:226-231",
+   "src/app/person/[id]/index.tsx:323-335",
+   "src/app/story/[id]/history.tsx:70-78"
+  ],
+  "scenario": "On You, moving by control gives \"Make a book, Make a book, Make a book\". In a story shared with several people it is \"Remove, Remove\". With two helpers on a page it is \"Hand over, Remove, Hand over, Remove\". With two requests waiting, \"No thanks\" does not say whose. The user cannot tell which person they are about to remove or refuse.",
+  "evidence": "None of these Buttons pass accessibilityLabel, although Button supports it for exactly this case (components.tsx:140-141, \"When the label alone doesn't say what it acts on (a list of rows)\"). InviteLinks.tsx (cancelLinkLabels) and close-account.tsx:128-150 already do it. Visible in default/12-you-waiting.png (three identical \"Make a book\" pills) and default/18-person-bottom.png.",
+  "fix": "Pass accessibilityLabel at each site and leave the visible labels alone: \"Make a book about Dad\", \"Let Sam help look after Grandma\", \"No thanks to Sam\", \"Remove Priya from this story\", \"Hand over to Sam\", \"Remove Sam as a helper\", \"Withdraw your request about June\", \"Restore version 1\". Start each with the visible words where possible, for Voice Control. people-you.yaml:52,121 and tour.yaml:242 match visible text, so switch those steps to testIDs or the new names.",
+  "severity": "major",
+  "verified": "Confirmed: none of the cited Buttons pass accessibilityLabel (you.tsx BookRow; Waiting.tsx RequestCard approve and decline, OfferCard, Withdraw; story/[id]/index.tsx member \"Remove\"; person/[id]/index.tsx manager \"Hand over\" and \"Remove\"; history.tsx \"Restore this version\"). Button supports the prop for this case, and InviteLinks.tsx:96 and close-account.tsx:131-150 already use it. Three identical \"Make a book\" pills show in default/12-you-waiting.png. Major because both \"Remove\" buttons act at once with no confirmation (unshare.mutateAsync, revoke.mutateAsync). Reading in swipe order does give the name first, so the gap is for control-by-control navigation and Voice Control. \"Cancel ask\" on person/[id]/index.tsx has the same gap and was missed.",
+  "verified_fix": "Mostly. Keep the exact visible words at the start of every name for Voice Control. \"Let Sam help look after Grandma\" breaks this, so use \"Let them help: Sam, with Grandma\", \"No thanks to Sam, about Grandma\", \"Give it to them: Sam\", \"Remove Priya from this story\", \"Hand over to Sam\", \"Remove Sam as a helper\", \"Restore this version, version 1\" (not \"Restore version 1\"), \"Withdraw your request about June\", \"Make a book about Dad\". Also label \"Cancel ask\" with the email. Two requests from one person need the page name too. Tests and flows to update: people-you.yaml:52,121 (use the existing you-book-<id> testID or the new name), tour.yaml:242, PersonConsent.test.tsx:100,110, PersonRoles.test.tsx:120, Waiting.test.tsx:145, MemoryFixes.test.tsx:330,337. Line 330 is a negative query that would pass vacuously after the rename, so make it a regex."
+ },
+ {
+  "id": "VIS-3",
+  "title": "You, Waiting and History have section titles that are not marked as headings",
+  "files": [
+   "src/ui/Waiting.tsx:167",
+   "src/ui/Waiting.tsx:204",
+   "src/ui/Waiting.tsx:241",
+   "src/app/(tabs)/you.tsx:25",
+   "src/app/(tabs)/you.tsx:35",
+   "src/app/story/[id]/history.tsx:48",
+   "src/app/story/[id]/history.tsx:60",
+   "src/app/story/[id]/index.tsx:78",
+   "src/app/(auth)/welcome.tsx:72",
+   "src/app/person/[id]/index.tsx:452"
+  ],
+  "scenario": "Someone using the VoiceOver headings rotor on You finds only \"You\". \"Waiting for you\", each request, and \"People you look after\" are skipped. In History they cannot jump between versions. The deleted-story view, which has an empty navigation title, has no heading at all.",
+  "evidence": "These Text elements use variant heading, title or overline without accessibilityRole=\"header\". Matching section titles elsewhere have it: SectionHeader (components.tsx), \"Who can see it\" (story/[id]/index.tsx) and \"Who looks after this page\" (person/[id]/index.tsx). story/[id]/index is registered with title '' in _layout.tsx. See default/12-you-waiting.png, 23-history.png, 38-story-deleted.png.",
+  "fix": "Add accessibilityRole=\"header\" at the listed lines. Use SectionHeader for \"Waiting for you\" so it matches \"People you look after\" on Search. Cover You and History with getAllByRole('header') tests.",
+  "severity": "minor",
+  "verified": "Confirmed by reading the lines: Waiting.tsx \"Waiting for you\" and the Offer and Request card titles, you.tsx \"People you look after\" and the account name, history.tsx version headings, the deleted-story title in story/[id]/index.tsx, the welcome.tsx claim title and the GiveCard pending heading are plain Text with no accessibilityRole=\"header\". SectionHeader, EmptyState, \"Who can see it\" and \"Who looks after this page\" have it. G2.4 requires headings to be marked, but nothing is unreachable, so minor is right.",
+  "verified_fix": "Yes. SectionHeader gives the same look for \"Waiting for you\". Leave me.displayName on You (you.tsx:25) unmarked or optional, since it is a value rather than a section title. In History, mark only the \"Version N\" line, not each story title inside the card, so the rotor lists versions."
+ },
+ {
+  "id": "VIS-4",
+  "title": "Secondary buttons inside cards have almost no visible edge, so they read as loose text",
+  "files": [
+   "src/ui/components.tsx:148-150",
+   "src/ui/components.tsx:355-362",
+   "src/ui/theme.ts:9-41"
+  ],
+  "scenario": "On You, an older user is asked whether Sam may help look after Grandma. \"Let them help\" and \"No thanks\" are the same colour as the card, with a hairline that nearly disappears. In dark mode the outline is practically gone. \"Your page\", \"Make a book\", \"Invite with a link\", \"Cancel link\", \"Keep off my page\" and \"Remove from my stories\" have the same problem.",
+  "evidence": "kind=secondary uses background t.surface, the same as Card, with a StyleSheet.hairlineWidth border in t.border. Computed border on surface is 1.39:1 light and 1.28:1 dark, and the fill difference is 1.00. inputBorder on surface is 3.44 and 3.71. Clear in dark/12-you-waiting.png, dark/22-story-scrolled.png, default/12-you-waiting.png and default/49-keep-off.png. At large text (large-text/13-you-scrolled.png) the buttons look like nested empty boxes.",
+  "fix": "In Button, give enabled secondary buttons borderWidth 1 and borderColor t.inputBorder. This one change fixes every call site in both schemes. Alternatively add a distinct secondary fill token, but keep it clearly different from surfaceSunken, which already means disabled. Extend typeAndContrast.test.tsx to require at least 3:1 for the secondary edge on surface and background.",
+  "severity": "major",
+  "verified": "Confirmed: Button secondary uses bg t.surface, the same token as Card, with borderColor t.border at hairlineWidth. Recomputed: border on surface is 1.39:1 light and 1.28:1 dark; inputBorder on surface is 3.44 and 3.71, and on background 3.13 and 4.11. In dark/12-you-waiting.png the pills around \"Let them help\", \"No thanks\" and \"Make a book\" are barely visible; in light they are faint but there. The labels are bold and readable, and WCAG does not strictly require a button outline, so this is weak affordance rather than an accessibility failure. It stays major because it affects every secondary button and the audience goes up to 80.",
+  "verified_fix": "Yes: borderWidth 1 and t.inputBorder for enabled secondary buttons only; keep disabled neutral. Two cautions. (1) At large text, buttons become radius.lg boxes, so with the same outline colour they will look like text fields (radius.md); centring the label (VIS-5) helps tell them apart. (2) Set the 1 pt width on all kinds, transparent where unused, so sizes do not shift between enabled and disabled. Do not place these on surfaceSunken in light, where inputBorder is only 2.85:1. Extend the contrast test as proposed."
+ },
+ {
+  "id": "VIS-5",
+  "title": "At large text, wrapped button labels go left-aligned and touch the edges, and chip text spills out of its pill",
+  "files": [
+   "src/ui/components.tsx:155-167",
+   "src/ui/components.tsx:355-375"
+  ],
+  "scenario": "With a large accessibility text size, \"Add your memory\" is left-aligned while \"Edit\" and \"History (1)\" right below are centred. The same mix appears in \"Let them help\" over \"No thanks\", and \"Make a book\" over \"Hand over Dad's page\". The \"Ask about June Rivera\" chip becomes a huge oval, and its first letters sit on or outside the curved edge.",
+  "evidence": "large-text/03-story-coowner-sam.png (chip \"A\" and \"J\" cross the rounded edge; button left-aligned above centred Edit), 13-you-scrolled.png, 15-person.png, 19-book.png, 36-story-just-saved.png. Cause: Button's Text (line 166) has no textAlign, so alignItems:center centres only single-line labels. styles.button has minHeight but no paddingVertical. Button switches to radius.lg when stacked (line 163) but Chip always keeps radius.pill, with only space.md horizontal padding.",
+  "fix": "Button Text: textAlign 'center'. styles.button and buttonSmall: paddingVertical space.sm (the 48 and 44 pt single-line heights should be unchanged, since 22 + 16 is under both minimums). Chip: apply the same useStacked() radius.lg switch, use space.lg horizontal padding when stacked, and add flexShrink: 1 to the label. Extend largeText.test.tsx.",
+  "severity": "minor",
+  "verified": "Confirmed in large-text/03-story-coowner-sam.png (\"Add your memory\" left-aligned above centred \"Edit\" and \"History (1)\"; the J of the \"Ask about June Rivera\" chip crosses the curved edge), 13-you-scrolled.png and 15-person.png. The cause is as stated: the Button Text has no textAlign, styles.button has no paddingVertical, and Chip always uses radius.pill with space.md padding. Lowered to minor: it appears only at accessibility sizes, every word stays readable, nothing is cut off and every target works.",
+  "verified_fix": "Yes. The arithmetic holds: 22 + 16 = 38, under both the 44 and 48 minimums, so single-line heights do not change at default size. On the chip label, use flexShrink: 1 and leave the text left-aligned after the check mark. Check that the month chips in OccurredPicker's horizontal ScrollView do not shrink or wrap."
+ },
+ {
+  "id": "VIS-6",
+  "title": "Text in single-line fields sinks to the bottom of the box at large text",
+  "files": [
+   "src/ui/components.tsx:268-282",
+   "src/app/(tabs)/people.tsx:189-203",
+   "src/ui/theme.ts:59"
+  ],
+  "scenario": "At large text the Search placeholder rests on the bottom curve of the field, and \"The summer of the flood\" and \"cousin@example.com\" sit on the bottom border under a blank band. Typed text is also low (\"I'm her\" in the Ask note). The first field on the sign-in screen looks broken.",
+  "evidence": "large-text/33-people-empty.png, 25-create.png, 22-story-scrolled.png, 05-ask-sent.png, 01-sign-in.png. A milder downward offset shows in default/25-create.png. Both inputs spread type.ui, which includes lineHeight: 22, into a single-line TextInput. The likely cause is that iOS puts the extra line height above the glyphs; this is inferred from the code and pictures, not yet tested by removing it.",
+  "fix": "Do not pass lineHeight to single-line inputs. In Field use { fontSize: type.ui.fontSize } when not multiline, and do the same for the Search TextInput, relying on paddingVertical and minHeight. Keep lineHeight for multiline story text. Confirm by re-running the large-text screens pack. Consider making the Ask note multiline too, because at this size \"I'm her granddaughter\" shows only \"I'm her\".",
+  "severity": "minor",
+  "verified": "Confirmed in large-text/33-people-empty.png, 25-create.png, 22-story-scrolled.png and, more mildly, 05-ask-sent.png. Field and the Search input both spread type.ui with lineHeight 22. The React Native 0.88.1 source supports the cause: lineHeight becomes the paragraph minimum and maximum line height, and the compensating RCTApplyBaselineOffset is called only from RCTTextLayoutManager (measuring and drawing Text), not for the native UITextField. A second cause was missed: the long placeholders are visibly shrunk to fit the width, which is why they sit much lower than typed text (\"I'm her\" is only slightly low). Lowered to minor because text stays readable and the fields work.",
+  "verified_fix": "The direction is right, but it is unproven that it fully fixes the placeholders, since a shrunk placeholder may keep its original baseline. Drop lineHeight for single-line inputs in both places, then confirm with the large-text screens pack. If placeholders still sit low, shorten them (\"Search\", with the accessibility label kept in full; \"name@example.com\" may need the same check). Keep lineHeight for multiline. Making the Ask note multiline is sensible, but Field's multiline style forces minHeight 180 and the serif body font, so it needs a smaller override."
+ },
+ {
+  "id": "VIS-7",
+  "title": "The person page opens with four ragged buttons, and the widest is \"Hand over Dad's page\"",
+  "files": [
+   "src/app/person/[id]/index.tsx:128-146",
+   "src/app/person/[id]/index.tsx:440-447"
+  ],
+  "scenario": "Alex opens Dad's page. Under the header are three left-aligned pills of three different widths, one per line, then a full-width centred \"Hand over Dad's page\". The rare action that gives the page away is larger than \"Write a story about Dad\", and the stack pushes Dad's stories to the bottom third of the screen.",
+  "evidence": "default/15-person.png and dark/15-person.png. The actions sit in <Row stack style={{ flexWrap: 'wrap' }}> with small intrinsic-width buttons whose labels are too long to share a line, so each wraps alone. GiveCard's Button is not small and stretches to full width (lines 441-446). The 2026-12-12 decision asks for a profile-like page with \"one action row, then their stories\"; the screen has four rows, so this fix moves towards the decision.",
+  "fix": "Make \"Write a story about Dad\" the one full-width primary. Below it, put \"Write down a story Dad told\" full width, or shorten it to \"A story Dad told\" and pair it at half width with \"Make a book\", as Edit and History do on a story. Move the no-offer \"Hand over Dad's page\" button to the \"Who looks after this page\" area, which the header line already opens. Keep the pending-offer card and any refusal line at the top. Update person-actions.yaml, which expects Give near the top.",
+  "severity": "major",
+  "verified": "Confirmed in default/15-person.png: three left-aligned pills of different widths, one per line, then a full-width \"Hand over Dad's page\"; the Stories header starts about two thirds down. Code matches: a wrapping Row of small buttons, then GiveCard's non-small Button stretched. docs/decisions.md 2026-12-12 says \"avatar, who looks after them, one action row, then their stories\", so four rows depart from a dated decision. Mitigating: the primary is clearly coloured and handing over still needs an email and the other person's yes. The Hand over button was put above the stories on purpose by an earlier fewest-taps fix, so this reverses that audit fix, not a decision.",
+  "verified_fix": "Yes, with details. Use a full-width primary \"Write a story about Dad\", then \"A story Dad told\" and \"Make a book\" side by side with flex 1, stacking at large text. Set the accessibilityLabel to \"A story Dad told, write it down\" and check long names such as \"Uncle Ray\" and pages where only \"Make a book\" shows. Put the no-offer Hand over button inside the \"Who looks after this page\" card: the header line opens it, so the cost is one more tap (3 taps plus email, inside the budget of 4). Name it clearly, since that card already has a per-helper \"Hand over\". Keep the pending-offer card and refusal line at the top. More than person-actions.yaml changes: PersonScreen.test.tsx:120-123 asserts give-profile before the stories, and main, tour, screens, modal-cancel and claim-arrival flows reach give-profile (the screens, main, modal-cancel and claim-arrival ones by scrolling)."
+ },
+ {
+  "id": "VIS-8",
+  "title": "The composer shows a red error from the first letter of a story, then repeats it",
+  "files": [
+   "src/ui/StoryComposer.tsx:327-331",
+   "src/ui/StoryComposer.tsx:344-348",
+   "src/domain/draft.ts:26"
+  ],
+  "scenario": "A first-time writer types \"Dad taught me...\" and at once sees red \"Mention at least one other person with @ to post.\" It stays red even while they are choosing Dad in the mention picker. Further down, under Save, a second sentence says the same thing in other words. A calm writing moment feels like a mistake.",
+  "evidence": "default/26-create-mention-picker.png shows the danger-coloured line while the picker is open with \"Dad · Walter Rivera\". The condition is only plain.trim() with no mentions (line 327), color=\"danger\". Line 346 also renders errors.mentions (\"Stories here are always about someone. Mention at least one other person with @.\") below Save whenever the draft is invalid. The word \"post\" matches nothing else on the screen; the button says \"Save story\".",
+  "fix": "Show it once, as muted guidance: under the field, \"Type @ and a name to say who this story is about.\" Hide it while the picker is open. Under Save, skip errors.mentions when that hint is showing. Keep red for real failures (submitError, too long). Update main.yaml:67, tour.yaml:122 and StoryComposer.test.tsx:61, which assert the old text.",
+  "severity": "major",
+  "verified": "Confirmed. StoryComposer.tsx shows the danger-coloured line whenever plain.trim() is set and there is no mention, with no check on `active`; default/26-create-mention-picker.png shows it in red while the picker offers \"Dad · Walter Rivera\". The caption under Save also prints errors.mentions, so the same rule appears twice in different words. \"to post\" matches nothing; the button says \"Save story\". docs/ux-evaluation.md:179 marks down a flow where this rule is \"first learned from an error\". Memories are not affected (errors.mentions is deleted when replyTo is set).",
+  "verified_fix": "Yes: one muted line under the field, hidden while `active`, and skip errors.mentions under Save while that line shows. Because errors.teller is chosen first there, skip only the mentions entry, not the whole caption. Leave the validateDraft and server message unchanged, since docs/user-stories.md:443 fixes its opening words. When Dad is the teller, \"who this story is about\" should still make sense: \"Type @ and a name to say who else is in this story.\" Also update MemoryFixes.test.tsx:246, a negative query on the old text that would otherwise pass vacuously, along with main.yaml:67, tour.yaml:122 and StoryComposer.test.tsx:61."
+ },
+ {
+  "id": "VIS-9",
+  "title": "The same person has different initials on different screens",
+  "files": [
+   "src/ui/story.tsx:102-107",
+   "src/ui/Memories.tsx:123",
+   "src/app/(tabs)/people.tsx:43",
+   "src/app/person/[id]/index.tsx:102"
+  ],
+  "scenario": "On Dad's page the large badge says \"WR\", but every story he tells right below it has a \"D\" badge. In Search he is \"WR\", and in the feed he is \"D\". With no photos, the badge is the only visual mark for a person, so one person looks like two.",
+  "evidence": "default/15-person.png (WR) with 16-person-scrolled.png (D) on the same page; default/14-people.png (WR) with 10-home.png (D). The person page and Search pass profile.name (\"Walter Rivera\"). StoryCardHeader and MemoryCard pass teller.displayName, which is the viewer's nickname (\"Dad\"). StoryPerson carries only displayName (contract.ts:113-119).",
+  "fix": "Client only, no server change: in StoryCardHeader and MemoryCard look up the teller's id in the cached useProfiles() list and use profile.name for the initials, falling back to displayName when the viewer has no such profile. Keep the visible name as the nickname. Alternatively use the nickname's initials everywhere. Add a test that Dad gets the same initials in the feed, Search and his page.",
+  "severity": "minor",
+  "verified": "Confirmed on one screen: default/15-person.png shows \"WR\" in the header and a \"D\" badge on Dad's story card below; default/10-home.png shows \"D\". Code: person/[id]/index.tsx and people.tsx pass profile.name, while StoryCardHeader and MemoryCard pass teller.displayName. The live app.visible_name returns the viewer's private label first, then the profile name, so the difference appears for anyone with a nickname. The name is always written beside the badge, so minor is right.",
+  "verified_fix": "It works, but the finding's alternative is simpler and better: use the nickname's initials everywhere, by passing profile.label ?? profile.name to Avatar on the person page and in PersonRow. That is two one-line changes, with no lookup and no change of initials when the profiles list loads late, and the badge then matches the large name beside it (\"Dad\" with \"D\"). Cost: a single letter for one-word nicknames, and Grandma and Grandpa both show \"G\"; the name is always beside it. Self pages keep profile.name unless a label exists. Add the same-initials test."
+ },
+ {
+  "id": "VIS-10",
+  "title": "Text-style buttons do not line up with anything around them",
+  "files": [
+   "src/ui/components.tsx:148-162",
+   "src/ui/components.tsx:363-364",
+   "src/ui/OccurredPicker.tsx:65-79",
+   "src/ui/OccurredPicker.tsx:90",
+   "src/app/person/[id]/index.tsx:177-190",
+   "src/app/person/[id]/index.tsx:321-340"
+  ],
+  "scenario": "On Write, \"Add when it happened\" is indented 16 pt from the title, fields and audience sentence, so it looks misplaced. \"Change\" and \"Sort and filter\" stop 16 pt short of the right edge that the cards reach. In \"Who looks after this page\", \"Hand over\" and \"Remove\" are indented under the sentence they belong to. At large text \"Sort and filter\" is indented under \"Stories\".",
+  "evidence": "default/25-create.png, 24-edit.png, 15-person.png, 18-person-bottom.png, large-text/16-person-scrolled.png. The ghost kind has a transparent background and border but keeps the pill's paddingHorizontal (space.lg small, space.xl normal), so the words sit inside an invisible pill.",
+  "fix": "Add an align=\"start\" | \"end\" prop to ghost Buttons that cancels the padding on that side with a negative margin (marginLeft or marginRight of -space.lg), keeping the 44 pt target. Use start for \"Add when it happened\", \"Remove date\" and helper-row actions, end for \"Change\", \"Clear\" and \"Sort and filter\", and start when the section header is stacked. Centred ghosts such as \"Have a code?\" stay as they are.",
+  "severity": "minor",
+  "verified": "Confirmed in default/25-create.png (\"Add when it happened\" about 16 pt right of the fields and audience sentence), 15-person.png (\"Sort and filter\" ends about 16 pt short of the card edge) and 18-person-bottom.png (\"Hand over\" and \"Remove\" indented under \"Sam helps look after it\"). Cause confirmed: ghost keeps the pill's paddingHorizontal with a transparent fill and border.",
+  "verified_fix": "Yes. Negative margin on one side keeps the target size. For small ghosts the value is -space.lg; a non-small ghost would need -space.xl, so derive it from the size. When a Row or SectionHeader stacks at large text, `end` must become `start`. In the helper row only the first button should take the negative margin, or \"Remove\" will slide towards \"Hand over\"."
+ },
+ {
+  "id": "VIS-11",
+  "title": "Empty-state titles are left-aligned above centred text and a centred button",
+  "files": [
+   "src/ui/components.tsx:308-322",
+   "src/ui/components.tsx:396-403"
+  ],
+  "scenario": "The first thing a new user sees on Home is \"What is one thing you remember about a parent or grandparent?\" flush left, with the sentence and button below it centred. Search's \"Who would you like to write about?\" is the same. At large text the 24 pt inner padding narrows the line so much that the question mark drops onto its own line.",
+  "evidence": "default/32-home-empty.png, default/33-people-empty.png, large-text/32-home-empty.png (\"grandparent\" then \"?\" alone). EmptyState's title Text has no textAlign, while the body Text sets textAlign: 'center' and the container uses alignItems: 'center', so only one-line titles look centred.",
+  "fix": "Add textAlign: 'center' to the EmptyState title, and use padding space.md instead of space.xl when useStacked() is true. This covers all callers, including the invite error and \"We can't open this\".",
+  "severity": "minor",
+  "verified": "Confirmed in default/32-home-empty.png: the three-line title is flush left while the body and button are centred. large-text/32-home-empty.png shows \"grandparent\" with \"?\" alone on the next line. EmptyState's title has no textAlign; the body sets 'center'.",
+  "verified_fix": "Yes. Reducing the padding from 24 to 12 at large text adds 24 pt of width, which by my estimate is just enough for \"grandparent?\" at the capped title size; confirm in the screens pack. Centring makes any leftover wrap less odd."
+ },
+ {
+  "id": "VIS-12",
+  "title": "The selected option in segmented controls is hard to see, worst in dark mode",
+  "files": [
+   "src/ui/components.tsx:226-255",
+   "src/app/person/[id]/give.tsx:31-39",
+   "src/app/ask/[id].tsx:24-35"
+  ],
+  "scenario": "On \"Hand over Dad's page\" in dark mode, someone must tell whether the page is going to Dad or to \"Someone to look after Dad\". The choice decides whether the recipient is asked \"Is that you?\". The two halves look almost the same, and the unselected label is as bright as the selected one. \"Let me help\" / \"This is me\" on Ask has the same problem.",
+  "evidence": "dark/20-give.png and dark/04-ask.png. The selected fill (surface) against the track (surfaceSunken) is 1.17:1 dark and 1.21:1 light. The only other cue is weight 600 against 400 (lines 244-245). Chip in the same file already adds a check mark because colour is not enough (\"Selection is shown by a check mark as well as colour (G2.5)\"). VoiceOver is fine: role tab with a selected state.",
+  "fix": "Match Chip: show the same hidden-from-VoiceOver check mark before the selected label, give the selected segment a 1 pt t.inputBorder outline, and use t.textMuted for unselected labels. Check that the four-option date precision control still fits at default size; if the check mark is too wide there, use only the outline and muted labels.",
+  "severity": "minor",
+  "verified": "Confirmed in dark/20-give.png and dark/04-ask.png. Recomputed selected fill against track: 1.17:1 dark, 1.21:1 light. The only other cue is weight 600 against 400, and both labels use t.text. The selected half can still be made out in the screenshots, and on Hand over the field label below changes to \"Dad's email\" or \"Their email\", so a wrong choice has a second cue. Minor is right.",
+  "verified_fix": "Partly. Use the 1 pt t.inputBorder outline and muted unselected labels everywhere: textMuted on surfaceSunken is 4.84:1 light and 7.84:1 dark, so it passes. Reserve the 1 pt with a transparent border on unselected segments so nothing shifts. Skip the check mark in the shared control: with four date options each segment has only about 80 pt for text, so \"Exact day\" plus a check would wrap, and \"Someone to look after Dad\" already takes two lines. Outline, weight and muted label together are enough, and one consistent look is better than a check on some segments only. Keep the tab role and selected state."
+ },
+ {
+  "id": "NEW-1",
+  "title": "Opening the composer about someone silently erases a story already being typed",
+  "files": [
+   "src/app/(tabs)/create.tsx:29-33",
+   "src/app/(tabs)/create.tsx:58-70",
+   "src/app/person/new.tsx:16-19",
+   "src/ui/NextStory.tsx:27-30",
+   "src/app/person/[id]/index.tsx:131-138"
+  ],
+  "scenario": "Alex types a long first story in Write, without an @. The screen says he must mention a person. Not knowing @, he goes to Search and taps 'Add a person', the obvious way to add Dad. Saving that form opens Write with only '@Dad ' in the box. His whole story is gone, with no warning. The same happens if he leaves a half-written story and taps 'Write a story about ...' on Home, a person page or the saved note.",
+  "evidence": "create.tsx:31-32 raises seed.n whenever about, teller or prompt arrives. Line 70 uses key={`${seed.n}-...`}, so StoryComposer remounts and all its text, held only in local useState (StoryComposer.tsx:91-95), is discarded. person/new.tsx:19 always pushes about:id. The memory sheet asks 'Discard this memory?' (memory.tsx:24-36); the Write tab passes no onDirtyChange. The comment at create.tsx:18-19 only covers clearing the link, not a new one arriving. This is separate from US-OFFLINE-02 (draft survives app close), which is planned.",
+  "fix": "Track dirtiness in CreateScreen through onDirtyChange. When a link arrives over a dirty draft, keep the draft. If it came from 'Add a person', add that person to the draft as a mention. Otherwise ask 'Keep writing' or 'Start a new story'. Add a jest test: type, navigate with about=..., text is still there.",
+  "severity": "blocking",
+  "verified": "Reproduced with a jest render of the real CreateScreen in a scratch copy: typed 'A long story about my father.', then re-rendered with params about=p-dad. The body became '@Dad ' and the text was gone, with no prompt. The cause is create.tsx raising seed.n on any new link plus key={`${seed.n}-...`}, which remounts StoryComposer; its text lives only in useState. person/new.tsx always pushes /create with about after saving. NextStory.writeAbout and the person page's 'Write a story about' and 'Write down a story ... told' buttons do the same. A plain /create with no params kept the text, so only links with about, teller or prompt lose it. The memory sheet guards against this; the Write tab does not. docs/ux-evaluation.md line 262 says 'A draft is never lost'. Losing a typed family story on the obvious first-story path is rightly blocking.",
+  "verified_fix": "Mostly right. Hold the new link instead of applying it while the composer is dirty. After 'Add a person', keep all text, title, teller and date and add the person. Do not blindly insert '@Dad' into the prose: use the 'Who is it about?' row from NEW-4 if built, otherwise append '@Dad ' at the end. For other links, ask 'Keep writing' or 'Start a new story', with keep as the cancel/default. onDirtyChange covers only title and body, so extend it to teller and date or accept that gap. Do not let the key depend on about.id or teller resolved from the profile list, because a later refetch could then remount too. Test about, teller and prompt links. Surviving an app close stays with US-OFFLINE-02."
+ },
+ {
+  "id": "NEW-2",
+  "title": "The person picker reopens after a person is picked and offers to add 'Dad taught' as a new person",
+  "files": [
+   "src/ui/StoryComposer.tsx:128-136",
+   "src/ui/StoryComposer.tsx:243-278",
+   "src/domain/mentions.ts:96-109"
+  ],
+  "scenario": "Alex taps 'Write a story about Dad'. The box starts with '@Dad '. As he types 'taught me', a card pops up above the text on the first letter and pushes the box down. It offers '+ Add \"Dad t\" as a new person', then 'Dad taught', then 'Dad taught me', and closes only after the third word. It happens after each short name he picks and keeps writing from. A stray tap creates a real page called 'Dad taught', and the app has no simple way to remove it.",
+  "evidence": "StoryComposer.tsx:130 suppresses the picker only when the whole query equals a picked name (m.display === typed.query.trim()). activeMentionQuery allows up to three words after @. I ran the real activeMentionQuery, insertMention and sanitizeDisplay with that condition: every keystroke from '@Dad t' to '@Dad taught me' opened the picker, and it closed at '@Dad taught me ' (trailing space). Existing tests type only the name.",
+  "fix": "Treat the query as finished when it starts with an already picked display followed by a non-letter, matching serialize's boundary rule. Add a test that types several words after a pick and expects no picker.",
+  "severity": "major",
+  "verified": "Reproduced by rendering the real StoryComposer with '@Dad ' already picked and typing on. Every step from '@Dad t' through '@Dad taught me' showed '+ Add \"Dad t...\" as a new person'. It closed only at '@Dad taught me ' (trailing space). StoryComposer.tsx:130 suppresses the picker only when the whole query equals a picked display, while activeMentionQuery allows three words. This happens on the main 'Write a story about Dad' path and shifts the input down while the person types. A tap creates a real page.",
+  "verified_fix": "Right. Suppress when the query starts with a picked display and the next character is absent or is not a letter or digit (the same \\p{L}\\p{N} boundary as serialize). Compare case-sensitively, as serialize does. Trade-off: with 'Dad' picked, '@Dad Smith' can no longer be typed to pick another person. Avoid that by keeping the picker open when another known person's name or label still starts with the full query, but never offering '+ Add' in that state. Test both cases, and '@Dad' followed by punctuation."
+ },
+ {
+  "id": "NEW-3",
+  "title": "Adding Dad inside a story makes 'Dad' his real name for everyone, including Walter himself",
+  "files": [
+   "src/app/(tabs)/create.tsx:77",
+   "src/ui/StoryComposer.tsx:167-173",
+   "src/app/(auth)/welcome.tsx:72-87",
+   "supabase/migrations/20261126000000_rules_hardening.sql",
+   "supabase/migrations/20261212000200_offers_and_paging.sql"
+  ],
+  "scenario": "Alex follows the main first-story path: types @Dad and taps '+ Add \"Dad\" as a new person'. The page's real name is now 'Dad'. A cousin he shares with sees 'Dad' as if it were their own father. When Alex offers Walter the page, Walter reads 'Alex has been keeping stories about Dad. Is that you?', and his own name is filled in as 'Dad'. If he corrects it, his account is Walter but his page is still named 'Dad'.",
+  "evidence": "create.tsx:77 calls createProfile.mutateAsync({ name }) with no label, and api.create_profile stores p_name as profiles.name. app.display_name and app.visible_name return profiles.name to anyone without a label. app.offer_json sends profiles.name as profileName; welcome.tsx:73 shows it and :86 pre-fills it. The claim branch of api.complete_onboarding sets accounts.display_name but never profiles.name. This defeats the 2026-11-26 decision that what you call someone changes only what you see and others see the real name.",
+  "fix": "After '+ Add \"Dad\"', save the typed word as Alex's label too. Then ask one optional, skippable question on the saved note or before the first share or hand-over: \"What's Dad's full name? Others will see it.\" On a sign-up claim, do not pre-fill a name that is a family word, and let the name Walter types become his page's name (new migration).",
+  "severity": "major",
+  "verified": "Confirmed by code and a rolled-back psql probe. create.tsx passes only { name }. After api.create_profile('Dad'), Alex had 0 labels. After sharing, Sam's get_story people were 'Alex Rivera' and 'Dad'. Walter's waiting offer had profileName 'Dad', and welcome.tsx puts that in the question and pre-fills the first word as his name. After complete_onboarding('Walter', null, offer) his account displayName was 'Walter' but the page name was still 'Dad'. The name can be corrected later under 'Edit details', but nothing prompts for it.",
+  "verified_fix": "Partly right. Saving the typed word as Alex's label and asking one skippable question ('What's Dad's full name? Others will see it.') is good; ask it before the first share, invite or hand-over. Do NOT let the name typed at claim always overwrite the page name: Welcome asks only 'Your name' and pre-fills the first word, so 'Walter Rivera' would become 'Walter'. In a new migration, rename the page only when the claimant explicitly gives a name for it, or when the current name equals the previous owner's label for the page. A list of family words is brittle and English-only; comparing name with label is better, and the client then leaves the field empty. The offer needs a server flag for this. Existing accounts accepting through OfferCard need the same treatment."
+ },
+ {
+  "id": "NEW-4",
+  "title": "Naming a person depends on knowing @, and the only help arrives as a red error after writing",
+  "files": [
+   "src/ui/StoryComposer.tsx:292",
+   "src/ui/StoryComposer.tsx:327-331",
+   "src/ui/StoryComposer.tsx:344-347",
+   "src/domain/draft.ts:22-24"
+  ],
+  "scenario": "Alex, or Walter writing his first own story, answers 'What is one thing you remember about a parent or grandparent?' by typing 'Dad taught me to whistle'. The hint 'Type @ to mention someone' vanished on the first letter. Red text now says 'Mention at least one other person with @ to post.' and Save stays grey. The person has already said it is about Dad. They must find @, type Dad again and pick from a list.",
+  "evidence": "The @ in the body is the composer's only way to say who a story is about; the 'About:' row (:318-326) only displays. The rule is stated as a placeholder at :292, then in danger colour at :327-331 and again under Save at :344-347. The button says 'Save story' but the message says 'to post'. The evidence pack shows the awkward result: default/26-create-mention-picker.png and 36-story-just-saved.png read 'Dad taught me to whistle with Dad'.",
+  "fix": "Add a visible 'Who is it about?' row above the story with the writer's people as chips and '+ Someone new'. Choosing one adds the mention without needing @. Keep @ as a shortcut. Replace the red text with calm 'Who is this story about?' and never say 'post'. No access rule changes: the server still receives a normal mention.",
+  "severity": "major",
+  "verified": "StoryComposer has no way to name a person except @ in the body, or arriving from a link with about. The instruction is only the placeholder, which goes at the first character. Then danger-coloured 'Mention at least one other person with @ to post.' appears, a second @ message shows under the disabled 'Save story', and the rule cannot be met without the symbol. default/26-create-mention-picker.png shows the red line. default/36-story-just-saved.png shows the result 'Dad taught me to whistle with Dad' (that text comes from a scripted flow, so it illustrates the awkwardness rather than observed behaviour). Someone with nobody added who opens Write from the tab or the starter question has no other clue.",
+  "verified_fix": "Right direction, but it leaves out how the chosen person is stored. The server derives people from @[..](p:id) tokens in the body, so a chip must put a token there. Simplest: when a chip is tapped, link the first whole-word occurrence of that name already in the text ('Dad taught me...' becomes a mention of Dad), otherwise insert '@Dad ' at the cursor. Storing people outside the body would need a new migration and changes to edit, restore and validation; avoid that for now. Unselecting should unlink but keep the word. Keep the text calm, not red, and say 'save', not 'post'. Also change the validateDraft message. Keep the row visually distinct from 'Who is telling it?', which has the same chips."
+ },
+ {
+  "id": "NEW-5",
+  "title": "Sam's own story about Dad creates a second Dad that Alex never sees, while the screen implies he can",
+  "files": [
+   "src/ui/NextStory.tsx:17-19",
+   "src/ui/NextStory.tsx:67-88",
+   "src/app/(tabs)/index.tsx:48-55",
+   "src/ui/StoryComposer.tsx:131-136",
+   "src/ui/StoryComposer.tsx:269-271",
+   "src/ui/StoryComposer.tsx:337"
+  ],
+  "scenario": "Sam joins from Alex's invite and reads the story about Dad. Home then asks 'What is one thing you remember about a parent or grandparent?' Sam taps it and types @Dad. Only '+ Add \"Dad\" as a new person' is offered. The composer says 'The people in this story and whoever looks after them can see it.' Sam knows Alex looks after Dad, so believes Alex will see it. In fact Sam made a separate, private Dad. Alex never sees it, and joining two pages is not built.",
+  "evidence": "suggestions come only from profiles Sam owns or helps with, plus connections' own pages, so a Dad who appears in a story shared with Sam is absent. index.tsx:50,55 deliberately shows the starter to exactly this reader. audienceSentence([]) at StoryComposer.tsx:337 is generic and does not reflect the newly created page. US-PEOPLE-04's planned duplicate warning covers only pages you already look after, so it would not catch this.",
+  "fix": "When the typed name matches a person in a story Sam can already read, offer first 'Dad, from Alex's story' leading to 'Add your memory' or 'Ask to help', then 'Someone else called Dad'. This uses only names Sam can already see. For readers with a shared story, point the Home card at adding a memory to it. After creating a new person, say 'This is a new page. Only you can see it.'",
+  "severity": "major",
+  "verified": "Suggestions come only from useProfiles (pages Sam owns or helps with) and connections' own pages, so a Dad known only from a shared story is not offered. index.tsx deliberately shows the starter to a reader with nobody of their own. In a rolled-back psql probe, Sam created 'Dad' and a story about it, and app.story_access for Alex returned NULL. The composer always shows the generic audienceSentence([]), which Sam can reasonably read as including Alex. The access outcome is safe (narrower than believed); the harm is a duplicate page and a story that never reaches the family, with no merge available.",
+  "verified_fix": "Good in principle, with limits. Match only names Sam already sees in readable stories, including the display text used in the story: the real name may be 'Walter Rivera' while Sam types 'Dad'. The feed is paged, so use a server function limited to stories where app.story_access is not null, or accept that only loaded stories are matched. Do not let Sam mention Alex's Dad directly: that would need access Sam does not have. Offer 'Add your memory' to that story, or ask to help. 'Add your memory' is seen only by the original story's people, so do not promise more. Say 'Only you can see this page for now' about the page, not the story, because other mentioned people may read the story. The first step, pointing the Home card at 'Add your memory', is client-only and worth doing first."
+ },
+ {
+  "id": "NEW-6",
+  "title": "The invite code has no place to go on the first screen, and the first 'Code' box rejects it",
+  "files": [
+   "src/auth/pendingInvite.ts:79-81",
+   "src/app/(auth)/sign-in.tsx:46-49",
+   "src/app/(auth)/sign-in.tsx:87-98",
+   "src/app/(auth)/welcome.tsx:132-139"
+  ],
+  "scenario": "Alex's message tells Walter to 'get Stories, sign up, and type this code: K7QM-3XTP'. Walter opens the app and sees only Email and 'Email me a code', with no 'sign up' and nothing about the code he holds. The next screen has a box labelled 'Code' with a number pad. His letters cannot be typed; pasting leaves '73'. The right place, a quiet 'Have a code?' link, appears only on the third screen, under the name box and Start.",
+  "evidence": "sign-in.tsx:47 strips every non-digit and :89 labels the field just 'Code'. The sign-in screen has no route to /invite/code, and _layout.tsx:117-119 guards that route to needsOnboarding or ready. welcome.tsx:132-139 is the first mention, as a ghost button. See default/01-sign-in.png and large-text/30-code.png.",
+  "fix": "Add 'Someone sent me a code' to the sign-in screen, store it with the existing rememberInviteCode and open the route while signed out. The existing 'Sign in and we'll check your code.' line then applies. Label the email field 'Code from your email'. Change the message to match the screens: 'open Stories, tap Someone sent me a code, and type ...'. Storage stays on the device and the server still checks after sign-in, so nothing widens.",
+  "severity": "major",
+  "verified": "inviteMessage says 'get Stories, sign up, and type this code: ...'. sign-in.tsx has no mention of a held code and no route to /invite/code. Its second step is labelled just 'Code', uses a number pad, and strips non-digits, so 'K7QM-3XTP' becomes '73'. _layout guards invite/code to needsOnboarding or ready. The first entry is the ghost button on Welcome (default/31-welcome.png). default/01-sign-in.png and large-text/30-code.png confirm the wording. Mitigation: the line above says 'We sent a 6-digit code to ...', and Welcome does offer 'Have a code?', so it is recoverable; it is still a likely stumble for an older invitee.",
+  "verified_fix": "Right. Three details: InviteCodeScreen.done() always does router.dismissTo('/welcome') when not ready, so it must go to /sign-in when signed out; the route guard must include signedOut; and the button should become 'Change code' once one is waiting. Keep the wording 'we'll check your code', with no promise of a story. Label the other field 'Code from your email'. The share-message text is quoted in the dated 2026-12-13 decision, so changing its words needs a dated amendment there and an owner nod. The rest does not depend on it and reverses nothing."
+ },
+ {
+  "id": "NEW-7",
+  "title": "Once Walter has one story, there is nowhere in the app to type the code for a second",
+  "files": [
+   "src/app/(tabs)/index.tsx:72-78",
+   "src/app/(auth)/welcome.tsx:132-139",
+   "src/app/(tabs)/you.tsx:21-65"
+  ],
+  "scenario": "Alex sends Walter a second story with 'Invite with a link'. The message carries a stories:// link and a code. If Walter's messaging or mail app does not make that unusual link tappable, he needs the code. But Home is no longer empty, so 'Have a code?' has gone, and it is not under Search or You. The story stays unreachable.",
+  "evidence": "The only UI pushes to /invite/code are welcome.tsx:137, which is not reachable after sign-up, and index.tsx:76, inside StoryList's empty prop, which renders only when there are no stories (story.tsx:211). you.tsx has no entry. Whether a given messaging app links stories:// was not tested here; the missing entry point is certain from the code.",
+  "fix": "Add a quiet, permanent 'Have a code?' row on You. The 2026-12-13 decision placed it on Welcome and the empty Home; this adds a place and reverses nothing.",
+  "severity": "major",
+  "verified": "A search of the code shows /invite/code is pushed from only two places: welcome.tsx and the Home StoryList 'empty' prop, which StoryList renders only when there are no stories. you.tsx and Search have no entry. So once a person can read one story there is no in-app way to enter a code. I did not test whether messaging apps make stories:// tappable. If the link works, or the sender shares by email instead, the person is fine; otherwise the second invite cannot be opened.",
+  "verified_fix": "Right and small: a quiet 'Have a code?' button on You, reusing the existing screen, which already handles the ready state. Put it above 'Sign out', away from 'Close my account'. It adds a place and does not reverse the 2026-12-13 decision; record it there."
+ },
+ {
+  "id": "NEW-8",
+  "title": "Walter reading a story about himself is asked to 'Ask about Walter Rivera', with the wrong choice preselected",
+  "files": [
+   "src/ui/story.tsx:138-148",
+   "src/app/ask/[id].tsx:12",
+   "src/app/ask/[id].tsx:19-31",
+   "src/app/story/[id]/index.tsx:147"
+  ],
+  "scenario": "Walter joins with a link and opens Alex's story about him. Nothing recognises him. He sees 'Ask about Alex Rivera' and 'Ask about Walter Rivera', and no 'Keep off my page' because the app does not know it is him. To say 'this is me' he must guess that asking about himself is the route, then switch away from the preselected 'Let me help'. If he just taps Send, he asks to help look after himself. 'Ask about Alex' is also a dead end: it asks to help look after Alex's own page.",
+  "evidence": "StoryPersonChip labels every person the reader can't open 'Ask about X', including people with their own account. ask/[id].tsx:12 defaults to 'manage'. KeepOffMyPage at story/[id]/index.tsx:147 needs p.isSelf. api.request_profile answers 'That profile already belongs to someone.' to a claim on Alex's page. Shown in default/47-invite-code-landed.png and 04-ask.png.",
+  "fix": "On a story shared by invite, add one plain line under the people: 'Is one of these people you?' leading to a sheet with 'This is me' already chosen. Label the chip with just the name, and name the two choices inside the sheet without preselecting either. Show no ask on pages that already belong to someone, which needs a yes/no flag from the server. Alex still decides, so no access changes by itself.",
+  "severity": "major",
+  "verified": "default/47-invite-code-landed.png shows exactly 'Ask about Alex Rivera' and 'Ask about Walter Rivera', with no 'Keep off my page' (story/[id]/index.tsx requires p.isSelf). AskScreen defaults to 'manage'; default/04-ask.png shows 'Let me help' preselected. In psql, a claim on Alex's own page was refused with 'That profile already belongs to someone.', but a 'manage' request on it was accepted. So 'Ask about Alex' is not quite a dead end. It is worse: it asks Alex for reading and changing rights over every story Alex is in. Walter can still find 'This is me', so it is hard to discover, not impossible.",
+  "verified_fix": "Mostly right. 'Is one of these people you?' should list only people who can be claimed, open the ask sheet with 'This is me' chosen, and still go to the owner for a yes. Show it quietly and let it be dismissed, since most readers are not in the story. Requiring a choice instead of preselecting 'Let me help' is right. A chip showing only the name must still say what tapping does, at least in its accessibility hint, because the verb chip was added on purpose. The 'already belongs to someone' flag must come from a new migration. It reveals little new, since a refused claim already tells the reader. Hiding the ask on such pages narrows the 2026-11-26 rule that anyone who can see a person may ask, so record it as a dated amendment and refuse it on the server too if adopted."
+ },
+ {
+  "id": "NEW-9",
+  "title": "Alex can give away Dad's page, or open all of Dad's stories, with one unexplained tap",
+  "files": [
+   "src/ui/Waiting.tsx:199-223",
+   "src/app/person/[id]/index.tsx:295-310",
+   "supabase/migrations/20261212060200_consent_fixes.sql"
+  ],
+  "scenario": "Sam taps 'Let me help' on Dad, and Alex sees 'Sam asks to help look after Dad' with 'Let them help' and 'No thanks'. Nothing says that yes lets Sam read and change every story with Dad in it, including ones Alex wrote privately. When someone claims to be Dad, the button is 'Give it to them'. One tap makes that person the owner, with no confirmation and no word that Alex becomes only a helper.",
+  "evidence": "RequestCard renders the title, the note and two buttons, and approve calls respond.mutateAsync directly (:212). The mirror cases do explain: OfferCard shows offerMeaning (:91-99, :169), and handing over from the person page has a confirmation alert (person/[id]/index.tsx:295-310). In the current api.respond_request, a claim calls adopt_self and give_profile at once, and a manage request inserts a manager grant, which app.can_view_story honours for every story with that person. See default/12-you-waiting.png.",
+  "fix": "Add one sentence to each request: 'If you say yes, Sam can read and change every story with Dad in it.' and 'If you say yes, this page becomes Walter's to look after. You stay on to help.' Confirm the claim case with the same style of alert as hand-over. Client-only.",
+  "severity": "major",
+  "verified": "RequestCard renders only the title, the note and two buttons, and approve calls respond.mutateAsync directly, with no Alert. default/12-you-waiting.png confirms there is no explanation. In the current api.respond_request (20261212060200), approving a claim calls adopt_self and give_profile at once, making the asker owner and the approver manager. Approving 'manage' inserts a manager grant, and app.can_view_story gives any grant holder access to every story with that person. OfferCard and hand-over both explain; this, the most consequential answer, does not. It also applies when someone asks to help with Alex's own page.",
+  "verified_fix": "Right, and client-only. Word it as 'read and change every story with Dad in it, including ones you wrote'. Memories are an exception: only the teller's side can change one, so do not claim 'change' for memories. For a claim, state that they become the owner and decide who else helps, and that you stay on to help (the server default p_keep_me is true). Confirm it with an Alert, with Cancel first. Also warn that the claimant could later remove you. I would confirm the 'manage' yes as well when the page is the approver's own."
+ },
+ {
+  "id": "NEW-10",
+  "title": "After his first story, Alex can't tell that nobody else can see it",
+  "files": [
+   "src/domain/audience.ts:12-15",
+   "src/ui/StoryComposer.tsx:337",
+   "src/app/story/[id]/index.tsx:209-213",
+   "src/ui/NextStory.tsx:45"
+  ],
+  "scenario": "Alex, alone, writes something private about Dad. Above Save he reads 'The people in this story and whoever looks after them can see it.' Afterwards he reads 'Saved to Dad's stories.' and the same sentence. The natural reading is that Dad can see it now. Dad has no account, and nobody but Alex can. Alex may hold back, or wrongly assume Dad has received it and never invite him.",
+  "evidence": "audienceSentence(names) returns the generic sentence when lookedAfterBy is empty, and the composer always passes []. The sentence is broad rather than narrow, so it passes G1.2, but it does not say who the readers are today, which docs/ux-evaluation.md D4 asks for. For a new ghost page with no helpers and no shares, app.story_access returns null for everyone except Alex.",
+  "fix": "On the story page, when the server reports nobody else looks after anyone in it, none of its other people has an account, and the shared list has loaded empty, say 'Only you can see this for now. Dad will see it if you invite him.' Have the server compute that fact so it can never be narrower than the truth, and fall back to today's sentence whenever unsure. In the composer say the same only for people the server marks as having no other readers.",
+  "severity": "minor",
+  "verified": "audienceSentence([]) returns 'The people in this story and whoever looks after them can see it.' The composer always uses it, and the story page uses it when lookedAfterBy is empty. In psql, a new ghost page with a new story gave lookedAfterBy [] and no access for Sam, so only the writer could read it. The sentence can suggest Dad sees it already. Downgraded: it errs on the broad side, so nobody overshares because of it; it names other helpers when there are any (default/36-story-just-saved.png says 'including Sam'); and 'No Stories account yet? Send a link' sits just below. It is a comprehension gap (D4), not a wrong or unsafe statement.",
+  "verified_fix": "Right in shape. The server must compute it as: no account other than the viewer holds access to any person in the story, and none to any profile in story_audience. lookedAfterBy alone is not enough, because it covers only people the viewer also has access to. Return a boolean in a new migration and fall back to today's sentence when it is absent. Include open invite links: with one outstanding, say 'Only you can see this until someone uses your link'. Change 'Dad will see it if you invite him', which guesses gender and over-promises: an invite shares this one story as a reader. Use 'Only you can see this for now. You can share it below.' Leave the composer sentence alone at first, since mentions change while typing."
+ },
+ {
+  "id": "NEW-11",
+  "title": "A brief connection failure at the end of sign-up throws the invite away",
+  "files": [
+   "src/auth/pendingInvite.ts:117-143",
+   "src/app/_layout.tsx:71-80"
+  ],
+  "scenario": "Walter opens the link, fetches his email code, types his name and taps Start. The connection drops for a moment. He sees 'Couldn't open the invite' with an OK button, then an empty Home asking him to write a story. The app had promised 'Someone shared a story with you. Add your name to read it.' It has now forgotten the invite and never retries, although the invite is still valid. He must find Alex's message again.",
+  "evidence": "acceptPendingInvite calls takePendingInvite, which clears memory and AsyncStorage before the request is sent. Any rejection goes only to fail(e.message), an Alert, with no distinction between a server refusal and a network error. The file's own header says the token is forgotten 'once taken (accepted or refused by the server)', which a network failure is not. Accepting twice is harmless: both accept functions lock the invite row, and a used link gets the neutral refusal.",
+  "fix": "Put the token back when the error is not a server answer (ApiError kind other than invalid, forbidden or not_found), and show 'We couldn't open your story just now' with 'Try again'. Keep the take-once behaviour for real refusals.",
+  "severity": "minor",
+  "verified": "Reproduced with jest: rememberInvite('tok'), then acceptPendingInvite with an accept that rejects 'Can't reach the server.' fail was called, and peekPendingInvite returned null afterwards. takePendingInvite clears storage before the request, and _layout shows one Alert and never retries. The file header says a token is forgotten only once 'accepted or refused by the server', so the code contradicts it. Minor is right: the window is short, and opening the link again or using 'Have a code?' on the empty Home recovers it.",
+  "verified_fix": "Right idea with two corrections. (1) Restoring the token is not enough: the _layout effect reruns only when session.status changes, so 'Try again' must call it, and a retry on returning to the app is sensible. Keep the token for network, unknown and unauthenticated errors; drop it for invalid, forbidden and not_found. Preserve the original savedAt so the 30 days do not restart. (2) Retrying is not fully harmless. If the server accepted but the reply was lost, a second try hits the accepted_at check before the access check and says 'expired or was already used', although the person now has the story. For a code it also counts as a failed try. A small migration should return the story id when accepted_by is the caller and they can still read it. Without that, refresh Home on such a refusal."
+ }
+]
