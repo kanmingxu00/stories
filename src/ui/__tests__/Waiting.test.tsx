@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
-import type { IncomingOffer, IncomingRequest, MyRequest, ProfileSummary, Waiting } from '@/api/contract';
+import type { GoingStory, IncomingOffer, IncomingRequest, MyRequest, ProfileSummary, Waiting } from '@/api/contract';
 import { arrive } from '@/ui/arrival';
 import { WaitingBanner, WaitingList } from '@/ui/Waiting';
 
@@ -11,17 +11,20 @@ jest.mock('@/ui/arrival', () => ({ arrive: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('@/auth/SessionProvider', () => ({ useMeOrThrow: () => ({ id: 'acc-june', selfProfileId: 'me' }) }));
+jest.mock('@/auth/SessionProvider', () => ({ useMeOrThrow: () => ({ id: 'acc-june', displayName: 'Walter Rivera', selfProfileId: 'me' }) }));
 
 let mockWaiting: Waiting | undefined;
 let mockProfiles: ProfileSummary[] = [];
 const mockMutation = () => ({ mutateAsync: jest.fn(async (_args?: unknown) => {}) });
 const mockRespondOffer = jest.fn(async (_args: { offerId: string; accept: boolean }) => {});
+const mockRespondRequest = jest.fn(async (_args: { requestId: string; approve: boolean }) => {});
+const mockDismiss = jest.fn(async (_id: string) => {});
 jest.mock('@/api/hooks', () => ({
   useWaiting: () => ({ data: mockWaiting }),
   useProfiles: () => ({ data: mockProfiles }),
   useRespondOffer: () => ({ mutateAsync: mockRespondOffer }),
-  useRespondRequest: () => mockMutation(),
+  useRespondRequest: () => ({ mutateAsync: mockRespondRequest }),
+  useDismissStoryNotice: () => ({ mutateAsync: mockDismiss, isPending: false }),
   useWithdrawRequest: () => mockMutation(),
 }));
 
@@ -57,10 +60,22 @@ const mine = (over: Partial<MyRequest> = {}): MyRequest => ({
   ...over,
 });
 
+const going = (over: Partial<GoingStory> = {}): GoingStory => ({
+  storyId: 's1',
+  title: 'Fishing at the lake',
+  about: 'Dad',
+  byName: 'Sam',
+  erasesAt: '2027-01-24T18:00:00Z',
+  ...over,
+});
+
 beforeEach(() => {
   mockWaiting = undefined;
   mockProfiles = [];
   mockRespondOffer.mockReset().mockResolvedValue(undefined);
+  mockRespondRequest.mockReset().mockResolvedValue(undefined);
+  mockDismiss.mockReset().mockResolvedValue(undefined);
+  (router.push as jest.Mock).mockClear();
   (arrive as jest.Mock).mockClear();
 });
 
@@ -142,8 +157,8 @@ describe('WaitingList', () => {
   it('uses one refusal label on offer and request cards', async () => {
     mockWaiting = { offers: [offer()], requests: [request()], myRequests: [] };
     await render(<WaitingList />);
-    expect(screen.getAllByRole('button', { name: 'No thanks' })).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+    expect(screen.getAllByText('No thanks')).toHaveLength(2);
+    expect(screen.queryByText('Decline')).toBeNull();
   });
 });
 
@@ -195,6 +210,143 @@ describe('OfferCard', () => {
     expect(screen.queryByText('Accept')).toBeNull();
     expect(screen.getByTestId('accept-offer-June Rivera')).toHaveTextContent(/^Yes, /);
     expect(screen.getByTestId('accept-offer-Ray Rivera')).toHaveTextContent(/^Yes, /);
+  });
+});
+
+describe('Saying yes to someone who asked (NEW-9)', () => {
+  let alert: jest.SpyInstance;
+  beforeEach(() => {
+    alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => alert.mockRestore());
+  const press = (text: string) => (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === text)!.onPress?.();
+
+  it('US-REQ-03 says that a helper can read and change every story, before the buttons', async () => {
+    mockWaiting = { offers: [], requests: [request({ fromName: 'Sam', profileName: 'Dad' })], myRequests: [] };
+    await render(<WaitingList />);
+    expect(
+      screen.getByText(
+        'If you say yes, Sam can read and change every story with Dad in it, including ones you wrote. Memories can only be changed by whoever told them.',
+      ),
+    ).toBeOnTheScreen();
+    // Someone else's page: one yes is enough.
+    await fireEvent.press(screen.getByTestId('approve-request-Sam'));
+    expect(alert).not.toHaveBeenCalled();
+    expect(mockRespondRequest).toHaveBeenCalledWith({ requestId: 'r1', approve: true });
+  });
+
+  it('US-CONSENT-05 letting someone help with your own page is about you, and asks again', async () => {
+    mockWaiting = { offers: [], requests: [request({ fromName: 'Sam', profileId: 'me', profileName: 'Walter Rivera' })], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.getByText(/^If you say yes, Sam can read and change every story with you in it, including ones you wrote\./)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('approve-request-Sam'));
+    expect(mockRespondRequest).not.toHaveBeenCalled();
+    expect(alert.mock.calls[0][0]).toBe('Let Sam look after your page?');
+    expect(alert.mock.calls[0][2][0]).toMatchObject({ text: 'Cancel', style: 'cancel' });
+    press('Let them help');
+    expect(mockRespondRequest).toHaveBeenCalledWith({ requestId: 'r1', approve: true });
+  });
+
+  it('US-REQ-03 giving the page away says what changes, and asks again', async () => {
+    mockWaiting = { offers: [], requests: [request({ kind: 'claim', fromName: 'Walter', profileName: 'Dad' })], myRequests: [] };
+    await render(<WaitingList />);
+    const meaning = "If you say yes, this page becomes Walter's. They decide who else looks after it. You stay on to help, unless they change that.";
+    expect(screen.getByText(meaning)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('approve-request-Walter'));
+    expect(mockRespondRequest).not.toHaveBeenCalled();
+    const [title, body, buttons] = alert.mock.calls[0];
+    expect(title).toBe("Give Dad's page to Walter?");
+    expect(body).toBe(meaning);
+    expect(buttons[0]).toMatchObject({ text: 'Cancel', style: 'cancel' });
+    press('Cancel');
+    expect(mockRespondRequest).not.toHaveBeenCalled();
+    press('Give it to them');
+    expect(mockRespondRequest).toHaveBeenCalledWith({ requestId: 'r1', approve: true });
+  });
+});
+
+describe('Names for VoiceOver (VIS-2, VIS-3)', () => {
+  it('US-A11Y-02 every button says whose it is, starting with its visible words', async () => {
+    mockWaiting = {
+      offers: [offer(), offer({ id: 'o2', kind: 'claim', profileName: 'Dad', fromName: 'Alex' })],
+      requests: [
+        request({ fromName: 'Sam', profileName: 'Grandma' }),
+        request({ id: 'r2', fromName: 'Sam', profileName: 'Uncle Ray' }),
+        request({ id: 'r3', kind: 'claim', fromName: 'Walter', profileName: 'Dad' }),
+      ],
+      myRequests: [mine({ profileName: 'June' }), mine({ id: 'm2', profileName: 'Ray' })],
+    };
+    await render(<WaitingList />);
+    const names = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Let them help: Sam, with Grandma',
+        'No thanks to Sam, about Grandma',
+        'No thanks to Sam, about Uncle Ray',
+        "Give it to them: Walter, Dad's page",
+        "That's me: Alex, about Dad",
+        'Withdraw your request about June',
+      ]),
+    );
+    for (const b of screen.getAllByRole('button')) {
+      const visible = within(b).getByText(/./).props.children as string;
+      expect((b.props.accessibilityLabel as string).startsWith(visible)).toBe(true);
+    }
+  });
+
+  it('US-A11Y-02 the section and each card are headings', async () => {
+    mockWaiting = { offers: [offer()], requests: [request()], myRequests: [], goingStories: [going()] };
+    await render(<WaitingList />);
+    expect(screen.getAllByRole('header').map((h) => h.props.children)).toEqual([
+      'Waiting for you',
+      "Sam Rivera wants to hand over June Rivera's page to you",
+      'Priya asks to help look after June Rivera',
+      'Sam is erasing “Fishing at the lake” on January 24, 2027.',
+    ]);
+  });
+});
+
+describe('A name only the sender uses (NEW-3)', () => {
+  it('US-CLAIM-11 is not put to the person as theirs, and the page greets them by their own', async () => {
+    mockWaiting = { offers: [offer({ kind: 'claim', profileName: 'Dad', fromName: 'Alex', nameIsNickname: true })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.getByText('Alex has been keeping stories about someone they call Dad')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('accept-offer-Dad'));
+    await waitFor(() => expect(arrive).toHaveBeenCalledWith(expect.objectContaining({ firstName: 'Walter' })));
+  });
+});
+
+describe('A story someone is erasing (SEC-6)', () => {
+  it('US-DELETE-09 says who, what and when; it can be read in History', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [], goingStories: [going()] };
+    await render(<WaitingList />);
+    expect(screen.getByText('Sam is erasing “Fishing at the lake” on January 24, 2027.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Read it in History: “Fishing at the lake”' }));
+    expect(router.push).toHaveBeenCalledWith('/story/s1/history');
+    expect(mockDismiss).not.toHaveBeenCalled();
+  });
+
+  it('US-DELETE-09 OK puts the notice away; if that fails it stays and says so', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockWaiting = { offers: [], requests: [], myRequests: [], goingStories: [going({ title: '' })] };
+    mockDismiss.mockRejectedValue(new Error("Can't reach the server. Check your connection."));
+    await render(<WaitingList />);
+    expect(screen.getByText('Sam is erasing a story about Dad on January 24, 2027.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('going-ok-s1'));
+    expect(mockDismiss).toHaveBeenCalledWith('s1');
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Couldn't do that", "Can't reach the server. Check your connection."));
+    alert.mockRestore();
+  });
+
+  it('US-DELETE-09 Home says so too, and never as something asked', async () => {
+    mockWaiting = { offers: [], requests: [], myRequests: [], goingStories: [going()] };
+    const one = await render(<WaitingBanner />);
+    expect(screen.getByText('Sam is erasing “Fishing at the lake” on January 24, 2027')).toBeOnTheScreen();
+    await one.unmount();
+    mockWaiting = { offers: [], requests: [request()], myRequests: [], goingStories: [going(), going({ storyId: 's2' })] };
+    await render(<WaitingBanner />);
+    expect(screen.getByText('Priya asks to help look after June Rivera. Sam is erasing some stories')).toBeOnTheScreen();
   });
 });
 

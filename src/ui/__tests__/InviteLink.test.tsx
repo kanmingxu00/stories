@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Share } from 'react-native';
 
-import type { LiveStory } from '@/api/contract';
+import { ApiError, type LiveStory } from '@/api/contract';
 import InviteScreen from '@/app/invite/[token]';
 import StoryScreen from '@/app/story/[id]/index';
 import { acceptPendingInvite, peekPendingInvite, rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
@@ -139,7 +139,7 @@ describe('the invite route', () => {
   it('US-INVITE-07 a used link says so plainly, naming no story', async () => {
     mockSession.current = { status: 'ready' };
     mockParams.current = { token: TOKEN };
-    mockAccept.mockRejectedValue(new Error('This invite link has expired or was already used.'));
+    mockAccept.mockRejectedValue(new ApiError('invalid', 'This invite link has expired or was already used.'));
     await render(<InviteScreen />);
     expect(await screen.findByText('This invite link has expired or was already used.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Go to Home' })).toBeTruthy();

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import type { ProfileSummary } from '@/api/contract';
@@ -23,13 +23,18 @@ jest.mock('@/auth/SessionProvider', () => ({
   useMeOrThrow: () => ({ id: 'acc-alex', displayName: 'Alex Rivera', email: 'alex@example.com', selfProfileId: 'p-self' }),
 }));
 
-jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ auth: { signOut: jest.fn() } }) }));
+const mockAskToSignOut = jest.fn();
+const mockSignOut = { busy: false };
+jest.mock('@/auth/useSignOut', () => ({ useSignOut: () => ({ askToSignOut: mockAskToSignOut, signOut: jest.fn(), busy: mockSignOut.busy }) }));
+
+const mockRefetch = { waiting: jest.fn(), profiles: jest.fn(), me: jest.fn() };
 
 jest.mock('@/ui/Waiting', () => ({ WaitingList: () => null }));
 
 jest.mock('@/api/hooks', () => ({
-  useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: jest.fn() }),
-  useSearchStories: () => ({ data: undefined, isPending: false, error: null, refetch: jest.fn() }),
+  useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: mockRefetch.profiles }),
+  useMe: () => ({ data: undefined, refetch: mockRefetch.me }),
+  useWaiting: () => ({ data: undefined, refetch: mockRefetch.waiting }),
   useCreateProfile: () => ({ mutateAsync: (args: unknown) => mockCreate(args), isPending: false, error: null }),
 }));
 
@@ -53,6 +58,7 @@ const ray = person({ id: 'p-ray', name: 'Ray Rivera', label: 'Uncle Ray', role: 
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreate.mockReset();
+  mockSignOut.busy = false;
 });
 
 describe('People (US-GHOST-01, US-HOME-05)', () => {
@@ -74,26 +80,74 @@ describe('People (US-GHOST-01, US-HOME-05)', () => {
 });
 
 describe('You (US-MANAGE-06, US-EXPORT-03)', () => {
-  it('names the people you look after, each with Make a book', async () => {
+  it('US-MANAGE-06 lists the people you look after as rows that open their page, with no book button', async () => {
     mockProfiles.current = [self, dad, grandma, ray];
     await render(<YouScreen />);
-    expect(screen.getByText('People you look after')).toBeOnTheScreen();
-    expect(screen.getByText('Dad')).toBeOnTheScreen();
-    expect(screen.getByText('Grandma')).toBeOnTheScreen();
-    expect(screen.getByText('Uncle Ray')).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'People you look after' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'People you help look after' })).toBeOnTheScreen();
+    for (const name of ['Dad, Walter Rivera', 'Grandma, June Rivera', 'Uncle Ray, Ray Rivera']) {
+      expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+    }
+    // You are not someone you look after: your page has its own button.
+    expect(screen.queryByRole('button', { name: /^You/ })).toBe(screen.getByRole('button', { name: 'Your page' }));
+    expect(screen.queryByText('Make a book')).toBeNull();
     expect(screen.queryByText(/you own|you help with/)).toBeNull();
     expect(screen.queryByText(/\d/)).toBeNull();
-    const books = screen.getAllByText('Make a book');
-    expect(books).toHaveLength(3);
-    await fireEvent.press(screen.getByTestId('you-book-p-grandma'));
-    expect(router.push).toHaveBeenCalledWith('/person/p-grandma/book');
+    await fireEvent.press(screen.getByRole('button', { name: 'Grandma, June Rivera' }));
+    expect(router.push).toHaveBeenCalledWith('/person/p-grandma');
   });
 
-  it('hides the card when you look after nobody yet', async () => {
+  it('US-MANAGE-06 leaves a list out when there is nobody in it', async () => {
     mockProfiles.current = [self];
     await render(<YouScreen />);
     expect(screen.queryByText('People you look after')).toBeNull();
-    expect(screen.queryByText(/you own/)).toBeNull();
+    expect(screen.queryByText('People you help look after')).toBeNull();
+  });
+
+  it('US-INVITE-03 has a place to type a code at any time (NEW-7)', async () => {
+    mockProfiles.current = [self, dad];
+    await render(<YouScreen />);
+    await fireEvent.press(screen.getByTestId('you-have-a-code'));
+    expect(router.push).toHaveBeenCalledWith('/invite/code');
+  });
+
+  it('US-A11Y-02 the account actions have a heading, in order: code, sign out, close', async () => {
+    mockProfiles.current = [self];
+    await render(<YouScreen />);
+    expect(screen.getByRole('header', { name: 'Account' })).toBeOnTheScreen();
+    const names = screen.getAllByRole('button').map((b) => within(b).getByText(/./).props.children);
+    expect(names).toEqual(['Your page', 'Have a code?', 'Sign out', 'Close my account']);
+  });
+
+  it('US-AUTH-03 signs out through the one helper, and says so while it works', async () => {
+    mockProfiles.current = [self];
+    const view = await render(<YouScreen />);
+    await fireEvent.press(screen.getByTestId('sign-out'));
+    expect(mockAskToSignOut).toHaveBeenCalledTimes(1);
+    await view.unmount();
+    mockSignOut.busy = true;
+    await render(<YouScreen />);
+    expect(screen.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
+  });
+
+  it('US-NOTIF-02 pulling down asks again for what is waiting, your people and you (REL-12)', async () => {
+    mockProfiles.current = [self];
+    await render(<YouScreen />);
+    const { refreshControl } = screen.getByTestId('screen-scroll').props as { refreshControl: { props: { onRefresh: () => Promise<void> } } };
+    await act(async () => refreshControl.props.onRefresh());
+    expect(mockRefetch.waiting).toHaveBeenCalledTimes(1);
+    expect(mockRefetch.profiles).toHaveBeenCalledTimes(1);
+    expect(mockRefetch.me).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('One badge per person (US-HOME-04, VIS-9)', () => {
+  it('US-HOME-04 uses the initials of what you call them, as the feed does', async () => {
+    mockProfiles.current = [self, dad];
+    await render(<PeopleScreen />);
+    expect(screen.getByText('D', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByText('WR', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByText('AR', { includeHiddenElements: true })).toBeTruthy();
   });
 });
 

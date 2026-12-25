@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 
 import type { ProfileSummary, Story } from '@/api/contract';
 import TabsLayout from '@/app/(tabs)/_layout';
 import SearchScreen from '@/app/(tabs)/people';
-import { listAudience } from '@/domain/audience';
+import { type } from '@/ui/theme';
 
 /**
  * RD-03 / RD-04: the People tab is now Search. An empty query lists your
@@ -17,6 +18,8 @@ const mockStories: { current: Story[] } = { current: [] };
 const mockSearch = jest.fn();
 const mockProfilesRefetch = jest.fn();
 const mockSearchRefetch = jest.fn();
+const mockFetchNext = jest.fn();
+const mockPaging: { current: Record<string, unknown> } = { current: {} };
 const mockParams: { current: Record<string, string> } = { current: {} };
 
 jest.mock('expo-router', () => ({
@@ -40,10 +43,20 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: mockProfilesRefetch }),
-  useSearchStories: (query: string) => {
+  useSearchStoriesPage: (query: string) => {
     mockSearch(query);
     const on = query.trim().length >= 2;
-    return { data: on ? mockStories.current : undefined, isPending: false, isFetching: false, error: null, refetch: mockSearchRefetch };
+    return {
+      data: on ? { pages: [{ items: mockStories.current }] } : undefined,
+      error: null,
+      refetch: mockSearchRefetch,
+      fetchNextPage: mockFetchNext,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      isPlaceholderData: false,
+      ...mockPaging.current,
+    };
   },
 }));
 
@@ -79,6 +92,7 @@ beforeEach(() => {
   mockProfiles.current = [self, dad, grandma, ray];
   mockStories.current = [];
   mockParams.current = {};
+  mockPaging.current = {};
 });
 
 describe('Search tab (RD-03)', () => {
@@ -170,19 +184,55 @@ describe('Search tab (RD-03)', () => {
     expect(mockSearchRefetch).toHaveBeenCalled();
   });
 
-  it('US-PEOPLE-02: says once who can see the stories you can change (VC-R4-04)', async () => {
+  it('US-PEOPLE-02: no general line about who can see them over the results: each card has its own', async () => {
     mockStories.current = [{ ...lake, access: 'coowner', body: 'We swam every morning.' } as unknown as Story];
     await render(<SearchScreen />);
     await fireEvent.changeText(screen.getByTestId('search-field'), 'lake');
-    await waitFor(() => expect(screen.getByText(listAudience)).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
+    expect(screen.queryByTestId('list-audience')).toBeNull();
   });
 
-  it('US-PEOPLE-02: no wider audience line over stories only shared with you', async () => {
-    mockStories.current = [{ ...lake, access: 'reader', body: 'We swam every morning.' } as unknown as Story];
+  describe('US-PEOPLE-02: older matches can be reached (REL-11)', () => {
+    const search = async (paging: Record<string, unknown>) => {
+      mockStories.current = [lake];
+      mockPaging.current = paging;
+      await render(<SearchScreen />);
+      await fireEvent.changeText(screen.getByTestId('search-field'), 'lake');
+      await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
+      await waitFor(() => expect(mockSearch).toHaveBeenLastCalledWith('lake'));
+    };
+
+    it('US-PEOPLE-02: loads more when there are more, and does not claim to be the end', async () => {
+      await search({ hasNextPage: true });
+      expect(screen.queryByText("That's every story for now.")).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: 'Load more' }));
+      expect(mockFetchNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('US-PEOPLE-02: says when that is all of them', async () => {
+      await search({});
+      expect(screen.getByText("That's every story for now.")).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    });
+
+    it('US-OFFLINE-01: a page that fails keeps the results and can be tried again', async () => {
+      await search({ hasNextPage: true, isFetchNextPageError: true, error: new Error('offline') });
+      expect(screen.getByText(/Couldn't load more stories/)).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+      expect(mockFetchNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('US-PEOPLE-02: offers nothing more while the results are still those of the words before', async () => {
+      await search({ hasNextPage: true, isPlaceholderData: true });
+      expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    });
+  });
+
+  it('US-A11Y-01: the field has no line height, so its words stay centred at large text (VIS-6)', async () => {
     await render(<SearchScreen />);
-    await fireEvent.changeText(screen.getByTestId('search-field'), 'swam');
-    await waitFor(() => expect(screen.getByText('Story: The lake house')).toBeOnTheScreen());
-    expect(screen.queryByText(listAudience)).toBeNull();
+    const style = StyleSheet.flatten(screen.getByTestId('search-field').props.style);
+    expect(style.lineHeight).toBeUndefined();
+    expect(style.fontSize).toBe(type.ui.fontSize);
   });
 
   it('US-PEOPLE-02: shows the matching words when they are deep in the story (VC-R4-16)', async () => {

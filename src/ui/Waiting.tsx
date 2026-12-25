@@ -3,19 +3,20 @@ import { router } from 'expo-router';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
-import type { IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
-import { useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
+import type { GoingStory, IncomingOffer, IncomingRequest, MyRequest, Waiting } from '@/api/contract';
+import { useDismissStoryNotice, useProfiles, useRespondOffer, useRespondRequest, useWaiting, useWithdrawRequest } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
+import { occurredFromTimestamp, spokenOccurred } from '@/domain/occurred';
 
 import { arrive } from './arrival';
-import { Button, Card, Row, Text } from './components';
+import { Button, Card, Row, SectionHeader, Text } from './components';
 import { LoadError } from './ErrorState';
 import { space } from './theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
 
 export function waitingCount(w: Waiting | undefined): number {
-  return w ? w.offers.length + w.requests.length : 0;
+  return w ? w.offers.length + w.requests.length + (w.goingStories?.length ?? 0) : 0;
 }
 
 /** Refusing anything waiting for you uses this one word (D9). */
@@ -77,9 +78,13 @@ function useShownWaiting() {
   return { waiting, w: shown, putAside: (offerId: string) => putAside(accountId, offerId) };
 }
 
+/** Before "Is that you?". A name only the sender uses ("Dad") is never put to someone as their own (NEW-3). */
+export const claimTitle = (offer: IncomingOffer) =>
+  `${offer.fromName} has been keeping stories about ${offer.nameIsNickname ? `someone they call ${offer.profileName}` : offer.profileName}`;
+
 const offerTitle = (offer: IncomingOffer) =>
   offer.kind === 'claim'
-    ? `${offer.fromName} has been keeping stories about ${offer.profileName}`
+    ? claimTitle(offer)
     : offer.kind === 'manager'
       ? `${offer.fromName} asked you to help look after ${offer.profileName}`
       : `${offer.fromName} wants to hand over ${offer.profileName}'s page to you`;
@@ -107,6 +112,24 @@ const requestTitle = (request: IncomingRequest) =>
     ? `${request.fromName} says they're ${request.profileName}`
     : `${request.fromName} asks to help look after ${request.profileName}`;
 
+/**
+ * What saying yes to someone who asked means (NEW-9): never less than the
+ * server gives them. A helper reads and changes every story the person is in;
+ * a memory can only be changed from its teller's side.
+ */
+function requestMeaning(request: IncomingRequest, myPage: boolean): string {
+  if (request.kind === 'claim') {
+    return `If you say yes, this page becomes ${request.fromName}'s. They decide who else looks after it. You stay on to help, unless they change that.`;
+  }
+  const who = myPage ? 'you' : request.profileName;
+  return `If you say yes, ${request.fromName} can read and change every story with ${who} in it, including ones you wrote. Memories can only be changed by whoever told them.`;
+}
+
+const goingName = (g: GoingStory) => (g.title.trim() ? `“${g.title.trim()}”` : `a story about ${g.about}`);
+/** A story someone else is erasing (SEC-6), without its full stop. */
+const goingTitle = (g: GoingStory) =>
+  `${g.byName} is erasing ${goingName(g)} on ${spokenOccurred(occurredFromTimestamp(g.erasesAt))}`;
+
 /** "Sam", "Sam and Priya", "Sam, Priya and Dev". */
 function listNames(names: string[]): string {
   if (names.length <= 1) return names.join('');
@@ -116,6 +139,11 @@ function listNames(names: string[]): string {
 /** Who and what is waiting, in words: names, never a number (D8, G3). */
 export function waitingSummary(w: Waiting | undefined): string | null {
   if (!w) return null;
+  const parts = [askedSummary(w), goingSummary(w.goingStories ?? [])].filter((s): s is string => s !== null);
+  return parts.length ? parts.join('. ') : null;
+}
+
+function askedSummary(w: Waiting): string | null {
   const items = [...w.offers.map(offerTitle), ...w.requests.map(requestTitle)];
   if (items.length === 0) return null;
   if (items.length === 1) return items[0];
@@ -123,11 +151,22 @@ export function waitingSummary(w: Waiting | undefined): string | null {
   return `${listNames(names)} asked you something`;
 }
 
+/** Being told isn't being asked, so stories being erased have their own words. */
+function goingSummary(going: GoingStory[]): string | null {
+  if (going.length === 0) return null;
+  if (going.length === 1) return goingTitle(going[0]);
+  const names = [...new Set(going.map((g) => g.byName))];
+  return `${listNames(names)} ${names.length === 1 ? 'is' : 'are'} erasing some stories`;
+}
+
 /** Something I asked that hasn't been answered yet. */
 function askedText(r: MyRequest, name: string | undefined): string {
   if (r.kind === 'claim') return name ? `You asked for ${name}'s page` : 'You asked for your page';
   return name ? `You asked to help look after ${name}` : 'You asked to help';
 }
+
+const withdrawLabel = (r: MyRequest, name: string | undefined) =>
+  name ? `Withdraw your request about ${name}` : r.kind === 'claim' ? 'Withdraw your request for your page' : 'Withdraw your request to help';
 
 /** The answer to something I asked, for the 30 days the server returns it. */
 function answerText(r: MyRequest, name: string | undefined): string | null {
@@ -146,9 +185,18 @@ function answerText(r: MyRequest, name: string | undefined): string | null {
 const acceptLabel = (offer: IncomingOffer) =>
   offer.kind === 'claim' ? "That's me" : offer.kind === 'manager' ? "Yes, I'll help" : "Yes, I'll look after it";
 
+/**
+ * With several cards the same words repeat, so VoiceOver names say whose each
+ * one is (VIS-2). They start with the visible words, for Voice Control.
+ */
+const spoken = (visible: string, who: string, about: string) =>
+  visible === REFUSE ? `${visible} to ${who}, about ${about}` : `${visible}: ${who}, about ${about}`;
+
 function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => void }) {
   const respond = useRespondOffer();
+  const me = useMeOrThrow();
   const title = offerTitle(offer);
+  const refusal = offer.kind === 'claim' ? 'Not me' : REFUSE;
   // Saying yes would be refused: merging two pages is not built (ACT-12, G4).
   const cantJoin = offer.kind === 'claim' && !!offer.selfHasStories;
   const accept = async () => {
@@ -156,7 +204,8 @@ function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => 
     // Every yes is acknowledged once, on the page (US-CLAIM-11, JOY-R4-06).
     arrive({
       profileId: offer.profileId,
-      firstName: offer.profileName.trim().split(/\s+/)[0],
+      // A page with only the sender's name for them takes theirs when they say yes.
+      firstName: (offer.kind === 'claim' && offer.nameIsNickname ? me.displayName : offer.profileName).trim().split(/\s+/)[0],
       fromName: offer.fromName,
       keepSender: offer.keepSender,
       ...(offer.kind === 'claim' ? {} : { role: offer.kind }),
@@ -164,7 +213,9 @@ function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => 
   };
   return (
     <Card>
-      <Text variant="heading">{title}</Text>
+      <Text variant="heading" accessibilityRole="header">
+        {title}
+      </Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
       {cantJoin ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
       <Row stack testID={`offer-actions-${offer.profileName}`}>
@@ -174,20 +225,29 @@ function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => 
             small
             kind="secondary"
             label={acceptLabel(offer)}
+            accessibilityLabel={spoken(acceptLabel(offer), offer.fromName, offer.profileName)}
             onPress={() => accept().catch(fail)}
           />
         )}
         {cantJoin ? (
           // They can't say yes yet, so "Not now" puts it aside without answering (ux/F3).
           // It answers nobody, so it looks quieter than the answers (VC-R4-08).
-          <Button testID={`not-now-offer-${offer.profileName}`} small kind="ghost" label="Not now" onPress={onNotNow} />
+          <Button
+            testID={`not-now-offer-${offer.profileName}`}
+            small
+            kind="ghost"
+            label="Not now"
+            accessibilityLabel={spoken('Not now', offer.fromName, offer.profileName)}
+            onPress={onNotNow}
+          />
         ) : null}
         <Button
           testID={`decline-offer-${offer.profileName}`}
           small
           kind="secondary"
           // "Is that you?" is answered "Not me", as on Welcome (JOY-R4-05).
-          label={offer.kind === 'claim' ? 'Not me' : REFUSE}
+          label={refusal}
+          accessibilityLabel={spoken(refusal, offer.fromName, offer.profileName)}
           onPress={() => respond.mutateAsync({ offerId: offer.id, accept: false }).catch(fail)}
         />
       </Row>
@@ -198,25 +258,81 @@ function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => 
 
 function RequestCard({ request }: { request: IncomingRequest }) {
   const respond = useRespondRequest();
+  const myPage = useMeOrThrow().selfProfileId === request.profileId;
   const title = requestTitle(request);
+  const meaning = requestMeaning(request, myPage);
+  const yes = request.kind === 'claim' ? 'Give it to them' : 'Let them help';
+  const approve = () => respond.mutateAsync({ requestId: request.id, approve: true }).catch(fail);
+  // Giving a page away, or letting someone into everything about you, is asked twice (NEW-9).
+  const question =
+    request.kind === 'claim'
+      ? `Give ${request.profileName}'s page to ${request.fromName}?`
+      : myPage
+        ? `Let ${request.fromName} look after your page?`
+        : null;
+  const onYes = () =>
+    question
+      ? Alert.alert(question, meaning, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: yes, onPress: () => void approve() },
+        ])
+      : void approve();
   return (
     <Card>
-      <Text variant="heading">{title}</Text>
+      <Text variant="heading" accessibilityRole="header">
+        {title}
+      </Text>
       {request.note ? <Text muted>“{request.note}”</Text> : null}
+      <Text muted>{meaning}</Text>
       <Row stack testID={`request-actions-${request.fromName}`}>
         <Button
           testID={`approve-request-${request.fromName}`}
           small
           kind="secondary"
-          label={request.kind === 'claim' ? 'Give it to them' : 'Let them help'}
-          onPress={() => respond.mutateAsync({ requestId: request.id, approve: true }).catch(fail)}
+          label={yes}
+          accessibilityLabel={request.kind === 'claim' ? `${yes}: ${request.fromName}, ${request.profileName}'s page` : `${yes}: ${request.fromName}, with ${request.profileName}`}
+          onPress={onYes}
         />
         <Button
           testID={`decline-request-${request.fromName}`}
           small
           kind="secondary"
           label={REFUSE}
+          accessibilityLabel={spoken(REFUSE, request.fromName, request.profileName)}
           onPress={() => respond.mutateAsync({ requestId: request.id, approve: false }).catch(fail)}
+        />
+      </Row>
+    </Card>
+  );
+}
+
+/**
+ * A story someone else is erasing in 30 days, told once to whoever else looks
+ * after a person in it (SEC-6). Nothing to answer: they can read it in History
+ * until then, and only the one who started it can stop it.
+ */
+function GoingCard({ story }: { story: GoingStory }) {
+  const dismiss = useDismissStoryNotice();
+  return (
+    <Card>
+      <Text variant="heading" accessibilityRole="header">{`${goingTitle(story)}.`}</Text>
+      <Row stack testID={`going-actions-${story.storyId}`}>
+        <Button
+          testID={`going-read-${story.storyId}`}
+          small
+          kind="secondary"
+          label="Read it in History"
+          accessibilityLabel={`Read it in History: ${goingName(story)}`}
+          onPress={() => router.push(`/story/${story.storyId}/history`)}
+        />
+        <Button
+          testID={`going-ok-${story.storyId}`}
+          small
+          kind="ghost"
+          label="OK"
+          accessibilityLabel={`OK: ${goingName(story)}`}
+          disabled={dismiss.isPending}
+          onPress={() => dismiss.mutateAsync(story.storyId).catch(fail)}
         />
       </Row>
     </Card>
@@ -238,19 +354,20 @@ export function WaitingList() {
   if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
   return (
     <View style={{ gap: space.sm }}>
-      <Text variant="overline" muted>
-        Waiting for you
-      </Text>
+      <SectionHeader title="Waiting for you" />
       {w.offers.map((o) => (
         <OfferCard key={o.id} offer={o} onNotNow={() => setAside(o.id)} />
       ))}
       {w.requests.map((r) => (
         <RequestCard key={r.id} request={r} />
       ))}
+      {(w.goingStories ?? []).map((g) => (
+        <GoingCard key={g.storyId} story={g} />
+      ))}
       {mine.map((r) => (
         <Row key={r.id} stack style={{ justifyContent: 'space-between' }}>
           <Text muted style={{ flexShrink: 1 }}>{askedText(r, nameOf(r))} · waiting</Text>
-          <Button small kind="ghost" label="Withdraw" onPress={() => withdraw.mutateAsync(r.id).catch(fail)} />
+          <Button small kind="ghost" label="Withdraw" accessibilityLabel={withdrawLabel(r, nameOf(r))} onPress={() => withdraw.mutateAsync(r.id).catch(fail)} />
         </Row>
       ))}
       {answers.map((a) => (

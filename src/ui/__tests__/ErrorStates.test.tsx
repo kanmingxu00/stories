@@ -64,7 +64,8 @@ jest.mock('@/api/hooks', () => {
     }),
     useStoryHistory: () => ({ ...mockState.history, isPending: false }),
     useStory: () => ({ data: undefined, error: null, isPending: false, refetch: jest.fn() }),
-    useSearchStories: () => ({ data: [], isPending: false, error: null, refetch: jest.fn() }),
+    useSearchStoriesPage: () => ({ data: { pages: [{ items: [] }] }, hasNextPage: false, error: null, refetch: jest.fn() }),
+    useMe: () => ({ data: undefined, refetch: jest.fn() }),
     useRestoreVersion: idle,
     useCreateStory: idle,
     useCreateProfile: idle,
@@ -72,6 +73,7 @@ jest.mock('@/api/hooks', () => {
     useRespondOffer: idle,
     useRespondRequest: idle,
     useWithdrawRequest: idle,
+    useDismissStoryNotice: idle,
   };
 });
 
