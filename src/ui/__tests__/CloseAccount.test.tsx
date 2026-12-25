@@ -24,6 +24,8 @@ jest.mock('@/ui/Waiting', () => ({ WaitingList: () => null }));
 
 let mockClosure: AccountClosure;
 jest.mock('@/api/hooks', () => ({
+  useMe: () => ({ data: undefined, refetch: jest.fn() }),
+  useWaiting: () => ({ data: undefined, refetch: jest.fn() }),
   useProfiles: () => ({ data: [], isPending: false, refetch: jest.fn() }),
   useAccountClosure: () => ({ data: mockClosure, error: null, isPending: false, refetch: jest.fn() }),
   useRequestAccountClosure: () => ({ mutate: (eraseOwn: boolean) => mockRequest(eraseOwn), error: null, isPending: false }),
@@ -38,6 +40,7 @@ beforeEach(() => {
 describe('US-SELF-07 closing an account', () => {
   it('You offers a quiet way to close the account', async () => {
     await render(<YouScreen />);
+    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close my account' }));
     expect(mockPush).toHaveBeenCalledWith('/close-account');
   });

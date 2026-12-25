@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
 import HomeScreen from '@/app/(tabs)/index';
@@ -95,6 +96,15 @@ describe('RD-01: Home is one feed, newest first', () => {
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     fireEvent.press(search);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: '/people', params: { focus: '1' } });
+  });
+
+  it('US-HOME-01: the button is a 44 pt circle beside the title, and the subtitle is gone', async () => {
+    await render(<HomeScreen />);
+    const style = StyleSheet.flatten(screen.getByTestId('home-search').props.style);
+    expect(style).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
+    // On the title's row, so it doesn't push the first story down.
+    expect(within(screen.getByRole('header', { name: 'Stories' }).parent!).getByTestId('home-search')).toBeTruthy();
+    expect(screen.queryByText('Memories of the people in your life.')).toBeNull();
   });
 
   it('keeps the story cards in the feed', async () => {

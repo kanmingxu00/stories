@@ -144,6 +144,68 @@ describe('Home with shared stories but nobody of your own (ACT-R4-07)', () => {
   });
 });
 
+describe('NEW-5: a reader with nobody of their own is asked for their memory of the story', () => {
+  const shared = (over: object = {}) => ({
+    id: 's-lake',
+    isDeleted: false,
+    access: 'reader',
+    title: 'Fishing at the lake',
+    body: 'Dad taught me to whistle.',
+    occurred: null,
+    createdByMe: false,
+    ...over,
+  });
+  beforeEach(() => {
+    mockProfiles.current = [self];
+  });
+
+  it('US-MEMORY-01 points at the newest story shared with them, in place of the starter question', async () => {
+    mockItems.current = [shared({ id: 'own', access: 'coowner', title: 'Mine' }), shared(), shared({ id: 'older', title: 'The kite' })];
+    await render(<HomeScreen />);
+    expect(screen.getByRole('header', { name: 'Were you there too? Add your memory to “Fishing at the lake”.' })).toBeTruthy();
+    expect(screen.queryByTestId('starter-question')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));
+    expect(mockPush).toHaveBeenCalledWith('/story/s-lake/memory');
+  });
+
+  it('US-MEMORY-01 names an untitled story by its first words, and skips deleted stories and memories', async () => {
+    mockItems.current = [shared({ id: 'gone', isDeleted: true, title: null, body: null }), shared({ id: 'm', isMemory: true }), shared({ title: '' })];
+    await render(<HomeScreen />);
+    expect(screen.getByText('Were you there too? Add your memory to “Dad taught me to whistle”.')).toBeTruthy();
+  });
+
+  it('US-MEMORY-01 does not ask again once they have added one: the starter question comes back', async () => {
+    mockItems.current = [shared({ id: 'mine', isMemory: true, createdByMe: true, replyTo: 's-lake', access: 'coowner' }), shared()];
+    await render(<HomeScreen />);
+    expect(screen.queryByTestId('reader-next')).toBeNull();
+    expect(screen.getByTestId('starter-question')).toBeTruthy();
+  });
+
+  it('US-MEMORY-01 moves on to an older shared story they have not added to', async () => {
+    mockItems.current = [
+      shared({ id: 'mine', isMemory: true, createdByMe: true, replyTo: 's-lake', access: 'coowner' }),
+      shared(),
+      shared({ id: 's-kite', title: 'The kite' }),
+    ];
+    await render(<HomeScreen />);
+    expect(screen.getByText('Were you there too? Add your memory to “The kite”.')).toBeTruthy();
+    expect(screen.queryByTestId('starter-question')).toBeNull();
+  });
+
+  it('US-HOME-05 is not shown to someone who has people of their own, or beside two other modules', async () => {
+    mockItems.current = [shared()];
+    mockProfiles.current = [self, dad];
+    const own = await render(<HomeScreen />);
+    expect(screen.queryByTestId('reader-next')).toBeNull();
+    await own.unmount();
+    mockProfiles.current = [self];
+    mockShown.banner = true;
+    mockShown.aboutYou = true;
+    await render(<HomeScreen />);
+    expect(screen.queryByTestId('reader-next')).toBeNull();
+  });
+});
+
 describe('At most two modules before the feed (VC-R4-10)', () => {
   const people = () => [self, dad];
 

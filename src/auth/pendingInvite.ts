@@ -167,7 +167,7 @@ export async function acceptPendingInvite(
     }
     if (accepting !== mine) return;
     const kept = error !== undefined && !isRefusal(error);
-    if (!kept) await forgetIf(token);
+    if (!kept) await forgetInvite(token);
     if (accepting !== mine) return;
     accepting = null;
     if (error) fail(error, kept);
@@ -176,11 +176,33 @@ export async function acceptPendingInvite(
   return true;
 }
 
-/** Forget this invite, unless another has been opened since. */
-const forgetIf = (token: string) =>
+/** This invite has its answer: forget it, unless another has been opened since. */
+export const forgetInvite = (token: string): Promise<void> =>
   serial(async () => {
     if ((await load())?.token === token) await clear();
   });
+
+export type InviteTry = {
+  /** False once released, or once signing out or a newer try has ended it: its answer is then ignored. */
+  active: () => boolean;
+  release: () => void;
+};
+
+/**
+ * The invite screen tries a link itself. This drops the root navigator's try,
+ * if there is one, and lets it start no other until released, so the invite is
+ * accepted and opened once. What is kept on the device isn't touched.
+ */
+export function holdInviteTry(): InviteTry {
+  const mine = {};
+  accepting = mine;
+  return {
+    active: () => accepting === mine,
+    release: () => {
+      if (accepting === mine) accepting = null;
+    },
+  };
+}
 
 /**
  * Signing out forgets a waiting invite and drops the try under way, so the

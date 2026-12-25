@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useProfiles, useStories } from '@/api/hooks';
 import { AboutYou } from '@/ui/AboutYou';
-import { Button, Screen, Text } from '@/ui/components';
+import { Button, Screen } from '@/ui/components';
 import { NextStep, StarterQuestion } from '@/ui/NextStory';
+import { ReaderNext, storyToAddTo } from '@/ui/ReaderNext';
 import { StoryList } from '@/ui/story';
-import { radius, space, useTheme } from '@/ui/theme';
+import { useTheme } from '@/ui/theme';
 import { WaitingBanner } from '@/ui/Waiting';
 
-/** Field-like button at the top of the feed; finding a person or a story lives in Search (RD-01). */
+/** Beside the title; finding a person or a story lives in Search (RD-01). */
 function SearchButton() {
   const t = useTheme();
   return (
@@ -18,22 +20,22 @@ function SearchButton() {
       testID="home-search"
       accessibilityRole="button"
       accessibilityLabel="Search people and stories"
+      accessibilityShowsLargeContentViewer
+      accessibilityLargeContentTitle="Search people and stories"
       // Opens Search with the field focused, so typing can start at once (TAP-R4-05).
       onPress={() => router.navigate({ pathname: '/people', params: { focus: '1' } })}
       style={({ pressed }) => ({
-        minHeight: 44,
+        width: 44,
+        height: 44,
+        alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: space.md,
-        paddingVertical: space.sm,
-        borderRadius: radius.md,
+        borderRadius: 22,
         borderWidth: 1,
         borderColor: t.inputBorder,
         backgroundColor: t.surfaceSunken,
         opacity: pressed ? 0.85 : 1,
       })}>
-      <Text variant="ui" muted>
-        Search people and stories
-      </Text>
+      <SymbolView name="magnifyingglass" size={20} tintColor={t.text} />
     </Pressable>
   );
 }
@@ -46,18 +48,20 @@ export default function HomeScreen() {
   const [aboutYouShown, setAboutYouShown] = useState(false);
   const hasStories = !!stories.data?.pages.some((p) => p.items.length > 0);
   // Someone who arrived by invite reads shared stories but has nobody of their
-  // own yet: they still get a way into a first story (ACT-R4-07).
+  // own yet: they are asked for their memory of the newest one, or, once they've
+  // added it, get a way into a first story (NEW-5, ACT-R4-07).
   const nobodyYet = !!profiles.data && !profiles.data.some((p) => !p.isSelf);
   // At most two modules before the feed (VC-R4-10): the next step only shows
-  // when neither the waiting banner nor About you does; the starter, the one
-  // way in for someone with nobody yet, gives way only to both together.
+  // when neither the waiting banner nor About you does; the one way in for
+  // someone with nobody yet gives way only to both together.
+  const toAddTo = storyToAddTo(stories.data?.pages.flatMap((p) => p.items) ?? []);
   let next = null;
-  if (hasStories && nobodyYet && !(bannerShown && aboutYouShown)) next = <StarterQuestion compact />;
-  else if (hasStories && !nobodyYet && !bannerShown && !aboutYouShown) next = <NextStep />;
+  if (hasStories && nobodyYet && !(bannerShown && aboutYouShown)) {
+    next = toAddTo ? <ReaderNext story={toAddTo} /> : <StarterQuestion compact />;
+  } else if (hasStories && !nobodyYet && !bannerShown && !aboutYouShown) next = <NextStep />;
 
   return (
-    <Screen tab title="Stories" subtitle="Memories of the people in your life." onRefresh={() => stories.refetch()}>
-      <SearchButton />
+    <Screen tab title="Stories" titleAction={<SearchButton />} onRefresh={() => stories.refetch()}>
       <WaitingBanner onShownChange={setBannerShown} />
       <AboutYou onShownChange={setAboutYouShown} />
       {next}

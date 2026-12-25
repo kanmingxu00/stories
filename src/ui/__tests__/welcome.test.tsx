@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 
 import WelcomeScreen from '@/app/(auth)/welcome';
 import type { IncomingOffer, Me, Waiting } from '@/api/contract';
@@ -24,7 +24,8 @@ let mockWaiting: Waiting;
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi, auth: { signOut: jest.fn() } }) }));
+const mockSignOut = jest.fn(async () => {});
+jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi, auth: { signOut: mockSignOut } }) }));
 jest.mock('@/api/hooks', () => ({
   ...jest.requireActual('@/api/hooks'),
   useWaiting: () => ({ data: mockWaiting, isPending: false }),
@@ -116,6 +117,52 @@ describe('WelcomeScreen claim card', () => {
     await fireEvent.press(screen.getByTestId('finish-onboarding'));
     await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalled());
     expect(takePendingArrival()).toBeNull();
+  });
+});
+
+describe('WelcomeScreen when the page has only a nickname (NEW-3)', () => {
+  beforeEach(() => {
+    mockWaiting = { offers: [offer({ profileName: 'Dad', nameIsNickname: true })], requests: [], myRequests: [] };
+  });
+
+  it('US-CLAIM-11 asks about "someone they call Dad", and the name field starts empty', async () => {
+    await renderWelcome();
+    const question = 'Alex has been keeping stories about someone they call Dad. Is that you?';
+    expect(screen.getByRole('header', { name: question })).toBeOnTheScreen();
+    expect(screen.queryByText('Is that you?')).toBeNull();
+    await fireEvent.press(screen.getByTestId('claim-yes'));
+    expect(screen.getByTestId('display-name').props.value).toBe('');
+    expect(screen.getByTestId('finish-onboarding')).toBeDisabled();
+    // Return on an empty field sends nothing.
+    await fireEvent(screen.getByTestId('display-name'), 'submitEditing');
+    expect(mockApi.completeOnboarding).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId('display-name'), 'Walter');
+    await fireEvent.press(screen.getByTestId('finish-onboarding'));
+    await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalledWith('Walter', undefined, 'o1'));
+  });
+
+  it('US-CLAIM-11 a real name is still filled in', async () => {
+    mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
+    await renderWelcome();
+    expect(screen.getByRole('header', { name: 'Alex has been keeping stories about Walter Rivera' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('claim-yes'));
+    expect(screen.getByTestId('display-name').props.value).toBe('Walter');
+  });
+});
+
+describe('WelcomeScreen sign out', () => {
+  it('US-AUTH-03 asks first, as everywhere, and says so when the phone could not', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockWaiting = { offers: [], requests: [], myRequests: [] };
+    mockSignOut.mockRejectedValueOnce(new Error('storage'));
+    await renderWelcome();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(alert.mock.calls[0][0]).toBe('Sign out?');
+    alert.mock.calls[0][2]!.find((b) => b.text === 'Yes, sign out')!.onPress!();
+    await waitFor(() => expect(alert).toHaveBeenLastCalledWith("Couldn't sign out", 'Try again. Nothing was deleted.'));
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
   });
 });
 

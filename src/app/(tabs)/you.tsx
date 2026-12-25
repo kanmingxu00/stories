@@ -1,25 +1,25 @@
 import { router } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
-import { useApis } from '@/api/ApiProvider';
-import type { ProfileSummary } from '@/api/contract';
-import { useProfiles } from '@/api/hooks';
+import { useMe, useProfiles, useWaiting } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { Button, Card, Row, Screen, Text } from '@/ui/components';
+import { useSignOut } from '@/auth/useSignOut';
+import { Button, Card, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
+import { PeopleSection } from '@/ui/PersonRow';
 import { space } from '@/ui/theme';
 import { WaitingList } from '@/ui/Waiting';
 
 export default function YouScreen() {
   const me = useMeOrThrow();
-  const { auth } = useApis();
+  const account = useMe();
+  const waiting = useWaiting();
   const profiles = useProfiles();
+  const { askToSignOut, busy: signingOut } = useSignOut();
   const list = profiles.data ?? [];
-  const owned = list.filter((p) => p.role === 'owner' && !p.isSelf);
-  const managed = list.filter((p) => p.role === 'manager');
 
   return (
-    <Screen tab title="You">
+    <Screen tab title="You" onRefresh={() => Promise.all([waiting.refetch(), profiles.refetch(), account.refetch()])}>
       <WaitingList />
       <Card>
         <Text variant="title">{me.displayName}</Text>
@@ -30,53 +30,23 @@ export default function YouScreen() {
       </Card>
 
       {profiles.error && !profiles.data ? <LoadError what="people you look after" onRetry={() => profiles.refetch()} /> : null}
-      {owned.length + managed.length > 0 ? (
-        <Card>
-          <Text variant="heading">People you look after</Text>
-          {owned.map((p) => (
-            <BookRow key={p.id} profile={p} />
-          ))}
-          {managed.length > 0 ? (
-            <View style={{ gap: space.sm }}>
-              <Text variant="caption" muted>
-                You help with
-              </Text>
-              {managed.map((p) => (
-                <BookRow key={p.id} profile={p} />
-              ))}
-            </View>
-          ) : null}
-        </Card>
-      ) : null}
+      {/* The same rows as Search; making a book is on each person's page. */}
+      <PeopleSection title="People you look after" people={list.filter((p) => p.role === 'owner' && !p.isSelf)} />
+      <PeopleSection title="People you help look after" people={list.filter((p) => p.role === 'manager')} />
 
-      <Button
-        testID="sign-out"
-        kind="secondary"
-        label="Sign out"
-        onPress={() =>
-          Alert.alert('Sign out?', undefined, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Yes, sign out', style: 'destructive', onPress: () => auth.signOut() },
-          ])
-        }
-      />
-      <Button testID="close-account" kind="ghost" small label="Close my account" onPress={() => router.push('/close-account')} />
+      <View style={{ gap: space.sm }}>
+        <SectionHeader title="Account" />
+        {/* Always here: a second story can come with a code when Home is no longer empty (NEW-7). */}
+        <Button testID="you-have-a-code" kind="ghost" small label="Have a code?" onPress={() => router.push('/invite/code')} />
+        <Button
+          testID="sign-out"
+          kind="secondary"
+          label={signingOut ? 'Signing out…' : 'Sign out'}
+          disabled={signingOut}
+          onPress={askToSignOut}
+        />
+        <Button testID="close-account" kind="ghost" small label="Close my account" onPress={() => router.push('/close-account')} />
+      </View>
     </Screen>
-  );
-}
-
-/** A person you look after, with their book one tap away. */
-function BookRow({ profile }: { profile: ProfileSummary }) {
-  return (
-    <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-      <Text style={{ flexShrink: 1 }}>{profile.label ?? profile.name}</Text>
-      <Button
-        testID={`you-book-${profile.id}`}
-        kind="secondary"
-        small
-        label="Make a book"
-        onPress={() => router.push(`/person/${profile.id}/book`)}
-      />
-    </Row>
   );
 }
