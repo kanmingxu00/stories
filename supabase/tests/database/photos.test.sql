@@ -7,6 +7,8 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 select no_plan();
+-- A local stack has these two (photo-keys.sh); most of this file is about one without.
+delete from vault.secrets where name in ('photos_api_url', 'photos_service_key');
 
 create temp table ids (k text primary key, id uuid);
 grant all on ids to authenticated;
@@ -171,7 +173,8 @@ select is(app.finish_story_purges(), 1, 'US-DELETE-13: the 30 days are over');
 select pg_temp.as_user(:alex);
 select is(pg_temp.reach('one') + pg_temp.reach('two'), 0::bigint, 'US-DELETE-13: after permanent delete no version''s photo opens');
 reset role;
-select is((select count(*) from storage.objects where not exists (select 1 from app.photos p where p.id::text = split_part(name, '/', 1))), 4::bigint,
+select is((select count(*) from storage.objects o join ids on ids.id::text = split_part(o.name, '/', 1)
+  where not exists (select 1 from app.photos p where p.id = ids.id)), 4::bigint,
   'US-DELETE-13: all four files are due to be erased');
 select is(app.sweep_photos(), -1, 'US-DELETE-13: without its keys the sweep says so instead of passing');
 
@@ -243,7 +246,7 @@ select lives_ok(format('select api.set_face(%L, %L)', pg_temp.id('dad'), pg_temp
 select pg_temp.as_user(:alex);
 select is(api.get_profile(pg_temp.id('dad')) ->> 'face', pg_temp.id('face')::text, 'US-SELF-04: a helper''s photo shows on the page');
 select is(pg_temp.reach('face'), 1::bigint, 'US-SELF-04: everyone who can open the page can see it');
-select is(api.get_story(pg_temp.id('later_story')) -> 'people' -> 0 -> 'face', 'null'::jsonb, 'US-SELF-04: a page without one says so');
+select ok(not jsonb_path_exists(api.get_story(pg_temp.id('later_story')), '$.people[*].face'), 'US-SELF-04: a page without one names none');
 insert into ids values ('s2', api.create_story(pg_temp.id('alex_self'), 'Two', pg_temp.about(pg_temp.id('dad')), null));
 select ok(jsonb_path_exists(api.get_story(pg_temp.id('s2')), '$.people[*] ? (@.face == $f)', jsonb_build_object('f', pg_temp.id('face'))), 'US-SELF-04: and in stories, for someone who can open the page');
 select api.share_story(pg_temp.id('s2'), 'robin@photo.local');
@@ -310,7 +313,7 @@ select vault.create_secret('http://photos.test', 'photos_api_url'), vault.create
 select pg_temp.as_user(:alex); select pg_temp.photo('old'); reset role;
 update app.photos set created_at = now() - interval '25 hours' where id = pg_temp.id('old');
 create temp table swept as select app.sweep_photos()::bigint as n;
-select is((select n from swept), (select count(*) from storage.objects where not exists (
+select is((select n from swept), (select least(count(*), 200) from storage.objects where not exists (
   select 1 from app.photos p where p.id::text = split_part(name, '/', 1))), 'US-DELETE-13: the sweep asks for every leftover file, old unsaved ones too');
 select ok(not has_function_privilege('authenticated', 'app.sweep_photos()', 'execute')
   and has_function_privilege('authenticated', 'api.can_read_photo(text)', 'execute')

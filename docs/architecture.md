@@ -30,11 +30,18 @@ Use indexes on story_people(person_id,story_id), stories(author_user_id,created_
 
 ```
 iPhone app ──> StoriesApi (src/api/contract.ts) ──> Supabase implementation ──> PostgREST ──> api.* functions ──> app.* tables
-                                                                    └──> Supabase Auth (email codes)
+                                                                    ├──> Supabase Auth (email codes)
+                                                                    └──> Supabase Storage (photo files), which asks api.can_read_photo / api.can_add_photo
 ```
 
 - **One contract, swappable host.** Screens use `StoriesApi` and React Query hooks only. Moving off Supabase (or to a dedicated API service) means a new implementation of the interface; screens don't change.
 - **Database is the API boundary.** Tables live in `app` (not exposed, no grants, RLS on with no policies). Clients can only call `api.*` SECURITY DEFINER functions, which authenticate via `auth.uid()`, check permissions, validate, write audit events. Everything except `auth.uid()` is plain Postgres, so it ports to any Postgres host.
+- **Photos: a second door, with the same rules (2026-12-25).** Files can't pass through Postgres, so the app talks to Storage for them. The bucket is private and has two policies only, which call `api.can_read_photo` and `api.can_add_photo`; who may see a story, version or page is still decided by the same functions as everywhere else. They stay in `api`, not `app`, because every migration ends by revoking execute on schema `app`, which would silently make every photo unreadable. Nobody can change or delete a file.
+  - A photo has two files, made on the phone and stripped of place, time and everything but the picture (`src/photos/`): `card.jpg` (1080 px) and `full.jpg` (2048 px). The server checks type (JPEG as declared), size (3 MB) and count, not what is inside: only the app strips metadata.
+  - `api.start_photo` gives an id, the app uploads within the hour, and saving a story or a face with that id makes it visible. Until then nobody can open it. A photo belongs to one story, or one page, for good: seeing it never lets anyone use it elsewhere.
+  - The people in a story can open the photos of the versions they may see in History; a reader only those the story shows now.
+  - The app opens photos with signed links that work for **5 minutes**. When someone loses access they get no new link, but one made just before works until it runs out. Pictures are cached in memory only.
+  - `app.sweep_photos()` (pg_cron, every 5 minutes) deletes files whose photo is gone, whatever removed it, and photos never saved within a day. It calls the Storage API through pg_net with a key kept in Vault (`supabase/scripts/photo-keys.sh` for local stacks). Without the key access still ends at once, but files stay and the database log says so.
 - **Stateless and horizontally scalable.** No server sessions; PostgREST instances scale out; the database is the only state. Reads use keyset (cursor) pagination over indexed keys (`stories(created_at,id)`, `stories(occurred_sort,id)`, `story_people(profile_id,story_id)`, `profile_access(account_id,profile_id)`), capped at 50 per page.
 - **Denormalised for reads.** `stories` carries current state (`occurred_sort`, `is_deleted`, `current_version`); `story_people` holds the current involved set so visibility and timelines are index lookups. Versions stay append-only.
 - **Concurrency.** Story mutations lock the story row; ownership transfer locks the profile's grants. A partial unique index enforces one owner per profile.

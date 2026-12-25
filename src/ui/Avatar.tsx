@@ -1,4 +1,7 @@
-import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { usePhotoUrl } from '@/photos/usePhotoUrl';
 
 import { avatarType, type, useTheme, type AvatarSize } from './theme';
 
@@ -12,11 +15,12 @@ export function initials(name: string): string {
 }
 
 /**
- * A round initials badge for a person, used in the feed, search and on profile
- * pages. Decorative: the name is always shown or spoken next to it, so it is
- * hidden from VoiceOver. No photos yet (privacy-first MVP).
+ * A round badge for a person, used in the feed, search and on profile pages:
+ * the photo of their page (`photo`, a photo id) when the viewer has one, and
+ * their initials until it is there, or if it never comes. Decorative: the name
+ * is always shown or spoken next to it, so it is hidden from VoiceOver.
  */
-export function Avatar({ name, size = 40 }: { name: string; size?: AvatarSize }) {
+export function Avatar({ name, size = 40, photo }: { name: string; size?: AvatarSize; photo?: string | null }) {
   const t = useTheme();
   const { fontSize, lineHeight } = type[avatarType[size]];
   return (
@@ -27,6 +31,7 @@ export function Avatar({ name, size = 40 }: { name: string; size?: AvatarSize })
         width: size,
         height: size,
         borderRadius: size / 2,
+        overflow: 'hidden',
         backgroundColor: t.accentSoft,
         alignItems: 'center',
         justifyContent: 'center',
@@ -38,6 +43,24 @@ export function Avatar({ name, size = 40 }: { name: string; size?: AvatarSize })
       >
         {initials(name)}
       </Text>
+      {photo ? <Face id={photo} /> : null}
     </View>
+  );
+}
+
+/** Drawn over the initials, so they show through until it is there. */
+function Face({ id }: { id: string }) {
+  const { source, onLoad, onError } = usePhotoUrl(id, 'card');
+  if (!source) return null;
+  return (
+    <Image
+      testID="avatar-photo"
+      source={source}
+      cachePolicy="memory"
+      contentFit="cover"
+      onLoad={onLoad}
+      onError={onError}
+      style={StyleSheet.absoluteFill}
+    />
   );
 }

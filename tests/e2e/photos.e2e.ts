@@ -68,7 +68,7 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('US-MEDIA-01: photos on a story', () => {
-  it('US-MEDIA-01, US-MEDIA-04: come back in order with their words, and open as pictures', async () => {
+  it('US-MEDIA-01 / US-MEDIA-04: come back in order with their words, and open as pictures', async () => {
     const [a, b] = [await upload(alex), await upload(alex)];
     const id = await alex.api.createStory(
       draft(alex.selfId, about(), { title: 'Two photos', photos: [{ id: b, caption: ' Dad and the boat ' }, { id: a, caption: '' }] }),
@@ -108,7 +108,7 @@ describe('US-MEDIA-01: photos on a story', () => {
     expect((await files(alex).upload(`${id}/card.jpg`, jpeg(), { contentType: 'image/jpeg' })).error).toBeNull();
   });
 
-  it('US-MEDIA-01, US-OFFLINE-06: trying Save again keeps one story with its photos', async () => {
+  it('US-MEDIA-01 / US-OFFLINE-06: trying Save again keeps one story with its photos', async () => {
     const id = await upload(alex);
     const d = { ...draft(alex.selfId, about(), { title: 'Once', photos: one(id, 'The boat') }), saveKey: nobody() };
     const story = await alex.api.createStory(d);
@@ -127,7 +127,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
     story = await alex.api.createStory(draft(alex.selfId, about(), { title: 'Private', photos: one(photo) }));
   });
 
-  it('US-MEDIA-02, US-PRIVACY-01: a hidden photo answers exactly like one that never existed', async () => {
+  it('US-MEDIA-02 / US-PRIVACY-01: a hidden photo answers exactly like one that never existed', async () => {
     const other = nobody();
     expect(await robin.api.photoUrls([{ id: photo, size: 'card' }, { id: other, size: 'card' }])).toEqual({});
     const hidden = await answer(files(robin).download(`${photo}/card.jpg`));
@@ -216,7 +216,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
     expect((await files(sam).upload(`${waiting}/card.jpg`, jpeg(), { contentType: 'image/jpeg' })).error).not.toBeNull();
   });
 
-  it('US-MEDIA-02, US-AUTH-01: Storage too accepts only a session opened with an emailed code', async () => {
+  it('US-MEDIA-02 / US-AUTH-01: Storage too accepts only a session opened with an emailed code', async () => {
     const password = nobody();
     expect((await robin.client.auth.updateUser({ password })).error).toBeNull();
     await alex.api.shareStory(story, robin.email);
@@ -243,7 +243,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
 });
 
 describe('US-MEDIA-03: photos follow the story’s versions', () => {
-  it('US-MEDIA-03, US-VERSION-05: a replaced photo is in History only, and restoring brings it back', async () => {
+  it('US-MEDIA-03 / US-VERSION-05: a replaced photo is in History only, and restoring brings it back', async () => {
     const [before, after] = [await upload(alex), await upload(alex)];
     const d = draft(alex.selfId, about(), { title: 'Versions', photos: one(before, 'Before') });
     const id = await alex.api.createStory(d);
@@ -323,7 +323,7 @@ describe('US-SELF-04: a photo on someone’s page', () => {
     await alex.api.shareStory(id, robin.email);
     const seen = async (u: User) => (await u.api.getStory(id)).people.find((p) => p.id === dad)?.face;
     expect(await seen(alex)).toBe(face);
-    expect(await seen(robin)).toBeNull();
+    expect(await seen(robin)).toBeUndefined();
     expect(await opens(robin, face)).toBe(false);
     expect(await kind(robin.api.setFace(dad, null))).toBe('not_found');
 

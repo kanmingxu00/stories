@@ -135,7 +135,7 @@ export type StoryPerson = {
   isTeller: boolean;
   isSelf: boolean;
   canOpen: boolean;
-  /** Their page's photo, only for a viewer who can open that page. */
+  /** Their page's photo. Missing when there is none, or the viewer can't open that page. */
   face?: string | null;
 };
 

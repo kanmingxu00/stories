@@ -526,8 +526,8 @@ begin
   ), '[]'::jsonb);
 end $$;
 
--- Changed: photos (none while it is deleted), and a person's face for a viewer
--- who can open their page.
+-- Changed: photos (none while it is deleted), and a person's face, if there is
+-- one, for a viewer who can open their page. Anyone else gets no "face" at all.
 create or replace function app.story_json(p_viewer uuid, p_story uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with s as (select * from app.stories where id = p_story),
@@ -566,9 +566,10 @@ language sql stable security definer set search_path = '' as $$
         'displayName', app.visible_name(p_viewer, sp.profile_id, c.body, case when sp.is_teller then c.teller_display end),
         'isTeller', sp.is_teller and t.told,
         'isSelf', exists (select 1 from app.accounts a where a.id = p_viewer and a.self_profile_id = sp.profile_id),
-        'canOpen', app.role_for(p_viewer, sp.profile_id) is not null,
-        'face', case when app.role_for(p_viewer, sp.profile_id) is not null then app.face_of(sp.profile_id) end
-      ) order by (sp.is_teller and t.told) desc, case when s.is_deleted then sp.profile_id end)
+        'canOpen', app.role_for(p_viewer, sp.profile_id) is not null
+      ) || case when app.role_for(p_viewer, sp.profile_id) is not null and app.face_of(sp.profile_id) is not null
+        then jsonb_build_object('face', app.face_of(sp.profile_id)) else '{}'::jsonb end
+      order by (sp.is_teller and t.told) desc, case when s.is_deleted then sp.profile_id end)
       from app.story_people sp
       cross join lateral (
         select not s.is_deleted or (s.is_memory and app.role_for(p_viewer, sp.profile_id) is not null) as told) t
