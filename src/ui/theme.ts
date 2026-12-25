@@ -21,6 +21,8 @@ const light = {
   danger: '#A12B2B',
   dangerSoft: '#F6DCDC',
   success: '#3F6B45',
+  /** A switch that is on: >= 3:1 against its white thumb and what it sits on. */
+  switchTrack: '#3F6B45',
 };
 
 const dark: typeof light = {
@@ -38,6 +40,7 @@ const dark: typeof light = {
   danger: '#EE8B8B',
   dangerSoft: '#3E2222',
   success: '#9CC7A2',
+  switchTrack: '#5C8A63',
 };
 
 export type Palette = typeof light;
@@ -54,6 +57,8 @@ export const type = {
   title: { fontFamily: serif, fontSize: 22, lineHeight: 28, fontWeight: '600' as const },
   heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
   body: { fontFamily: serif, fontSize: 17, lineHeight: 26 },
+  /** A story on its own page; cards keep `body`. */
+  reading: { fontFamily: serif, fontSize: 19, lineHeight: 30 },
   ui: { fontSize: 16, lineHeight: 22 },
   // Meaningful text is at least 15 pt (D9); labels are sentence case, never capitals.
   caption: { fontSize: 15, lineHeight: 20 },
@@ -75,8 +80,9 @@ export type AvatarSize = keyof typeof avatarType;
  * growing at about the size body text reaches at the largest setting (17 pt
  * x ~3.1 = ~53 pt), so a title is never smaller than the text under it and
  * long words in titles break less; body and ui text scale fully (G2.3, D9).
+ * Reading text stops at the same ~53 pt.
  */
-export const maxFontScale: Partial<Record<keyof typeof type, number>> = { display: 1.7, title: 2.4 };
+export const maxFontScale: Partial<Record<keyof typeof type, number>> = { display: 1.7, title: 2.4, reading: 2.8 };
 
 /** Above this Dynamic Type scale, side-by-side controls stack in a column (G2.3). */
 export const STACK_FONT_SCALE = 1.35;

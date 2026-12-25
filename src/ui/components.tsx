@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { screenBottomPadding } from './insets';
+import { screenBottomPadding, TAB_BAR_FALLBACK } from './insets';
 import { maxFontScale, radius, space, STACK_FONT_SCALE, type, useTheme, type Palette } from './theme';
 
 type Variant = keyof typeof type;
@@ -45,6 +45,7 @@ export function Text({
  */
 export function Screen({
   title,
+  titleAction,
   subtitle,
   tab,
   children,
@@ -52,9 +53,12 @@ export function Screen({
   onRefresh,
 }: {
   title?: string;
+  /** One small control on the title's row; it stays beside the title at every text size. */
+  titleAction?: ReactNode;
   subtitle?: string;
   tab?: boolean;
   children: ReactNode;
+  /** Stays below the scrolling content; see ActionFooter, which clears the safe area. */
   footer?: ReactNode;
   /** Enables pull-to-refresh. */
   onRefresh?: () => Promise<unknown>;
@@ -75,6 +79,7 @@ export function Screen({
   return (
     <View style={{ flex: 1, backgroundColor: t.background }}>
       <ScrollView
+        testID="screen-scroll"
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} /> : undefined}
         contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
         automaticallyAdjustKeyboardInsets
@@ -83,20 +88,47 @@ export function Screen({
         contentContainerStyle={{
           paddingTop: tab ? insets.top + space.lg : space.lg,
           paddingHorizontal: space.lg,
-          paddingBottom: screenBottomPadding({ tab, safeBottom: insets.bottom }),
+          paddingBottom: footer ? space.xl : screenBottomPadding({ tab, safeBottom: insets.bottom }),
           gap: space.lg,
         }}>
         {title ? (
           <View style={{ gap: space.xs }}>
-            <Text variant="display" accessibilityRole="header">
-              {title}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text variant="display" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                {title}
+              </Text>
+              {titleAction}
+            </View>
             {subtitle ? <Text muted>{subtitle}</Text> : null}
           </View>
         ) : null}
         {children}
       </ScrollView>
       {footer}
+    </View>
+  );
+}
+
+/**
+ * The main action, pinned under a Screen's scrolling content (`footer`).
+ * Opaque, so the words scrolling behind never show through it. `tab`: the
+ * screen sits behind the floating tab bar, so clear that too.
+ */
+export function ActionFooter({ tab, children, testID }: { tab?: boolean; children: ReactNode; testID?: string }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID={testID}
+      style={[
+        styles.actionFooter,
+        {
+          backgroundColor: t.background,
+          borderTopColor: t.border,
+          paddingBottom: (tab ? Math.max(insets.bottom, TAB_BAR_FALLBACK) : insets.bottom) + space.sm,
+        },
+      ]}>
+      {children}
     </View>
   );
 }
@@ -129,6 +161,9 @@ export function Button({
   kind = 'primary',
   disabled,
   small,
+  align,
+  danger,
+  maxFontSizeMultiplier,
   testID,
   accessibilityLabel,
 }: {
@@ -137,6 +172,17 @@ export function Button({
   kind?: ButtonKind;
   disabled?: boolean;
   small?: boolean;
+  /**
+   * Ghost only: put the words on that edge of the space around them, by
+   * cancelling the invisible padding there. The target keeps its size. When
+   * things stack at large text, `end` becomes `start`. In a row of several,
+   * give it to the outer button only.
+   */
+  align?: 'start' | 'end';
+  /** Ghost only: words in the danger colour, for a quiet way to delete something. */
+  danger?: boolean;
+  /** Caps the label's growth, for buttons pinned over the content. */
+  maxFontSizeMultiplier?: number;
   testID?: string;
   /** When the label alone doesn't say what it acts on (a list of rows). */
   accessibilityLabel?: string;
@@ -145,9 +191,12 @@ export function Button({
   // At large text a label can wrap to several lines; a pill would turn into a circle (G2.3).
   const roomy = useStacked();
   // Disabled buttons of every kind are neutral, so the field to fill in stays the focal point (D9).
-  const bg = disabled ? t.surfaceSunken : { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
-  const fg = disabled ? t.textMuted : { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: t.accent }[kind];
-  const border = disabled || kind === 'secondary' ? t.border : 'transparent';
+  const edge = kind === 'ghost' && align ? (roomy ? 'start' : align) : undefined;
+  const pull = small ? -space.lg : -space.xl;
+  const bg = disabled ? (edge ? 'transparent' : t.surfaceSunken) : { primary: t.accent, secondary: t.surface, danger: t.dangerSoft, ghost: 'transparent' }[kind];
+  const fg = disabled ? t.textMuted : { primary: t.accentText, secondary: t.text, danger: t.danger, ghost: danger ? t.danger : t.accent }[kind];
+  // The edge of a secondary button is its only shape on a card, so it must be visible (VIS-4).
+  const border = disabled ? (edge ? 'transparent' : t.border) : kind === 'secondary' ? t.inputBorder : 'transparent';
   return (
     <Pressable
       testID={testID}
@@ -161,9 +210,15 @@ export function Button({
         styles.button,
         small && styles.buttonSmall,
         roomy && { borderRadius: radius.lg },
+        edge === 'start' && { marginLeft: pull, alignItems: 'flex-start' },
+        edge === 'end' && { marginRight: pull, alignItems: 'flex-end' },
         { backgroundColor: bg, borderColor: border, opacity: !disabled && pressed ? 0.8 : 1 },
       ]}>
-      <Text style={{ color: fg, fontWeight: '600', fontSize: 16 }}>{label}</Text>
+      <Text
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        style={{ color: fg, fontWeight: '600', fontSize: 16, textAlign: edge === 'start' ? 'left' : edge === 'end' ? 'right' : 'center' }}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -172,16 +227,27 @@ export function Chip({
   label,
   selected,
   onPress,
+  testID,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
+  testID?: string;
 }) {
   const t = useTheme();
+  // Like buttons: a wrapped name would spill out of a pill's curved ends (G2.3).
+  const roomy = useStacked();
   // A chip that does nothing is just a name, so it must not look tappable (D9).
-  if (!onPress && !selected) return <Text style={{ fontWeight: '600', paddingVertical: space.sm }}>{label}</Text>;
+  if (!onPress && !selected) {
+    return (
+      <Text testID={testID} style={{ fontWeight: '600', paddingVertical: space.sm }}>
+        {label}
+      </Text>
+    );
+  }
   return (
     <Pressable
+      testID={testID}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : 'text'}
@@ -189,6 +255,7 @@ export function Chip({
       accessibilityState={{ selected }}
       style={[
         styles.chip,
+        roomy && { borderRadius: radius.lg, paddingHorizontal: space.lg },
         { backgroundColor: selected ? t.accent : t.accentSoft },
       ]}>
       {/* Selection is shown by a check mark as well as colour (G2.5). */}
@@ -197,7 +264,7 @@ export function Chip({
           ✓
         </Text>
       ) : null}
-      <Text style={{ color: selected ? t.accentText : t.mention, fontWeight: '600' }}>{label}</Text>
+      <Text style={{ color: selected ? t.accentText : t.mention, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -241,8 +308,8 @@ export function Segmented<T extends string>({
             disabled={disabled}
             accessibilityRole="tab"
             accessibilityState={{ selected, disabled }}
-            style={[styles.segment, stacked && styles.segmentStacked, selected && { backgroundColor: t.surface }]}>
-            <Text style={{ fontWeight: selected ? '600' : '400', textAlign: 'center' }}>
+            style={[styles.segment, stacked && styles.segmentStacked, selected && { backgroundColor: t.surface, borderColor: t.inputBorder }]}>
+            <Text muted={!selected} style={{ fontWeight: selected ? '600' : '400', textAlign: 'center' }}>
               {o.label}
             </Text>
           </Pressable>
@@ -272,7 +339,8 @@ export function Field({
         accessibilityLabel={label}
         placeholderTextColor={t.textMuted}
         style={[
-          multiline ? type.body : type.ui,
+          // One line: a line height would push the words to the bottom of the box on iOS (VIS-6).
+          multiline ? type.body : { fontSize: type.ui.fontSize, minHeight: 48 },
           styles.input,
           multiline && { minHeight: 180, textAlignVertical: 'top' },
           { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.inputBorder },
@@ -280,7 +348,7 @@ export function Field({
         ]}
       />
       {error ? (
-        <Text variant="caption" color="danger">
+        <Text variant="caption" color="danger" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : hint ? (
@@ -307,9 +375,11 @@ export function SectionHeader({ title, action, testID }: { title: string; action
 
 export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
   const t = useTheme();
+  // At large text the padding costs whole words per line (VIS-11).
+  const roomy = useStacked();
   return (
-    <View style={[styles.empty, { borderColor: t.border }]}>
-      <Text variant="title" accessibilityRole="header">
+    <View style={[styles.empty, { borderColor: t.border }, roomy && { padding: space.md }]}>
+      <Text variant="title" accessibilityRole="header" style={{ textAlign: 'center' }}>
         {title}
       </Text>
       <Text muted style={{ textAlign: 'center' }}>
@@ -346,6 +416,13 @@ export function Row({
 }
 
 const styles = StyleSheet.create({
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  actionFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    gap: space.sm,
+  },
   card: {
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
@@ -355,8 +432,11 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 48,
     paddingHorizontal: space.xl,
+    // Only matters once a label wraps: one line is under both minimum heights.
+    paddingVertical: space.sm,
     borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
+    // On every kind, transparent where unused, so nothing shifts when it is disabled.
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -382,6 +462,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   segmentStacked: { flex: 0, alignSelf: 'stretch' },
   input: {

@@ -1,7 +1,12 @@
-import { render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet, Text as RNText } from 'react-native';
 
-import { Button, Chip, EmptyState, Segmented } from '@/ui/components';
+import { ActionFooter, Button, Chip, EmptyState, Field, Screen, Segmented } from '@/ui/components';
+import { TAB_BAR_FALLBACK } from '@/ui/insets';
+import { palettes, radius, space, type } from '@/ui/theme';
+
+const mockInsets = { top: 0, bottom: 34, left: 0, right: 0 };
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => mockInsets }));
 
 const mockUseWindowDimensions = jest.fn();
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -81,5 +86,191 @@ describe('US-A11Y-02: the EmptyState title is a heading', () => {
   it('marks the title as a header for the VoiceOver headings rotor', async () => {
     await render(<EmptyState title="Can't open this invite" body="Ask Walter for a new one." />);
     expect(screen.getByRole('header', { name: "Can't open this invite" })).toBeOnTheScreen();
+  });
+});
+
+describe('US-A11Y-03: every enabled secondary button has an edge you can see (VIS-4)', () => {
+  it.each(['primary', 'secondary', 'danger', 'ghost'] as const)('a %s button keeps a 1 pt edge, so nothing shifts when it is disabled', async (kind) => {
+    const { rerender } = await render(<Button kind={kind} label="Go" onPress={() => {}} />);
+    const edge = () => pressableStyle(screen.getByRole('button', { name: 'Go' }));
+    expect(edge().borderWidth).toBe(1);
+    expect(edge().borderColor).toBe(kind === 'secondary' ? palettes.light.inputBorder : 'transparent');
+    await rerender(<Button kind={kind} disabled label="Go" onPress={() => {}} />);
+    expect(edge().borderWidth).toBe(1);
+    expect(edge().borderColor).toBe(palettes.light.border);
+  });
+});
+
+describe('US-A11Y-01: labels that wrap stay centred and inside their shape (VIS-5)', () => {
+  it('a button label is centred with room above and below; one line keeps its height', async () => {
+    await render(<Button label="Write down a story Dad told" onPress={() => {}} />);
+    const s = pressableStyle(screen.getByRole('button', { name: 'Write down a story Dad told' }));
+    expect(flat(screen.getByText('Write down a story Dad told')).textAlign).toBe('center');
+    expect(s.paddingVertical).toBe(space.sm);
+    expect(type.ui.lineHeight + 2 * space.sm + 2).toBeLessThanOrEqual(44);
+  });
+
+  it('a button label can stop growing where it would crowd out the words', async () => {
+    await render(<Button label="Save story" maxFontSizeMultiplier={1.5} onPress={() => {}} />);
+    expect(screen.getByText('Save story').props.maxFontSizeMultiplier).toBe(1.5);
+  });
+
+  it('a chip is a pill at the default size, and a roomier rounded box at large text', async () => {
+    const { rerender } = await render(<Chip testID="ask" label="Ask about June Rivera" onPress={() => {}} />);
+    expect(pressableStyle(screen.getByTestId('ask')).borderRadius).toBe(radius.pill);
+    mockFontScale(3);
+    await rerender(<Chip testID="ask" label="Ask about June Rivera" onPress={() => {}} />);
+    const s = pressableStyle(screen.getByTestId('ask'));
+    expect(s.borderRadius).toBe(radius.lg);
+    expect(s.paddingHorizontal).toBe(space.lg);
+    expect(flat(screen.getByText('Ask about June Rivera')).flexShrink).toBe(1);
+  });
+
+  it('a chip that is only a name takes a testID too', async () => {
+    await render(<Chip testID="who" label="Dad" />);
+    expect(screen.getByTestId('who')).toHaveTextContent('Dad');
+  });
+});
+
+describe('US-A11Y-01: words sit in the middle of a one-line field (VIS-6)', () => {
+  it('a one-line field sets no line height and keeps a 44 pt target; a story field keeps its line height', async () => {
+    await render(
+      <>
+        <Field label="Title" value="" onChangeText={() => {}} />
+        <Field label="Note" multiline value="" onChangeText={() => {}} />
+      </>,
+    );
+    const title = flat(screen.getByLabelText('Title'));
+    expect(title.lineHeight).toBeUndefined();
+    expect(title.fontSize).toBe(type.ui.fontSize);
+    expect(title.minHeight).toBeGreaterThanOrEqual(44);
+    expect(flat(screen.getByLabelText('Note')).lineHeight).toBe(type.body.lineHeight);
+  });
+});
+
+describe('US-A11Y-03: text buttons line up with what is around them (VIS-10)', () => {
+  const box = () => pressableStyle(screen.getByRole('button', { name: 'Change' }));
+
+  it.each([
+    [true, space.lg],
+    [false, space.xl],
+  ])('cancels its own padding on the asked side (small: %s)', async (small, pad) => {
+    const { rerender } = await render(<Button kind="ghost" small={small} align="start" label="Change" onPress={() => {}} />);
+    expect(box()).toMatchObject({ marginLeft: -pad, alignItems: 'flex-start' });
+    expect(box().marginRight).toBeUndefined();
+    await rerender(<Button kind="ghost" small={small} align="end" label="Change" onPress={() => {}} />);
+    expect(box()).toMatchObject({ marginRight: -pad, alignItems: 'flex-end' });
+    expect(box().marginLeft).toBeUndefined();
+    expect(box().minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('end becomes start once things stack at large text', async () => {
+    mockFontScale(3);
+    await render(<Button kind="ghost" small align="end" label="Change" onPress={() => {}} />);
+    expect(box()).toMatchObject({ marginLeft: -space.lg, alignItems: 'flex-start' });
+    expect(flat(screen.getByText('Change')).textAlign).toBe('left');
+  });
+
+  it('does nothing to a button with a visible shape, or a ghost that did not ask', async () => {
+    const { rerender } = await render(<Button kind="secondary" align="start" label="Change" onPress={() => {}} />);
+    expect(box().marginLeft).toBeUndefined();
+    expect(box().alignItems).toBe('center');
+    await rerender(<Button kind="ghost" label="Change" onPress={() => {}} />);
+    expect(box().marginLeft).toBeUndefined();
+    expect(box().alignItems).toBe('center');
+  });
+
+  it('a disabled one draws no box, which would hang outside the page edge', async () => {
+    await render(<Button kind="ghost" align="start" disabled label="Change" onPress={() => {}} />);
+    expect(box()).toMatchObject({ backgroundColor: 'transparent', borderColor: 'transparent' });
+    expect(flat(screen.getByText('Change')).color).toBe(palettes.light.textMuted);
+  });
+
+  it('a danger ghost has danger words and no fill', async () => {
+    await render(<Button kind="ghost" danger label="Change" onPress={() => {}} />);
+    expect(box().backgroundColor).toBe('transparent');
+    expect(flat(screen.getByText('Change')).color).toBe(palettes.light.danger);
+  });
+});
+
+describe('US-A11Y-01: empty screens (VIS-11)', () => {
+  it('the title is centred like the words under it, with less padding at large text', async () => {
+    const node = () => <EmptyState title="What is one thing you remember about a parent or grandparent?" body="Start there." />;
+    const { rerender } = await render(node());
+    const title = () => screen.getByRole('header');
+    expect(flat(title()).textAlign).toBe('center');
+    expect(flat(title().parent!).padding).toBe(space.xl);
+    mockFontScale(3);
+    await rerender(node());
+    expect(flat(title().parent!).padding).toBe(space.md);
+  });
+});
+
+describe('US-A11Y-03: the selected option stands out (VIS-12)', () => {
+  it('has an edge and full-strength words; the others are muted, and nothing shifts', async () => {
+    await render(<Segmented label="Sort" options={[...OPTIONS]} value="recent" onChange={() => {}} />);
+    const [on, off] = OPTIONS.map((o) => ({
+      box: pressableStyle(screen.getByRole('tab', { name: o.label })),
+      text: flat(screen.getByText(o.label)),
+    }));
+    expect(on.box).toMatchObject({ borderWidth: 1, borderColor: palettes.light.inputBorder });
+    expect(off.box).toMatchObject({ borderWidth: 1, borderColor: 'transparent' });
+    expect(on.text.color).toBe(palettes.light.text);
+    expect(off.text.color).toBe(palettes.light.textMuted);
+    expect(screen.queryByText('✓', { includeHiddenElements: true })).toBeNull();
+  });
+});
+
+describe('Screen: an action beside the title, and a footer that stays put', () => {
+  const content = () => StyleSheet.flatten(screen.getByTestId('screen-scroll').props.contentContainerStyle) as { paddingBottom: number };
+
+  it('US-A11Y-01: the title gives way to the action, side by side even at large text', async () => {
+    mockFontScale(3);
+    const onPress = jest.fn();
+    await render(
+      <Screen title="Stories" titleAction={<Button label="Search people and stories" onPress={onPress} />}>
+        <RNText>Feed</RNText>
+      </Screen>,
+    );
+    const title = screen.getByRole('header', { name: 'Stories' });
+    expect(flat(title).flexShrink).toBe(1);
+    expect(flat(title.parent!).flexDirection).toBe('row');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search people and stories' }));
+    expect(onPress).toHaveBeenCalled();
+  });
+
+  it('US-COMPOSE-05: with a footer the scroll content leaves the safe area to the footer', async () => {
+    const { rerender } = await render(
+      <Screen tab footer={<RNText>Save</RNText>}>
+        <RNText>Words</RNText>
+      </Screen>,
+    );
+    expect(content().paddingBottom).toBe(space.xl);
+    await rerender(
+      <Screen tab>
+        <RNText>Words</RNText>
+      </Screen>,
+    );
+    expect(content().paddingBottom).toBe(TAB_BAR_FALLBACK + space.xl);
+  });
+
+  it.each([
+    [true, TAB_BAR_FALLBACK + space.sm],
+    [false, 34 + space.sm],
+  ])('US-COMPOSE-05: the footer is opaque and clears the bar below it (tab: %s)', async (tab, bottom) => {
+    await render(
+      <ActionFooter tab={tab} testID="footer">
+        <RNText>Save</RNText>
+      </ActionFooter>,
+    );
+    expect(flat(screen.getByTestId('footer'))).toMatchObject({
+      backgroundColor: palettes.light.background,
+      borderTopColor: palettes.light.border,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      gap: space.sm,
+      paddingBottom: bottom,
+    });
   });
 });

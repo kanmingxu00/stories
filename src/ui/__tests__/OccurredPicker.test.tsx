@@ -1,14 +1,28 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState } from 'react';
+import { StyleSheet } from 'react-native';
 
+import type { ProfileSummary } from '@/api/contract';
 import type { OccurredDate } from '@/domain/types';
+import { space } from '@/ui/theme';
 
-import { OccurredPicker } from '../OccurredPicker';
+import { INCOMPLETE_YEAR, OccurredPicker } from '../OccurredPicker';
+import { StoryComposer } from '../StoryComposer';
 
-function Harness({ onChange }: { onChange: (next: OccurredDate | null) => void }) {
-  const [value, setValue] = useState<OccurredDate | null>(null);
+function Harness({
+  onChange,
+  initial = null,
+  ...rest
+}: {
+  onChange: (next: OccurredDate | null) => void;
+  initial?: OccurredDate | null;
+  onIncomplete?: (incomplete: boolean) => void;
+  inputAccessoryViewID?: string;
+}) {
+  const [value, setValue] = useState<OccurredDate | null>(initial);
   return (
     <OccurredPicker
+      {...rest}
       value={value}
       onChange={(next) => {
         onChange(next);
@@ -82,6 +96,143 @@ describe('US-DATE-05: a story has no date until someone adds one', () => {
     await fireEvent.press(screen.getByTestId('occurred-change'));
     await fireEvent.press(screen.getByTestId('occurred-remove'));
     expect(screen.queryByTestId('occurred-year')).toBeNull();
-    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened');
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened (optional)');
+  });
+});
+
+describe('US-DATE-01: the date is said in words', () => {
+  it.each([
+    [{ from: { year: 1962 }, circa: true }, 'When: around 1962'],
+    [{ from: { year: 1960 }, decade: true }, 'When: the 1960s'],
+    [{ from: { year: 2003, month: 7, day: 12 } }, 'When: July 12, 2003'],
+  ] as [OccurredDate, string][])('on its one line and while choosing (%#)', async (initial, line) => {
+    await render(<Harness initial={initial} onChange={jest.fn()} />);
+    expect(screen.getByText(line)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(screen.getByText(line.replace('When: ', ''))).toBeOnTheScreen();
+  });
+
+  it('"Add when it happened (optional)" starts at the page edge', async () => {
+    await render(<Harness onChange={jest.fn()} />);
+    const s = StyleSheet.flatten(screen.getByTestId('occurred-change').props.style);
+    expect(s.marginLeft).toBe(-space.lg);
+  });
+});
+
+describe('US-DATE-01: what the date fields show is what is saved (REL-10)', () => {
+  const JULY_12: OccurredDate = { from: { year: 2003, month: 7, day: 12 } };
+  const open = async (initial: OccurredDate | null) => {
+    const onChange = jest.fn();
+    const onIncomplete = jest.fn();
+    await render(<Harness initial={initial} onChange={onChange} onIncomplete={onIncomplete} />);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    return { onChange, onIncomplete, year: () => screen.getByTestId('occurred-year') };
+  };
+
+  it('emptying Day drops the day, keeps the month and stays on Exact day', async () => {
+    const { onChange, onIncomplete } = await open(JULY_12);
+    await fireEvent.changeText(screen.getByLabelText('Day'), '');
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003, month: 7 } });
+    expect(screen.getByLabelText('Day').props.value).toBe('');
+    expect(screen.getByRole('tab', { name: 'Exact day' })).toBeSelected();
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+    await fireEvent.changeText(screen.getByLabelText('Day'), '9');
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003, month: 7, day: 9 } });
+  });
+
+  it.each(['', '1', '19', '198'])('a year cut down to "%s" is unfinished: reported at once, said on leaving the field', async (text) => {
+    const { onChange, onIncomplete, year } = await open(JULY_12);
+    await fireEvent.changeText(year(), text);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+    // Not while still typing, and the old date is no longer shown as if it stood.
+    expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
+    expect(screen.queryByText('July 12, 2003')).toBeNull();
+    await fireEvent(year(), 'blur');
+    expect(screen.getByText('Type all four digits of the year, or remove the date.')).toBeOnTheScreen();
+    await fireEvent.changeText(year(), '1985');
+    expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 1985, month: 7, day: 12 } });
+  });
+
+  it('a new date with part of a year is unfinished too; an untouched or cleared one is not', async () => {
+    const { onIncomplete, year } = await open(null);
+    await fireEvent(year(), 'blur');
+    expect(onIncomplete).not.toHaveBeenCalledWith(true);
+    expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
+    await fireEvent.changeText(year(), '198');
+    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+    await fireEvent.changeText(year(), '');
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+  });
+
+  it('Remove date finishes it, and opening again starts empty', async () => {
+    const { onChange, onIncomplete, year } = await open(JULY_12);
+    await fireEvent.changeText(year(), '19');
+    await fireEvent(year(), 'blur');
+    await fireEvent.press(screen.getByTestId('occurred-remove'));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(year().props.value).toBe('');
+    expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
+  });
+
+  it('choosing another precision does not bring the old year back over a half-typed one', async () => {
+    const { onIncomplete, year } = await open(JULY_12);
+    await fireEvent.changeText(year(), '19');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Year' }));
+    expect(year().props.value).toBe('19');
+    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+  });
+
+  it('stays open while the year is unfinished, even when an impossible date opened it', async () => {
+    const onChange = jest.fn();
+    await render(<Harness initial={{ from: { year: 2003, month: 2, day: 30 } }} onChange={onChange} />);
+    await fireEvent.changeText(screen.getByTestId('occurred-year'), '20');
+    await fireEvent.press(screen.getByText('Mar'));
+    expect(onChange).toHaveBeenCalled();
+    expect(screen.getByTestId('occurred-year').props.value).toBe('20');
+  });
+});
+
+describe('US-COMPOSE-05: the number pad gets the keyboard bar', () => {
+  it('Year and Day carry the bar they are given', async () => {
+    await render(<Harness initial={{ from: { year: 2003, month: 7, day: 12 } }} onChange={jest.fn()} inputAccessoryViewID="bar" />);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(screen.getByTestId('occurred-year').props.inputAccessoryViewID).toBe('bar');
+    expect(screen.getByLabelText('Day').props.inputAccessoryViewID).toBe('bar');
+  });
+});
+
+// Replaces the two TAP-02 tests in StoryComposer.test.tsx that pin the old button wording.
+describe('US-DATE-05: in the composer', () => {
+  it('saves without a date, then with one, and Remove date clears it again', async () => {
+    const onSubmit = jest.fn(async (_draft: { occurred: OccurredDate | null }) => {});
+    const person = { id: 'dad', name: 'Walter Rivera', label: 'Dad', isSelf: false } as ProfileSummary;
+    const me = { id: 'me', name: 'Alex Rivera', label: null, isSelf: true } as ProfileSummary;
+    await render(
+      <StoryComposer
+        initial={{ tellerProfileId: 'me', title: '', plain: 'Fishing with @Dad', mentions: [{ profileId: 'dad', display: 'Dad' }], occurred: null }}
+        profiles={[me, person]}
+        submitLabel="Save story"
+        onCreatePerson={async () => 'x'}
+        onSubmit={onSubmit}
+      />,
+    );
+    const saved = async (n: number) => {
+      await fireEvent.press(screen.getByTestId('submit-story'));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(n));
+      return onSubmit.mock.calls[n - 1][0].occurred;
+    };
+    expect(screen.queryByText(/^When:/)).toBeNull();
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened (optional)');
+    expect(await saved(1)).toBeNull();
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    await fireEvent.changeText(screen.getByTestId('occurred-year'), '1985');
+    expect(await saved(2)).toEqual({ from: { year: 1985 } });
+    await fireEvent.press(screen.getByTestId('occurred-remove'));
+    expect(await saved(3)).toBeNull();
   });
 });
