@@ -145,6 +145,9 @@ language sql stable security definer set search_path = '' as $$
   select distinct pa.account_id
   from app.removal_pages(p_story) r(id) join app.profile_access pa on pa.profile_id = r.id
   where pa.account_id is distinct from p_actor
+    -- A page can be in a memory for one account only (20261225010300).
+    and exists (select 1 from app.story_people sp where sp.story_id = p_story and sp.profile_id = r.id
+      and (sp.account_id is null or sp.account_id = pa.account_id))
 $$;
 
 -- "Sam is erasing this story on January 24, 2027. Only they can stop it."
@@ -336,6 +339,7 @@ declare
   going jsonb := '[]'::jsonb;
 begin
   if uid is null then perform app.deny('Sign in first.'); end if;
+  if not app.signed_in_by_code() then perform app.deny('Sign in with the code from your email.'); end if;
   if exists (select 1 from app.accounts where id = uid and closing_at is null) then
     perform app.current_account();
     going := coalesce((
@@ -409,7 +413,7 @@ end $$;
 create function app.story_seen_by(p_viewer uuid, p_story uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with pages as (
-    select sp.profile_id, false as shared, null::uuid as share_account
+    select sp.profile_id, false as shared, sp.account_id as share_account
     from app.story_people sp where sp.story_id = p_story
     union all
     select a.profile_id, true, a.account_id from app.story_audience a

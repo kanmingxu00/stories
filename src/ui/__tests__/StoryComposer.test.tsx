@@ -176,7 +176,7 @@ describe('StoryComposer', () => {
   it('TAP-02 starts with no date, and saves without one', async () => {
     const { onSubmit } = await setup({ initial: undated });
     expect(screen.queryByText(/^When:/)).toBeNull();
-    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened');
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened (optional)');
     expect(screen.queryByTestId('occurred-year')).toBeNull();
     await type('We went fishing with @Da');
     await fireEvent.press(screen.getByText('Dad · Walter Rivera'));
@@ -200,7 +200,7 @@ describe('StoryComposer', () => {
 
     await fireEvent.press(screen.getByTestId('occurred-remove'));
     expect(screen.queryByTestId('occurred-year')).toBeNull();
-    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened');
+    expect(screen.getByTestId('occurred-change')).toHaveTextContent('Add when it happened (optional)');
     await fireEvent.press(screen.getByTestId('submit-story'));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     expect(onSubmit.mock.calls[1][0].occurred).toBeNull();

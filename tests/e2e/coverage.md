@@ -9,18 +9,19 @@ Every test in this folder is named after the story it checks in the catalogue, `
 
 | File | Catalogue areas | Real | Todo |
 |---|---|---|---|
-| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 13 | 3 |
+| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 15 | 3 |
 | `profiles.e2e.ts` | GHOST, MANAGE, MEMORIAL, PEOPLE, PRIVACY, SELF | 16 | 4 |
 | `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MEMORY, MENTION, VERSION | 32 | 0 |
-| `timelines.e2e.ts` | BIO, CONSENT, DATE, DELETE, HOME, MENTION, SEARCH | 14 | 2 |
-| `history.e2e.ts` | COMPOSE, MENTION, OFFLINE, VERSION | 10 | 3 |
-| `deletion.e2e.ts` | DELETE | 8 | 2 |
+| `timelines.e2e.ts` | BIO, CONSENT, DATE, DELETE, HOME, MENTION, SEARCH | 15 | 2 |
+| `history.e2e.ts` | COMPOSE, MENTION, OFFLINE, VERSION | 11 | 3 |
+| `deletion.e2e.ts` | DELETE, MEMORIAL | 9 | 1 |
 | `access.e2e.ts` | CLAIM, MANAGE, NOTIF, PRIVACY, SELF | 20 | 2 |
-| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, NOTIF, PRIVACY | 16 | 0 |
-| `memories.e2e.ts` | MEMORY | 3 | 0 |
+| `handover.e2e.ts` | CLAIM, INVITE, MANAGE, NOTIF, PRIVACY | 17 | 0 |
+| `memories.e2e.ts` | MEMORY, OFFLINE | 4 | 0 |
 | `isolation.e2e.ts` | AUD, DELETE, GHOST, MENTION, OPS, PRIVACY | 10 | 2 |
-| `sharing.e2e.ts` | AUD, DELETE, GHOST, HOME, INVITE, MENTION | 17 | 0 |
-| **Total** | | **159** | **18** |
+| `sharing.e2e.ts` | AUD, CLAIM, DELETE, GHOST, HOME, INVITE, MENTION, VERSION | 21 | 0 |
+| `saving.e2e.ts` | DELETE, OFFLINE, PEOPLE, SEARCH | 6 | 0 |
+| **Total** | | **176** | **17** |
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
@@ -35,6 +36,8 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUTH-01 | signing in again returns the same account without onboarding | `auth.e2e.ts` | real | AUTH-09 |
 | US-AUTH-04 | a signed-out visitor can call nothing | `auth.e2e.ts` | real | AUTH-10 |
 | US-PRIVACY-04 | the tables behind the API are unreachable, signed in or not | `auth.e2e.ts` | real | AUTH-11 |
+| US-AUTH-01 | signing up with a password proves nothing about the address and gives no usable session | `auth.e2e.ts` | real | — |
+| US-AUTH-01 | a password set before the address was confirmed opens nothing once its owner signs in with a code | `auth.e2e.ts` | real | — |
 | US-AUTH-02 | onboarding refuses names that are too long or only blank lines, as "invalid" | `auth.e2e.ts` | real | AUTH-12 |
 | US-AUTH-01 | requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget | `auth.e2e.ts` | todo — gap | AUTH-13 |
 | US-SELF-03 | there is no way to change the account display name or email after onboarding | `auth.e2e.ts` | todo — gap | AUTH-14 |
@@ -102,6 +105,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-HOME-01 | an empty timeline is an empty page, not an error | `timelines.e2e.ts` | real | FEED-08 |
 | US-DATE-04 | stories dated the same still page in a stable order | `timelines.e2e.ts` | real | FEED-09 |
 | US-DELETE-01 | a deleted story stays in the list, marked deleted, for the people who can restore it | `timelines.e2e.ts` | real | FEED-10 |
+| US-DELETE-14 | a deleted story is paged as undated, so the cursor never gives away when it happened | `timelines.e2e.ts` | real | SEC-8 |
 | US-HOME-01 | a page never holds more than 50 stories, and always at least one | `timelines.e2e.ts` | real | FEED-11 |
 | US-SEARCH-01 | search finds a story by a word in its text for a reader, and not for a stranger | `timelines.e2e.ts` | real | RD-04 |
 | US-DATE-05 | a story with no date saves, and comes last by when it happened, either way round | `timelines.e2e.ts` | real | TAP-02 |
@@ -112,7 +116,8 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-VERSION-03 | history shows who changed what and when, from the reader’s point of view | `history.e2e.ts` | real | VER-02 |
 | US-VERSION-02 | saving without changing anything adds no version | `history.e2e.ts` | real | VER-03 |
 | US-COMPOSE-02 | an edit obeys the same rules as a new story | `history.e2e.ts` | real | VER-04 |
-| US-VERSION-05 | a co-owner keeps what was already there, but can only add people they own or manage | `history.e2e.ts` | real | VER-05 |
+| US-VERSION-05 | a co-owner keeps what was already there; only the teller’s side can add people | `history.e2e.ts` | real | VER-05 |
+| US-VERSION-03 | versions from before someone was in the story are not shown to them, nor restorable (SEC-5) | `history.e2e.ts` | real | — |
 | US-MENTION-06 | who can see a story follows who is in its latest version | `history.e2e.ts` | real | VER-06 |
 | US-VERSION-04 | restoring an earlier version copies it forward as a new version | `history.e2e.ts` | real | VER-07 |
 | US-VERSION-04 | only a real, different version of this story can be restored | `history.e2e.ts` | real | VER-08 |
@@ -124,12 +129,12 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-DELETE-01 | deleting hides a story behind a tombstone that its co-owners can still see | `deletion.e2e.ts` | real | DEL-01 |
 | US-DELETE-02 | a deleted story cannot be edited or deleted again | `deletion.e2e.ts` | real | DEL-02 |
 | US-DELETE-02 | a deleted story can be brought back from its history | `deletion.e2e.ts` | real | DEL-03 |
-| US-DELETE-03 | permanent delete is a second step after delete, and erases every version | `deletion.e2e.ts` | real | DEL-04 |
-| US-DELETE-03 | with two people in a story, either side can delete it and erase it | `deletion.e2e.ts` | real | DEL-05 |
+| US-DELETE-03 | permanent delete is a second step after delete; with nobody else looking after anyone in it, it erases every version at once | `deletion.e2e.ts` | real | DEL-04 |
+| US-DELETE-09 | either side can erase a two-person story, but it waits 30 days, the other side is told, and only whoever started it can stop it | `deletion.e2e.ts` | real | DEL-05, DEL-06 |
+| US-MEMORIAL-06 | a helper alone cannot erase a story about someone who has died; someone who looks after everyone in it can | `deletion.e2e.ts` | real | — |
 | US-DELETE-04 | a story with three or more people can be deleted and restored, but not erased by one side | `deletion.e2e.ts` | real | REM-01 |
 | US-DELETE-15 | editing someone out does not unlock permanent delete; everyone ever in the story counts (decision 4) | `deletion.e2e.ts` | real | REM-02 |
 | US-DELETE-05 | a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built | `deletion.e2e.ts` | todo — gap | REM-03 |
-| US-DELETE-09 | permanent delete needs no agreement from the other side, who is not told (decisions.md open question a) | `deletion.e2e.ts` | todo — gap | DEL-06 |
 | US-DELETE-14 | the server withholds a deleted story’s content; only history has it (decision 8) | `deletion.e2e.ts` | real | DEL-07 |
 | US-MANAGE-01 | the owner asks a helper by email; once they accept, the profile and its stories appear for them (with US-MANAGE-08) | `access.e2e.ts` | real | MGR-01 |
 | US-MANAGE-08 | the owner asks a helper by email; once they accept, the profile and its stories appear for them (with US-MANAGE-01) | `access.e2e.ts` | real | MGR-01 |
@@ -158,6 +163,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-NOTIF-02 | nobody is told when access changes — not the owner when a manager steps down, nor a manager who is added or removed | `access.e2e.ts` | todo — gap | MGR-11 |
 | US-INVITE-05 | offering looks the same whether or not the email has an account yet | `handover.e2e.ts` | real | OFFER-01 |
 | US-CLAIM-07 | Dad signs up with the offered email, says "that’s me", and the profile becomes his own | `handover.e2e.ts` | real | OFFER-02 |
+| US-CLAIM-07 | a page named only by what the sender calls them takes their own name; a full name they give always wins (NEW-3) | `handover.e2e.ts` | real | — |
 | US-CLAIM-06 | nothing changes until the recipient accepts; they can decline, and the owner can cancel | `handover.e2e.ts` | real | OFFER-03 |
 | US-CLAIM-06 | a handover ends the pending offer; the new owner never sees it and it cannot come back | `handover.e2e.ts` | real | OFFER-03 |
 | US-CLAIM-06 | accepting "look after them" makes the recipient the owner; the giver can choose to step away | `handover.e2e.ts` | real | OFFER-04 |
@@ -175,6 +181,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-MEMORY-04 | a removed helper keeps their memory, and the original's people lose it | `memories.e2e.ts` | real | R4-02 |
 | US-MEMORY-04 | a helper who steps down keeps only their own memory | `memories.e2e.ts` | real | — |
 | US-MEMORY-04 | after handing a page over, the sender keeps only their own memory | `memories.e2e.ts` | real | — |
+| US-OFFLINE-06 | adding the same memory twice adds one | `memories.e2e.ts` | real | — |
 | US-AUD-01 | a story is seen only by accounts that own or manage someone in it | `isolation.e2e.ts` | real | ISO-01 |
 | US-GHOST-02 | an unrelated account finds nothing of another family anywhere | `isolation.e2e.ts` | real | ISO-02 |
 | US-PRIVACY-01 | looking at something hidden is indistinguishable from looking at something that does not exist | `isolation.e2e.ts` | real | ISO-03 |
@@ -199,6 +206,11 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUD-07 | a manager of Dad is named in the audience of a story about Dad, and can read it | `sharing.e2e.ts` | real | — |
 | US-HOME-04 | the reader note names who actually shared it, not who wrote it | `sharing.e2e.ts` | real | AUD-04 |
 | US-DELETE-01 | the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back | `sharing.e2e.ts` | real | — |
+| US-CLAIM-07 | saying "That’s me" shows none of the page’s helpers what was shared with me before | `sharing.e2e.ts` | real | SEC-3 |
+| US-CLAIM-07 | a page called only what its keeper calls them takes the person’s own name | `sharing.e2e.ts` | real | NEW-3 |
+| US-AUD-08 | after that, one "stop sharing" really ends it | `sharing.e2e.ts` | real | SEC-4 |
+| US-VERSION-05 | someone in a story keeps its people but can’t add any, by edit or restore; the teller’s side can (with US-VERSION-12) | `sharing.e2e.ts` | real | SEC-2 |
+| US-VERSION-12 | someone in a story keeps its people but can’t add any, by edit or restore; the teller’s side can (with US-VERSION-05) | `sharing.e2e.ts` | real | SEC-2 |
 | US-INVITE-01 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-02, US-INVITE-03) | `sharing.e2e.ts` | real | — |
 | US-INVITE-02 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-01, US-INVITE-03) | `sharing.e2e.ts` | real | — |
 | US-INVITE-03 | Alex makes a link; Priya signs up, accepts, reads that story and nothing else (with US-INVITE-01, US-INVITE-02) | `sharing.e2e.ts` | real | — |
@@ -206,10 +218,17 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-INVITE-02 | only the teller’s side can make a link, and a deleted story cannot be joined | `sharing.e2e.ts` | real | — |
 | US-INVITE-06 | Alex sees the links that still work, cancels one; it no longer works, the other does | `sharing.e2e.ts` | real | — |
 | US-INVITE-01 | without the app, Priya types the short code after signing up; it works once, and spends the link too | `sharing.e2e.ts` | real | ACT-R4-01 |
+| US-OFFLINE-06 | saving the same draft twice, one after the other and at the same time, makes one story | `saving.e2e.ts` | real | — |
+| US-OFFLINE-06 | words changed before trying again end up in the one story | `saving.e2e.ts` | real | — |
+| US-SEARCH-01 | more results come a page at a time, with none missed or repeated | `saving.e2e.ts` | real | — |
+| US-PEOPLE-02 | people in stories I can read are named with the story they are in, and without a page id | `saving.e2e.ts` | real | — |
+| US-DELETE-09 | erasing waits 30 days when someone else looks after a person in it, and whoever started it can stop it | `saving.e2e.ts` | real | — |
+| US-DELETE-09 | with nobody else to tell, it is erased at once | `saving.e2e.ts` | real | — |
 
 Stories checked only by the database tests (`supabase/tests/database`, `npm run test:db`), not by a test in this folder:
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
-| US-HOME-07 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |
+| US-CONNECT-02 | the rule as the database enforces it | `story_seen_by.test.sql` | pgTAP | — |
+| US-HOME-07 | the rule as the database enforces it | `story_life.test.sql`, `written_down_by.test.sql` | pgTAP | — |
 | US-MEMORIAL-03 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |

@@ -170,7 +170,7 @@ type StoryBase = {
   /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
   replyTo?: string | null;
   /** The writer's own profile is the teller (US-HOME-07); false: someone else wrote it down. */
-  writerIsTeller?: boolean;
+  writerIsTeller?: boolean | null;
   /** Who can read this now, as far as the viewer may know. Null for readers and deleted stories; missing on an older server. */
   seenBy?: SeenBy | null;
   /**
@@ -184,6 +184,8 @@ type StoryBase = {
   erasesAt?: string | null;
   /** The viewer started that permanent delete, so only they can stop it. */
   erasesByMe?: boolean;
+  /** Who started it, for the people it waits for; null otherwise. */
+  erasesByName?: string | null;
 };
 
 export type LiveStory = StoryBase & {
