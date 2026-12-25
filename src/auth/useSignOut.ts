@@ -6,14 +6,12 @@ import { draftOwner, list, pause, resume, wipe } from '@/drafts/store';
 
 const UNSAVED = "Stories you've started but not saved will be deleted from this phone.";
 
-/** Whether signing out would delete anything someone wrote. */
-async function anyDrafts(userId: string): Promise<boolean> {
-  // Can't tell: say so anyway, rather than delete words without a word.
-  return list(userId).then(
+/** Whether signing out would delete anything someone wrote. Undefined: the phone can't tell. */
+const anyDrafts = (userId: string): Promise<boolean | undefined> =>
+  list(userId).then(
     (drafts) => drafts.length > 0,
-    () => true,
+    () => undefined,
   );
-}
 
 /**
  * Signing out, in one place. It works without a signal (REL-5): someone handing
@@ -53,7 +51,8 @@ export function useSignOut(): { askToSignOut: () => Promise<void>; signOut: () =
 
   const askToSignOut = async () => {
     const userId = draftOwner();
-    ask(userId ? await anyDrafts(userId) : false);
+    // When it can't tell, say so anyway, rather than delete words without a word.
+    ask(userId ? ((await anyDrafts(userId)) ?? true) : false);
   };
 
   const signOut = async () => {

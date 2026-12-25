@@ -3,12 +3,13 @@
  * after a save, and a starter question on an empty Home. Both name a person
  * when there is one and open the composer about them. No counts, no timers.
  */
-import { router } from 'expo-router';
 import { View } from 'react-native';
 
 import type { ProfileSummary, StoryPerson } from '@/api/contract';
 import { useProfiles } from '@/api/hooks';
 import { Button, Card, EmptyState, Text } from '@/ui/components';
+import { FullNameQuestion } from '@/ui/FullNameQuestion';
+import { openWrite } from '@/ui/openWrite';
 
 /** Prompts the composer can show, by key, so a link can never put arbitrary text on screen. */
 export type PromptKey = 'starter';
@@ -22,12 +23,6 @@ export function starterPrompt(name: string | null): string {
 export function promptText(key: string | undefined, name: string | null): string | undefined {
   return key === 'starter' ? starterPrompt(name) : undefined;
 }
-
-/** Composer link for a story about this person, or a plain one, optionally carrying a prompt. */
-export const writeAbout = (id?: string, prompt?: PromptKey) => {
-  const params = { ...(id ? { about: id } : {}), ...(prompt ? { prompt } : {}) };
-  return Object.keys(params).length ? router.push({ pathname: '/create', params }) : router.push('/create');
-};
 
 /** The story's first person other than you, preferring one you can open. */
 export function storySubject(people: StoryPerson[]): StoryPerson | undefined {
@@ -48,9 +43,10 @@ export function SavedNote({ people }: { people: StoryPerson[] }) {
         <Button
           testID="write-another"
           label={`Write another story about ${who.displayName}`}
-          onPress={() => writeAbout(who.id)}
+          onPress={() => openWrite({ about: who.id })}
         />
       ) : null}
+      <FullNameQuestion people={people} />
     </Card>
   );
 }
@@ -71,7 +67,7 @@ export function StarterQuestion({ compact = false }: { compact?: boolean } = {})
   const button = (
     <Button
       label={name ? `Write a story about ${name}` : 'Write a story'}
-      onPress={() => writeAbout(person?.id, 'starter')}
+      onPress={() => openWrite({ about: person?.id, prompt: 'starter' })}
     />
   );
   if (compact) {
@@ -119,7 +115,7 @@ export function NextStep() {
   const name = person.label ?? person.name;
   return (
     <View testID="home-next-step">
-      <Button kind="ghost" small label={`Write a story about ${name}`} onPress={() => writeAbout(person.id)} />
+      <Button kind="ghost" small label={`Write a story about ${name}`} onPress={() => openWrite({ about: person.id })} />
     </View>
   );
 }

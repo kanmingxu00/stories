@@ -1,10 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
-import type { LiveStory, ProfileSummary } from '@/api/contract';
+import { ApiError, type LiveStory, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import AddMemoryScreen from '@/app/story/[id]/memory';
 import StoryScreen from '@/app/story/[id]/index';
+import { begin, list } from '@/drafts/store';
 import { Memories } from '@/ui/Memories';
 import { StoryComposer } from '@/ui/StoryComposer';
 
@@ -20,7 +22,7 @@ const mockParams: { current: Record<string, string> } = { current: {} };
 type Prevent = { prevent: boolean; callback?: (o: { data: { action: unknown }; repeat: () => void }) => void };
 const mockPrevent: { current: Prevent } = { current: { prevent: false } };
 const mockDisable = jest.fn();
-const mockStory: { current: LiveStory } = { current: undefined as unknown as LiveStory };
+const mockStory: { current: LiveStory | undefined } = { current: undefined as unknown as LiveStory };
 const mockMemories: { current: LiveStory[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
@@ -31,11 +33,16 @@ jest.mock('expo-router', () => ({
     setParams: jest.fn(),
   },
   useLocalSearchParams: () => mockParams.current,
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
   usePreventRemove: (prevent: boolean, callback: Prevent['callback']) => {
     mockPrevent.current = { prevent, callback };
     return mockDisable;
   },
 }));
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -129,7 +136,9 @@ const memory = (id: string, teller: string, body: string, isSelf = false): LiveS
     ],
   });
 
-beforeEach(() => {
+beforeEach(async () => {
+  await AsyncStorage.clear();
+  await begin('acc-sam');
   mockPush.mockReset();
   mockDismissTo.mockReset();
   mockCreate.mockReset();
@@ -222,6 +231,7 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockParams.current = { id: 's1' };
     await render(<AddMemoryScreen />);
+    await screen.findByTestId('story-body');
     expect(mockPrevent.current.prevent).toBe(false);
     await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
     expect(mockPrevent.current.prevent).toBe(true);
@@ -230,18 +240,80 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     const repeat = jest.fn();
     mockPrevent.current.callback?.({ data: { action: { type: 'GO_BACK' } }, repeat });
     expect(alert).toHaveBeenCalledTimes(1);
-    const [title, , buttons] = alert.mock.calls[0] as [string, string, AlertButton[]];
-    expect(title).toBe('Discard this memory?');
-    expect(buttons.map((b) => b.text)).toEqual(['Keep writing', 'Discard']);
+    const [title, body, buttons] = alert.mock.calls[0] as [string, string, AlertButton[]];
+    expect(title).toBe('Keep what you wrote?');
+    expect(body).toBe('It stays on this phone, and only you can see it.');
+    expect(buttons.map((b) => b.text)).toEqual(['Keep writing', 'Keep for later', 'Delete it']);
     buttons[0].onPress?.();
     expect(repeat).not.toHaveBeenCalled();
-    buttons[1].onPress?.();
-    expect(repeat).toHaveBeenCalledTimes(1);
 
     // Clearing the words again lets it close without asking.
     await fireEvent.changeText(screen.getByTestId('story-body'), '  ');
     expect(mockPrevent.current.prevent).toBe(false);
     alert.mockRestore();
+  });
+
+  it('US-OFFLINE-02: "Keep for later" keeps the memory for this story; opening it again brings it back', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockParams.current = { id: 's1' };
+    await render(<AddMemoryScreen />);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    const repeat = jest.fn();
+    mockPrevent.current.callback?.({ data: { action: {} }, repeat });
+    await act(async () => (alert.mock.calls[0][2] as AlertButton[])[1].onPress?.());
+    expect(repeat).toHaveBeenCalledTimes(1);
+    await screen.unmount();
+    expect(await list('acc-sam')).toMatchObject([{ id: 'memory:s1', plain: 'I sat on it every summer.', storyTitle: 'Porch swing' }]);
+
+    await render(<AddMemoryScreen />);
+    expect(await screen.findByText("Here's what you started.")).toBeOnTheScreen();
+    expect(screen.getByTestId('story-body').props.value).toBe('I sat on it every summer.');
+    // Still something to lose, and "Delete it" deletes it.
+    expect(mockPrevent.current.prevent).toBe(true);
+    mockPrevent.current.callback?.({ data: { action: {} }, repeat });
+    await act(async () => (alert.mock.calls.at(-1)![2] as AlertButton[])[2].onPress?.());
+    await waitFor(async () => expect(await list('acc-sam')).toEqual([]));
+    await screen.unmount();
+    expect(await list('acc-sam')).toEqual([]);
+    alert.mockRestore();
+  });
+
+  it('US-OFFLINE-06: a memory keeps one key through a failed save, and the sheet does not close while saving', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockParams.current = { id: 's1' };
+    let fail: (e: Error) => void = () => {};
+    mockCreate.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    await render(<AddMemoryScreen />);
+    await fireEvent.changeText(await screen.findByTestId('story-body'), 'I sat on it every summer.');
+    await act(async () => void fireEvent.press(screen.getByTestId('submit-story')));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    mockPrevent.current.callback?.({ data: { action: {} }, repeat: jest.fn() });
+    expect(alert).toHaveBeenLastCalledWith('Still saving', 'One moment.', [{ text: 'OK', style: 'cancel' }]);
+    await act(async () => fail(new ApiError('network', 'x')));
+    expect(screen.getByTestId('composer-problem')).toHaveTextContent(
+      "Couldn't save yet. Everything you wrote is kept on this phone. Check your connection, then tap Add memory again.",
+    );
+    mockCreate.mockResolvedValue('m9');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalled());
+    expect(mockCreate.mock.calls[0][0].saveKey).toBeTruthy();
+    expect(mockCreate.mock.calls[1][0].saveKey).toBe(mockCreate.mock.calls[0][0].saveKey);
+    expect(await list('acc-sam')).toEqual([]);
+    alert.mockRestore();
+  });
+
+  it('US-OFFLINE-02: a story that is gone while a memory is written keeps the sheet; opened later, the words are still there', async () => {
+    mockParams.current = { id: 's1' };
+    const { rerender } = await render(<AddMemoryScreen />);
+    await fireEvent.changeText(await screen.findByTestId('story-body'), 'I sat on it every summer.');
+    mockStory.current = undefined;
+    await rerender(<AddMemoryScreen />);
+    expect(screen.getByTestId('story-body').props.value).toBe('I sat on it every summer.');
+    await screen.unmount();
+    await render(<AddMemoryScreen />);
+    expect(await screen.findByText('What you wrote')).toBeOnTheScreen();
+    expect(screen.getByText('I sat on it every summer.')).toHaveProp('selectable', true);
+    expect(screen.queryByTestId('submit-story')).toBeNull();
   });
 
   it('CL-2: saving leaves without asking', async () => {
@@ -259,6 +331,7 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
   it('the Write tab never holds a memory, even when a link asks for one (TAP-R4-02)', async () => {
     mockParams.current = { replyTo: 's1' };
     await render(<CreateScreen />);
+    expect(await screen.findByTestId('story-body')).toBeOnTheScreen();
     expect(screen.getByText('Write a story')).toBeTruthy();
     expect(screen.queryByTestId('composer-adding-to')).toBeNull();
     expect(screen.queryByText(/Adding to/)).toBeNull();

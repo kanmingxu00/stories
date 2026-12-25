@@ -1,13 +1,21 @@
-import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 
-import type { ProfileSummary, StoryDraft } from '@/api/contract';
-import { useCreateProfile, useCreateStory, useProfiles, useStory } from '@/api/hooks';
+import type { LiveStory } from '@/api/contract';
+import { useCreateStory, useProfiles, useStory } from '@/api/hooks';
+import { useMeOrThrow } from '@/auth/SessionProvider';
+import { sameOccurred } from '@/domain/draft';
+import { newKey } from '@/drafts/newKey';
+import { useDraft } from '@/drafts/useDraft';
 import { Screen, Text } from '@/ui/components';
-import { canRetry, CantOpen, LoadError } from '@/ui/ErrorState';
+import { KeptWords } from '@/ui/DraftList';
+import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { memoryAudience } from '@/ui/Memories';
-import { StoryComposer } from '@/ui/StoryComposer';
+import { StoryComposer, type ComposerContent, type ComposerInitial } from '@/ui/StoryComposer';
+import { useComposerGuard } from '@/ui/useComposerGuard';
+
+const TITLE = 'Add your memory';
 
 /**
  * Adding your memory to a story (ACT-04), as a sheet over the story with
@@ -16,117 +24,135 @@ import { StoryComposer } from '@/ui/StoryComposer';
  */
 export default function AddMemoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const profiles = useProfiles();
-  const createStory = useCreateStory();
-  const createProfile = useCreateProfile();
-  // A sheet closes with a swipe or Cancel: ask before losing words (CL-2).
-  const [dirty, setDirty] = useState(false);
-  const allowLeaving = usePreventRemove(dirty, ({ repeat }) =>
-    Alert.alert('Discard this memory?', "What you've written here won't be kept.", [
-      { text: 'Keep writing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          setDirty(false);
-          repeat();
-        },
-      },
-    ]),
-  );
+  return <MemoryFor storyId={id} />;
+}
 
-  if (!profiles.data) {
+/** Finds the story it will be added to, then holds on to it: a reload behind the sheet never closes it. */
+function MemoryFor({ storyId }: { storyId: string }) {
+  const story = useStory(storyId);
+  const [opened, setOpened] = useState<LiveStory | null>(null);
+  if (opened) return <MemorySheet story={opened} />;
+  if (story.isPending) {
     return (
-      <Screen title="Add your memory">
-        {profiles.error ? <LoadError what="people" onRetry={() => profiles.refetch()} /> : <ActivityIndicator />}
+      <Screen title={TITLE}>
+        <ActivityIndicator />
       </Screen>
     );
   }
-  const list = profiles.data;
+  if (!story.data) {
+    return (
+      <CantAdd storyId={storyId}>
+        <CantOpen
+          body={story.error?.message ?? "This story doesn't exist or you don't have access."}
+          onRetry={canRetry(story.error) ? () => story.refetch() : undefined}
+        />
+      </CantAdd>
+    );
+  }
+  // A memory of a memory is added to the original (api.add_memory re-roots), so
+  // compose against the original's title and people (ux/F5).
+  if (story.data.isMemory) {
+    if (story.data.replyTo && story.data.replyTo !== storyId) return <MemoryFor storyId={story.data.replyTo} />;
+    return (
+      <CantAdd storyId={storyId}>
+        <Text muted>This memory can&apos;t take memories of its own.</Text>
+      </CantAdd>
+    );
+  }
+  if (story.data.isDeleted) {
+    return (
+      <CantAdd storyId={storyId}>
+        <Text muted>This story has been deleted, so it can&apos;t take new memories.</Text>
+      </CantAdd>
+    );
+  }
+  setOpened(story.data);
+  return null;
+}
+
+/** Why it can't be added to, and anything written for it before (US-OFFLINE-02). */
+function CantAdd({ storyId, children }: { storyId: string; children: React.ReactNode }) {
+  const me = useMeOrThrow();
+  const { initial, finish } = useDraft(me.id, `memory:${storyId}`);
+  const [gone, setGone] = useState(false);
   return (
-    <Screen title="Add your memory" subtitle="Write down how you remember it.">
-      <MemoryComposer
-        storyId={id}
-        profiles={list}
-        self={list.find((p) => p.isSelf)}
-        onCreatePerson={(name) => createProfile.mutateAsync({ name })}
-        onDirtyChange={setDirty}
-        onSave={async (draft) => {
-          await createStory.mutateAsync(draft);
-          // Saved: nothing to lose, so leave without asking.
-          setDirty(false);
-          allowLeaving();
-          // Back on the story it was added to: the original, even when answering a memory (ux/F5),
-          // which then says once who will see it (JOY-R4-01).
-          router.dismissTo({ pathname: '/story/[id]', params: { id: draft.replyTo ?? id, memory: '1' } });
-        }}
-      />
+    <Screen title={TITLE}>
+      {children}
+      {initial && !gone ? (
+        <KeptWords
+          draft={initial}
+          onDelete={() => {
+            setGone(true);
+            void finish();
+          }}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 /** The composer with the story's people fixed. */
-function MemoryComposer({
-  storyId,
-  profiles,
-  self,
-  onCreatePerson,
-  onDirtyChange,
-  onSave,
-}: {
-  storyId: string;
-  profiles: ProfileSummary[];
-  self: ProfileSummary | undefined;
-  onCreatePerson: (name: string) => Promise<string>;
-  onDirtyChange: (dirty: boolean) => void;
-  onSave: (draft: StoryDraft) => Promise<void>;
-}) {
-  const original = useStory(storyId);
-  if (original.isPending) return <ActivityIndicator />;
-  if (!original.data) {
+function MemorySheet({ story }: { story: LiveStory }) {
+  const me = useMeOrThrow();
+  const profiles = useProfiles();
+  const createStory = useCreateStory();
+  const draft = useDraft(me.id, `memory:${story.id}`);
+  const { change, flush, finish } = draft;
+  const [newSaveKey] = useState(newKey);
+  const saveKey = draft.initial?.saveKey ?? newSaveKey;
+
+  const empty: ComposerInitial = { tellerProfileId: me.selfProfileId, title: '', plain: '', mentions: [], occurred: story.occurred };
+  const [now, setNow] = useState<ComposerContent | null>(null);
+  const [busy, setBusy] = useState(false);
+  const words = !!(now && (now.title.trim() || now.plain.trim()));
+  const other = !!now && (now.tellerProfileId !== empty.tellerProfileId || !sameOccurred(now.occurred, empty.occurred));
+  const leaveNow = useComposerGuard({ busy, words, other, kept: !draft.failed, onDelete: () => void finish() });
+
+  if (draft.loading) {
     return (
-      <CantOpen
-        body={original.error?.message ?? "This story doesn't exist or you don't have access."}
-        onRetry={canRetry(original.error) ? () => original.refetch() : undefined}
-      />
+      <Screen title={TITLE}>
+        <ActivityIndicator />
+      </Screen>
     );
-  }
-  const story = original.data;
-  // A memory of a memory is added to the original (api.add_memory re-roots), so
-  // compose against the original's title and people (ux/F5).
-  if (story.isMemory) {
-    if (story.replyTo && story.replyTo !== storyId) {
-      return (
-        <MemoryComposer
-          storyId={story.replyTo}
-          profiles={profiles}
-          self={self}
-          onCreatePerson={onCreatePerson}
-          onDirtyChange={onDirtyChange}
-          onSave={onSave}
-        />
-      );
-    }
-    return <Text muted>This memory can&apos;t take memories of its own.</Text>;
-  }
-  if (story.isDeleted) {
-    return <Text muted>This story has been deleted, so it can&apos;t take new memories.</Text>;
   }
   return (
     <StoryComposer
-      initial={{ tellerProfileId: self?.id ?? null, title: '', plain: '', mentions: [], occurred: story.occurred }}
-      profiles={profiles}
+      screen={{ title: TITLE }}
+      initial={draft.initial ?? empty}
+      restored={draft.initial ? "Here's what you started." : undefined}
+      kept={draft.kept}
+      keepFailed={draft.failed}
+      profiles={profiles.data}
+      selfId={me.selfProfileId}
       knownNames={Object.fromEntries(story.people.map((p) => [p.id, p.displayName]))}
       submitLabel="Add memory"
-      focusBody
+      focusBody={!draft.initial}
       replyTo={{
         title: story.title,
         people: story.people.map((p) => ({ id: p.id, displayName: p.isSelf ? 'You' : p.displayName })),
       }}
       audience={memoryAudience}
-      onCreatePerson={onCreatePerson}
-      onDirtyChange={onDirtyChange}
-      onSubmit={(draft) => onSave({ ...draft, replyTo: story.id })}
+      // Its people are the story's: nobody is added from here (server rule).
+      onCreatePerson={() => Promise.reject(new Error('A memory adds nobody'))}
+      onContentChange={(next) => {
+        setNow(next);
+        change(next.title.trim() || next.plain.trim() ? { ...next, saveKey, storyTitle: story.title } : null);
+      }}
+      onSubmit={async (memory) => {
+        setBusy(true);
+        try {
+          await flush();
+          await createStory.mutateAsync({ ...memory, replyTo: story.id, saveKey });
+          await finish();
+          // Saved: nothing to lose, so leave without asking.
+          leaveNow();
+          // Back on the story it was added to: the original, even when answering a memory (ux/F5),
+          // which then says once who will see it (JOY-R4-01).
+          router.dismissTo({ pathname: '/story/[id]', params: { id: story.id, memory: '1' } });
+        } finally {
+          setBusy(false);
+        }
+      }}
     />
   );
 }

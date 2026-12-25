@@ -25,6 +25,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const finished = useRef(false);
   const onPhone = useRef(!!known);
+  /** Whether there has been anything to keep: with nothing ever written there is nothing to remove. */
+  const ever = useRef(!!known);
   /** The write under way, so asking to flush twice waits for it. */
   const writing = useRef<Promise<void> | undefined>(undefined);
 
@@ -34,6 +36,7 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
     const found = (d: Draft | null) => {
       if (!live) return;
       onPhone.current = d !== null;
+      ever.current ||= d !== null;
       setState(d ? 'kept' : 'none');
       setInitial(d);
     };
@@ -75,7 +78,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
 
   const change = useCallback(
     (content: DraftContent | null) => {
-      if (finished.current) return;
+      if (finished.current || (!content && !ever.current)) return;
+      ever.current = true;
       if (timer.current === undefined) since.current = Date.now();
       waiting.current = content;
       clearTimeout(timer.current);
