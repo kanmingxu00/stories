@@ -55,10 +55,10 @@ export function RememberControl({ profile }: { profile: ProfileDetail }) {
           }
         />
         {error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      ) : null}
+          <Text color="danger" accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
       </>
     );
   }

@@ -20,13 +20,13 @@ export default function GiveProfileScreen() {
   // At large text the keyboard would scroll "Hand over Dad's page" out of view.
   const stacked = useStacked();
   const leaveNow = useLeaveGuard({
-    when: !!email.trim(),
-    title: 'Leave without sending?',
-    body: "What you typed won't be kept.",
-    stay: 'Stay',
-    leave: 'Leave',
+    when: offer.isPending || !!email.trim(),
+    // On its way it may already have arrived, so there is nothing to ask; it ends by itself.
+    ...(offer.isPending
+      ? { title: 'Still sending', body: 'One moment.', stay: 'OK' }
+      : { title: 'Leave without sending?', body: "What you typed won't be kept.", stay: 'Stay', leave: 'Leave' }),
   });
-  // Someone can leave while it is sending; going back then would close the screen under this one.
+  // Something else can close this while it is sending; going back then would close the screen under it.
   const open = useRef(true);
   useEffect(() => {
     open.current = true;

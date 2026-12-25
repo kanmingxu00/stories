@@ -60,36 +60,39 @@ export function pageNotice(profile: ProfileDetail): string | null {
   return profile.lastHelperAnswer ? refusedLine(profile.lastHelperAnswer, profile) : null;
 }
 
-type Unsaved = { report: (key: string, unsaved: boolean) => void; leaveNow: () => void };
+/** What a section holds that leaving would lose: words not saved, or a change on its way. */
+type Held = 'typed' | 'saving' | null;
+type Unsaved = { report: (key: string, held: Held) => void; leaveNow: () => void };
 const UnsavedContext = createContext<Unsaved>({ report: () => {}, leaveNow: () => {} });
 
 /**
  * Asks once before Settings closes with something typed and not saved, in any
- * section: two guards on one screen would ask twice.
+ * section: two guards on one screen would ask twice. While a change is on its
+ * way it only says to wait, since "won't be kept" could be untrue by then.
  */
 export function SettingsLeaveGuard({ children }: { children: ReactNode }) {
-  const [unsaved, setUnsaved] = useState<readonly string[]>([]);
+  const [held, setHeld] = useState<Readonly<Record<string, Held>>>({});
+  const all = Object.values(held);
   const leaveNow = useLeaveGuard({
-    when: unsaved.length > 0,
-    title: 'Leave without saving?',
-    body: "What you typed won't be kept.",
-    stay: 'Stay',
-    leave: 'Leave',
+    when: all.some(Boolean),
+    ...(all.includes('saving')
+      ? { title: 'Still saving', body: 'One moment.', stay: 'OK' }
+      : { title: 'Leave without saving?', body: "What you typed won't be kept.", stay: 'Stay', leave: 'Leave' }),
   });
-  const report = useCallback((key: string, is: boolean) => {
-    setUnsaved((all) => (all.includes(key) === is ? all : is ? [...all, key] : all.filter((k) => k !== key)));
+  const report = useCallback((key: string, is: Held) => {
+    setHeld((now) => ((now[key] ?? null) === is ? now : { ...now, [key]: is }));
   }, []);
   const value = useMemo(() => ({ report, leaveNow }), [report, leaveNow]);
   return <UnsavedContext.Provider value={value}>{children}</UnsavedContext.Provider>;
 }
 
-/** Tells the screen's guard whether this section holds something unsaved. */
-function useUnsaved(key: string, unsaved: boolean) {
+/** Tells the screen's guard what this section holds. */
+function useHeld(key: string, held: Held) {
   const { report } = useContext(UnsavedContext);
   useEffect(() => {
-    report(key, unsaved);
-    return () => report(key, false);
-  }, [report, key, unsaved]);
+    report(key, held);
+    return () => report(key, null);
+  }, [report, key, held]);
 }
 
 /** Text being edited over a saved value. A refreshed page updates it, unless something is typed. */
@@ -110,7 +113,7 @@ function useEdited(server: string) {
 export function WhatYouCallThem({ profile }: { profile: ProfileDetail }) {
   const setLabel = useSetLabel();
   const label = useEdited(profile.label ?? '');
-  useUnsaved('label', !profile.isSelf && label.changed);
+  useHeld('label', setLabel.isPending ? 'saving' : !profile.isSelf && label.changed ? 'typed' : null);
   if (profile.isSelf) return null;
 
   const save = async () => {
@@ -126,7 +129,11 @@ export function WhatYouCallThem({ profile }: { profile: ProfileDetail }) {
         label="What you call them"
         hint="Only you see this."
         value={label.text}
-        onChangeText={label.setText}
+        onChangeText={(text) => {
+          // The refusal was about the words before these.
+          if (setLabel.error) setLabel.reset();
+          label.setText(text);
+        }}
         returnKeyType="done"
         onSubmitEditing={save}
         placeholder="Dad"
@@ -153,7 +160,7 @@ export function NameAndNote({ profile }: { profile: ProfileDetail }) {
   const [editing, setEditing] = useState(false);
   const name = useEdited(profile.name);
   const bio = useEdited(profile.bio);
-  useUnsaved('details', editing && (name.changed || bio.changed));
+  useHeld('details', update.isPending ? 'saving' : editing && (name.changed || bio.changed) ? 'typed' : null);
 
   if (!editing) return <Button kind="secondary" label="Edit name and note" onPress={() => setEditing(true)} />;
 
@@ -170,8 +177,9 @@ export function NameAndNote({ profile }: { profile: ProfileDetail }) {
   };
   return (
     <Card>
-      <Field label="Name" value={name.text} onChangeText={name.setText} />
-      <Field label="Note" value={bio.text} onChangeText={bio.setText} />
+      {/* Not while saving: the editor closes when it is saved, and would take newer words with it. */}
+      <Field label="Name" value={name.text} onChangeText={name.setText} editable={!update.isPending} />
+      <Field label="Note" value={bio.text} onChangeText={bio.setText} editable={!update.isPending} />
       {update.error ? (
         <Text color="danger" accessibilityLiveRegion="polite">
           {update.error.message}
@@ -190,6 +198,7 @@ export function NameAndNote({ profile }: { profile: ProfileDetail }) {
           small
           kind="ghost"
           label="Cancel"
+          disabled={update.isPending}
           onPress={() => {
             name.reset();
             bio.reset();
@@ -226,7 +235,11 @@ export function WhoLooksAfter({
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const isOwner = profile.role === 'owner';
+  // Your own page can't be handed over (US-SELF-08); the server refuses it.
+  const canOffer = isOwner && !profile.isSelf;
   const helpers = profile.pendingHelpers ?? [];
+  // Stepping down closes this screen by itself, so nothing may be asked meanwhile.
+  useHeld('stepping-down', revoke.isPending && revoke.variables?.accountId === me.id ? 'saving' : null);
 
   const attempt = async (fn: () => Promise<unknown>) => {
     try {
@@ -283,7 +296,7 @@ export function WhoLooksAfter({
           <View key={m.id}>
             <Text>{mine ? 'You help look after it' : `${m.displayName} helps look after it`}</Text>
             <Row stack>
-              {isOwner ? (
+              {canOffer ? (
                 <Button
                   kind="ghost"
                   small
@@ -297,7 +310,7 @@ export function WhoLooksAfter({
                 <Button
                   kind="ghost"
                   small
-                  align={!isOwner || stacked ? 'start' : undefined}
+                  align={!canOffer || stacked ? 'start' : undefined}
                   label={mine ? 'Step down' : 'Remove'}
                   accessibilityLabel={mine ? undefined : `Remove ${m.displayName} as a helper`}
                   onPress={() => removeOrStepDown(m.id)}

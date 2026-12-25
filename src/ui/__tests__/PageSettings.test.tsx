@@ -10,6 +10,7 @@ import { Alert, StyleSheet, Text, type AlertButton } from 'react-native';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError, type AuthApi, type ProfileDetail, type StoriesApi } from '@/api/contract';
+import GiveProfileScreen from '@/app/person/[id]/give';
 import PersonSettingsScreen from '@/app/person/[id]/settings';
 import { NameAndNote, pageNotice, WhatYouCallThem } from '@/ui/PageSettings';
 
@@ -51,6 +52,7 @@ const api = {
   setLabel: jest.fn(async (_id: string, label: string) => void (server = { ...server, label: label.trim() || null })),
   updateProfile: jest.fn(async (_id: string, input: { name: string; bio: string }) => void (server = { ...server, ...input })),
   revokeManager: jest.fn(async () => {}),
+  offerProfile: jest.fn(async () => {}),
 };
 
 let alert: jest.SpyInstance;
@@ -99,6 +101,7 @@ async function open(over: Partial<ProfileDetail> = {}) {
       '(tabs)/people': () => <Text>Search</Text>,
       'person/[id]/index': () => <Text>The page</Text>,
       'person/[id]/settings': PersonSettingsScreen,
+      'person/[id]/give': GiveProfileScreen,
     },
     { initialUrl: '/' },
   );
@@ -114,6 +117,26 @@ const press = async (name: string) => {
 const back = async () => {
   await act(async () => router.back());
   await settle();
+};
+/** Holds the next call to the server until `done` or `fail`. */
+function hold(call: jest.Mock) {
+  let done = () => {};
+  let fail = (_e: Error) => {};
+  call.mockImplementationOnce(() => new Promise<void>((resolve, reject) => ((done = resolve), (fail = reject))));
+  const after = async (settled: () => void) => {
+    await act(async () => settled());
+    await settle();
+  };
+  return { done: () => after(() => done()), fail: (e: Error) => after(() => fail(e)) };
+}
+/** Presses without waiting for what it starts; fireEvent waits for the handler's promise. */
+const start = async (button: { props: Record<string, any> }) => {
+  await act(async () => void button.props.onClick({ stopPropagation() {}, persist() {} }));
+  await settle();
+};
+const asked = () => {
+  const [title, body, buttons] = alert.mock.calls.at(-1)!;
+  return [title, body, ...(buttons as AlertButton[]).map((b) => b.text)];
 };
 const answer = async (text: string) => {
   const buttons = alert.mock.calls.at(-1)![2] as AlertButton[];
@@ -159,6 +182,17 @@ describe('US-GHOST-04 what you call them', () => {
     expect(screen.getByText('That name is too long.')).toBeOnTheScreen();
     expect(screen.getByLabelText('What you call them')).toHaveProp('value', 'Pop');
     expect(screen.getByTestId('save-label')).toBeEnabled();
+  });
+
+  it('US-GHOST-04: the refusal goes once the words change, and the hint comes back', async () => {
+    await open();
+    api.setLabel.mockRejectedValueOnce(new ApiError('invalid', 'That name is too long.'));
+    await type('What you call them', 'Pop');
+    await press('Save what you call them');
+    expect(screen.queryByText('Only you see this.')).toBeNull();
+    await type('What you call them', 'Dad');
+    expect(screen.queryByText('That name is too long.')).toBeNull();
+    expect(screen.getByText('Only you see this.')).toBeOnTheScreen();
   });
 
   it('US-GHOST-04: saved, even if the page then cannot reload, there is nothing left to ask about', async () => {
@@ -212,7 +246,86 @@ describe('US-GHOST-04 leaving with something unsaved', () => {
   });
 });
 
+describe('US-OFFLINE-02 leaving while something is on its way', () => {
+  const sending = async () => {
+    await open();
+    await press("Hand over Dad's page");
+    expect(screen).toHavePathname('/person/dad/give');
+    const reply = hold(api.offerProfile);
+    await fireEvent.changeText(screen.getByTestId('give-email'), 'walter@example.com');
+    await start(screen.getByTestId('send-offer'));
+    expect(api.offerProfile).toHaveBeenCalledTimes(1);
+    await back();
+    expect(asked()).toEqual(['Still sending', 'One moment.', 'OK']);
+    expect(screen).toHavePathname('/person/dad/give');
+    return reply;
+  };
+
+  it('US-CLAIM-06: a hand-over being sent says to wait, then closes only its own sheet', async () => {
+    const reply = await sending();
+    await reply.done();
+    expect(screen).toHavePathname('/person/dad/settings');
+    await answer('OK');
+    expect(screen).toHavePathname('/person/dad/settings');
+  });
+
+  it('US-CLAIM-06: a hand-over that failed can be left again, after the usual question', async () => {
+    const reply = await sending();
+    await reply.fail(new ApiError('network', "Can't reach the server."));
+    await answer('OK');
+    expect(screen).toHavePathname('/person/dad/give');
+    await back();
+    expect(asked()[0]).toBe('Leave without sending?');
+    await answer('Leave');
+    expect(screen).toHavePathname('/person/dad/settings');
+  });
+
+  it('US-GHOST-04: a name being saved says to wait, and then there is nothing to ask', async () => {
+    await open();
+    const reply = hold(api.setLabel);
+    await type('What you call them', 'Pop');
+    await start(screen.getByTestId('save-label'));
+    await back();
+    expect(asked()).toEqual(['Still saving', 'One moment.', 'OK']);
+    await reply.done();
+    await back();
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(screen).toHavePathname('/person/dad');
+  });
+
+  it('US-MANAGE-04: stepping down offers no way out that would close another screen afterwards', async () => {
+    await open({
+      role: 'manager',
+      owner: { id: 'acc-sam', displayName: 'Sam Rivera' },
+      managers: [{ id: 'acc-alex', displayName: 'Alex Rivera' }],
+    });
+    await type('What you call them', 'Pop');
+    const reply = hold(api.revokeManager);
+    await start(screen.getByRole('button', { name: 'Step down' }));
+    await back();
+    expect(asked()).toEqual(['Still saving', 'One moment.', 'OK']);
+    await reply.done();
+    await answer('OK');
+    expect(screen).toHavePathname('/people');
+  });
+});
+
 describe('US-SELF-02 name and note', () => {
+  it('US-SELF-02: while it saves the fields and Cancel wait, so nothing typed is lost with the editor', async () => {
+    await open();
+    await press('Edit name and note');
+    await type('Note', 'One');
+    const reply = hold(api.updateProfile);
+    await start(screen.getByTestId('save-details'));
+    expect(screen.getByLabelText('Name')).toHaveProp('editable', false);
+    expect(screen.getByLabelText('Note')).toHaveProp('editable', false);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await reply.fail(new ApiError('network', "Can't reach the server."));
+    expect(screen.getByLabelText('Note')).toHaveProp('editable', true);
+    expect(screen.getByLabelText('Note')).toHaveProp('value', 'One');
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  });
+
   it('US-SELF-02: saves and closes; a failure keeps what was typed', async () => {
     await open();
     await press('Edit name and note');
@@ -302,6 +415,15 @@ describe('US-MANAGE-04 who looks after this page', () => {
   });
 });
 
+describe('US-SELF-08 my own page', () => {
+  it('US-SELF-08: a helper can be removed, but not handed the page, which is always refused', async () => {
+    await open({ isSelf: true, isGhost: false, label: null, managers: [{ id: 'acc-sam', displayName: 'Sam' }] });
+    expect(screen.queryByRole('button', { name: /Hand over/ })).toBeNull();
+    const remove = screen.getByRole('button', { name: 'Remove Sam as a helper' });
+    expect(StyleSheet.flatten(remove.props.style).marginLeft).toBe(-16);
+  });
+});
+
 describe('US-CLAIM-06 a page that could not be loaded', () => {
   it('US-OFFLINE-01: says so, like the page itself, with Try again only when it could help', async () => {
     api.getProfile.mockRejectedValueOnce(new ApiError('network', "Can't reach the server. Check your connection."));
@@ -314,6 +436,8 @@ describe('US-CLAIM-06 a page that could not be loaded', () => {
   it('US-CLAIM-06: pulling down asks again, so an answered offer goes away (REL-12)', async () => {
     await open({ pendingOffer: { id: 'o1', email: 'walter@example.com', kind: 'claim', keepSender: true, expiresAt: at } });
     expect(screen.getByRole('header', { name: 'Offered to Dad' })).toBeOnTheScreen();
+    // Its words line up with the ones above (VIS-10).
+    expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Cancel offer' }).props.style).marginLeft).toBe(-16);
     server = page();
     await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
     await settle();

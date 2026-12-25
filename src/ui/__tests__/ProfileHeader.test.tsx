@@ -200,6 +200,24 @@ describe('RD-06: filtering lives on the person page', () => {
     expect(mockStories).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'occurred', direction: 'asc' }));
     expect(screen.getByTestId('story-options-summary')).toHaveTextContent(/when it happened/i);
   });
+
+  it('US-A11Y-01: its quiet buttons end at the page edge, and start there at large text (VIS-10)', async () => {
+    const edges = (button: { props: Record<string, any> }) => {
+      const { marginLeft, marginRight } = StyleSheet.flatten(button.props.style);
+      return { marginLeft, marginRight };
+    };
+    mockProfile.current = dad();
+    const first = await render(<PersonScreen />);
+    expect(edges(screen.getByTestId('story-options'))).toEqual({ marginLeft: undefined, marginRight: -16 });
+    await fireEvent.press(screen.getByTestId('story-options'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'When it happened' }));
+    await fireEvent.press(screen.getByTestId('story-options'));
+    expect(edges(screen.getByRole('button', { name: 'Clear' }))).toEqual({ marginLeft: undefined, marginRight: -16 });
+    await first.unmount();
+    mockScale.current = 3;
+    await render(<PersonScreen />);
+    expect(edges(screen.getByTestId('story-options'))).toEqual({ marginLeft: -16, marginRight: undefined });
+  });
 });
 
 describe('JOY-R2-04: arriving on your page after a claim', () => {
