@@ -1,11 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { ActionSheetIOS } from 'react-native';
 
 import type { DeletedStory, LiveStory, ProfileSummary, StoryVersion } from '@/api/contract';
 import EditStoryScreen from '@/app/story/[id]/edit';
 import HistoryScreen from '@/app/story/[id]/history';
+import ShareScreen from '@/app/story/[id]/share';
 import StoryScreen from '@/app/story/[id]/index';
 import AddMemoryScreen from '@/app/story/[id]/memory';
-import { Memories } from '@/ui/Memories';
+import { Memories, memorySavedText } from '@/ui/Memories';
 
 // A memory is its own story, attached to the original (ACT-04). These are the
 // 2026-12-12 decision-review fixes: a memory can't be shared further, answering
@@ -29,6 +31,7 @@ jest.mock('expo-router', () => ({
     back: () => mockBack(),
     setParams: jest.fn(),
   },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => mockParams.current,
   usePreventRemove: () => jest.fn(),
 }));
@@ -71,6 +74,7 @@ jest.mock('@/api/hooks', () => {
     useShareStory: idle,
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
     useProfiles: () => ({ isPending: false, data: mockProfiles.current, error: null, refetch: jest.fn() }),
@@ -86,7 +90,7 @@ jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
+    StoryTeller: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };
 });
@@ -138,8 +142,11 @@ const priyasMemory: LiveStory = {
   canShare: true,
   sharedByName: null,
   isMemory: true,
+  seenBy: { people: [{ name: 'Kim', pages: [], helpsYou: true, readOnly: false }], others: [{ name: 'Walter Rivera', kind: 'page' }] },
   replyTo: 's-root',
 };
+
+let mockClock = Date.now();
 
 beforeEach(() => {
   mockPush.mockReset();
@@ -153,15 +160,12 @@ beforeEach(() => {
 });
 
 describe("a memory's own page", () => {
-  it('offers no Share and no invite link', async () => {
+  it('US-MEMORY-04: offers no Share, only More, and says who can see it', async () => {
     mockParams.current = { id: 'm-priya' };
     await render(<StoryScreen />);
-    expect(screen.queryByTestId('share-email')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Invite with a link' })).toBeNull();
-    expect(
-      screen.getByText("Only the people in that story, and whoever looks after them, will see this. It can't be shared further."),
-    ).toBeTruthy();
+    expect(screen.queryByTestId('story-share')).toBeNull();
+    expect(screen.getByTestId('story-more')).toBeTruthy();
+    expect(screen.getByTestId('story-audience')).toHaveTextContent("You, Kim and whoever looks after Walter Rivera's page can see this.");
   });
 
   it('"Add your memory" adds to the original story', async () => {
@@ -179,40 +183,55 @@ describe("a memory's own page", () => {
   });
 });
 
-describe('US-MEMORY-04 a memory whose original was erased', () => {
-  const ALONE = /^Only you, and whoever looks after your page/;
-
-  it('does not say "Only you" while the memory still has other people', async () => {
+describe('US-MEMORY-04 who sees a memory', () => {
+  it('US-MEMORY-04: once its original is erased, the sheet still lists the people it kept', async () => {
     mockStories.current['m-priya'] = { ...priyasMemory, replyTo: null };
     mockParams.current = { id: 'm-priya' };
-    await render(<StoryScreen />);
-    expect(screen.queryByText(ALONE)).toBeNull();
-    expect(
-      screen.getByText("Only the people in it, and whoever looks after them, can see this. It can't be shared further."),
-    ).toBeTruthy();
+    await render(<ShareScreen />);
+    expect(screen.getByText('Walter Rivera, if they use Stories, and whoever looks after their page')).toBeTruthy();
+    // Priya's own helper reads it too, because the story was shared with her page in the ordinary way.
+    expect(screen.getByText('Looks after your page')).toBeTruthy();
+    expect(screen.getByText('They can read it. Only whoever told it, and anyone who looks after their page, can change or delete it.')).toBeTruthy();
+    expect(screen.getByText("A memory can't be shared further.")).toBeTruthy();
+    expect(screen.queryByTestId('share-email')).toBeNull();
+    expect(screen.queryByTestId('invite-link')).toBeNull();
   });
 
-  it('says "Only you" when its teller is the only one left in it', async () => {
-    mockStories.current['m-priya'] = { ...priyasMemory, replyTo: null, people: [priyasMemory.people[0]] };
-    mockParams.current = { id: 'm-priya' };
-    await render(<StoryScreen />);
-    expect(screen.getByText(ALONE)).toBeTruthy();
-  });
-});
-
-describe('US-MEMORY-02 the memories list says who sees them', () => {
-  it('states the narrower audience right under the "Memories" header', async () => {
+  it('US-MEMORY-02: each card in the list says it, on screen and to VoiceOver', async () => {
     mockMemoryList.current = [priyasMemory];
     await render(<Memories storyId="s-root" />);
     expect(screen.getByRole('header', { name: 'Memories' })).toBeTruthy();
-    expect(
-      screen.getByText('Only the people in this story, and whoever looks after them, see these memories.'),
-    ).toBeTruthy();
+    const line = "You, Kim and whoever looks after Walter Rivera's page can see this.";
+    expect(screen.getByText(line)).toBeTruthy();
+    expect(screen.getByRole('button').props.accessibilityLabel).toBe(`Memory from you: I remember the water on the stairs. ${line}`);
   });
 
-  it('says nothing when there are no memories', async () => {
+  it('US-MEMORY-02: the list keeps the order it was given, says who told each one, and shows no counts', async () => {
+    const seenBy = { people: [], others: [] };
+    mockMemoryList.current = [
+      { ...priyasMemory, id: 'm1', body: 'I sat on it every summer.', seenBy },
+      { ...priyasMemory, id: 'm2', body: 'It creaked like a boat.', seenBy, createdByMe: false, people: [{ ...ALEX, displayName: 'June Rivera' }] },
+    ];
     await render(<Memories storyId="s-root" />);
-    expect(screen.queryByText(/see these memories/)).toBeNull();
+    const cards = screen.getAllByRole('button');
+    expect(cards.map((c) => c.props.accessibilityLabel)).toEqual([
+      'Memory from you: I sat on it every summer. Only you can see this.',
+      'Memory from June Rivera: It creaked like a boat. Only you can see this.',
+    ]);
+    expect(screen.queryByText(/\d/)).toBeNull();
+    await fireEvent.press(cards[1]);
+    expect(mockPush).toHaveBeenCalledWith('/story/m2');
+  });
+
+  it("US-MEMORY-04: after saving, the note names whoever looks after the teller's own page", () => {
+    expect(memorySavedText(original.people, priyasMemory.seenBy)).toBe(
+      'Your memory is under the story. Only Alex Rivera and Walter Rivera, and whoever looks after them, will see it. Kim, who looks after your page, will see it too.',
+    );
+    // Someone who only looks after another page in it is covered by "whoever looks after them".
+    const uncle = { name: 'Ray', pages: ['Dad'], helpsYou: false, readOnly: false };
+    expect(memorySavedText(original.people, { people: [uncle], others: [] })).toBe(
+      'Your memory is under the story. Only Alex Rivera and Walter Rivera, and whoever looks after them, will see it.',
+    );
   });
 });
 
@@ -223,7 +242,7 @@ describe('answering a memory', () => {
     await render(<AddMemoryScreen />);
     expect(screen.getByTestId('composer-adding-to')).toHaveTextContent('Adding to: The boat in the flood');
     expect(screen.getByTestId('composer-audience')).toHaveTextContent(
-      "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.",
+      "Only the people in that story and whoever tells this memory, and anyone who looks after their pages, will see it. It can't be shared further.",
     );
     await fireEvent.changeText(screen.getByTestId('story-body'), 'The church bell rang all night.');
     await fireEvent.press(screen.getByTestId('submit-story'));
@@ -240,7 +259,7 @@ describe('editing a memory', () => {
     mockEdit.mockResolvedValue(undefined);
     await render(<EditStoryScreen />);
     expect(screen.getByTestId('composer-audience')).toHaveTextContent(
-      "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.",
+      "Only the people in that story and whoever tells this memory, and anyone who looks after their pages, will see it. It can't be shared further.",
     );
     await fireEvent.changeText(screen.getByTestId('story-body'), 'I remember the water on the stairs, and the cold.');
     expect(screen.queryByText(/Mention at least one other person/)).toBeNull();
@@ -272,21 +291,27 @@ const alexSeesPriyasMemory: LiveStory = {
 };
 
 describe("US-MEMORY-01 only a memory's writer changes it (FN-R4-03)", () => {
-  it('hides Edit and Delete from someone else in the original, who keeps "Keep off my page"', async () => {
-    mockStories.current['m-priya'] = alexSeesPriyasMemory;
+  const menu = async () => {
+    const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation(() => undefined);
+    // Past the menu's double-tap guard.
+    const now = jest.spyOn(Date, 'now').mockReturnValue((mockClock += 10_000));
     mockParams.current = { id: 'm-priya' };
     await render(<StoryScreen />);
-    expect(screen.queryByTestId('edit-story')).toBeNull();
-    expect(screen.queryByTestId('delete-story')).toBeNull();
+    await fireEvent.press(screen.getByTestId('story-more'));
+    const { options } = sheet.mock.calls[0][0];
+    sheet.mockRestore();
+    now.mockRestore();
+    return options;
+  };
+
+  it('hides Edit and Delete from someone else in the original, who keeps "Keep off my page"', async () => {
+    mockStories.current['m-priya'] = alexSeesPriyasMemory;
+    expect(await menu()).toEqual(['History', 'Cancel']);
     expect(screen.getByTestId('keep-off-page')).toBeTruthy();
-    expect(screen.getByTestId('story-history')).toBeTruthy();
   });
 
   it('shows Edit and Delete to its writer', async () => {
-    mockParams.current = { id: 'm-priya' };
-    await render(<StoryScreen />);
-    expect(screen.getByTestId('edit-story')).toBeTruthy();
-    expect(screen.getByTestId('delete-story')).toBeTruthy();
+    expect(await menu()).toEqual(['Edit story', 'History', 'Delete story', 'Cancel']);
   });
 
   it('offers no Restore on a deleted memory to someone who did not write it', async () => {
@@ -327,14 +352,14 @@ describe("US-MEMORY-01 only a memory's writer changes it (FN-R4-03)", () => {
     mockParams.current = { id: 'm-priya' };
     await render(<HistoryScreen />);
     expect(screen.getByText('Version 1 words.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Restore this version' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Restore this version/ })).toBeNull();
   });
 
   it('offers "Restore this version" in the history to its writer', async () => {
     mockHistory.current = [version(2), version(1)];
     mockParams.current = { id: 'm-priya' };
     await render(<HistoryScreen />);
-    expect(screen.getByRole('button', { name: 'Restore this version' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore this version, version 1' })).toBeTruthy();
   });
 });
 

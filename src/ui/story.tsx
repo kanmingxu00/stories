@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { LiveStory, Story, StoryPerson } from '@/api/contract';
-import { listAudience } from '@/domain/audience';
+import { audienceLine, list, storyAudienceLine } from '@/domain/audience';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
 
 import { Avatar } from './Avatar';
-import { Button, Card, Chip, Text } from './components';
+import { Button, Card, Chip, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
 import { space, useTheme } from './theme';
 
@@ -16,21 +16,24 @@ export function MentionText({
   body,
   numberOfLines,
   openable,
+  variant = 'body',
 }: {
   body: string;
+  /** `reading` on a story's own page; cards keep `body`. */
+  variant?: 'body' | 'reading';
   numberOfLines?: number;
   openable?: Set<string>;
 }) {
   const t = useTheme();
   return (
-    <Text variant="body" numberOfLines={numberOfLines}>
+    <Text variant={variant} numberOfLines={numberOfLines}>
       {parseBody(body).map((seg, i) => {
         if (seg.type === 'text') return seg.text;
         const canOpen = openable?.has(seg.profileId);
         return (
           <Text
             key={i}
-            variant="body"
+            variant={variant}
             // Only a name that opens a profile looks like a link (G2.5).
             style={{ color: t.mention, fontWeight: '600', textDecorationLine: canOpen ? 'underline' : undefined }}
             accessibilityRole={canOpen ? 'link' : undefined}
@@ -49,24 +52,6 @@ export function tellerName(story: LiveStory): string {
   return teller.isSelf ? 'you' : teller.displayName;
 }
 
-export function StoryMeta({ story }: { story: LiveStory }) {
-  // No date yet (TAP-02): "Told by you" alone.
-  const when = formatOccurred(story.occurred);
-  return (
-    <Text variant="caption" muted>
-      {when ? `${when} · Told by ${tellerName(story)}` : `Told by ${tellerName(story)}`}
-    </Text>
-  );
-}
-
-/**
- * Who can see a story, in a co-owner card's VoiceOver name. The list does not
- * carry the audience, so this names every group the server lets read it and is
- * never narrower (G1.2). On screen it is said once per list (listAudience), not
- * under every card. Readers are not told the audience (decisions.md, 2026-11-26).
- */
-export const cardAudience = "Visible to the people in it, anyone it's shared with, and whoever looks after them.";
-
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
@@ -80,21 +65,81 @@ export function writtenDownBy(story: LiveStory): string | null {
   return story.writerIsTeller === false ? story.createdByName : null;
 }
 
+/** "about Grandma June and you": who the story is about besides its teller, or ''. */
+export function aboutLine(story: LiveStory): string {
+  const about = story.people.filter((p) => !p.isTeller).map((p) => (p.isSelf ? 'you' : p.displayName));
+  return about.length ? `about ${list(about)}` : '';
+}
+
 /**
  * "about Grandma June · 1962": who the story is about besides the teller, and when (RD-02).
  * An undated story says "no date yet" (US-DATE-01); a memory says it is one (US-MEMORY-01).
  */
 export function storyByline(story: LiveStory): string {
-  const about = story.people.filter((p) => !p.isTeller).map((p) => (p.isSelf ? 'you' : p.displayName));
-  const who =
-    about.length === 0 ? '' : about.length === 1 ? about[0] : `${about.slice(0, -1).join(', ')} and ${about[about.length - 1]}`;
+  const about = aboutLine(story);
   const when = formatOccurred(story.occurred);
   if (story.isMemory) {
     // A memory's people are the original's; its own date is optional, so it is not told "no date yet".
-    const of = who ? `a memory of a story about ${who}` : 'a memory of a story';
+    const of = ['a memory of a story', about].filter(Boolean).join(' ');
     return when ? `${of} · ${when}` : of;
   }
-  return [who && `about ${who}`, when || 'no date yet'].filter(Boolean).join(' · ');
+  return [about, when || 'no date yet'].filter(Boolean).join(' · ');
+}
+
+/**
+ * Who told a story, at the top of its page: their name, then who wrote it down
+ * and when it happened. Opens their page only when the viewer can: a name that
+ * opened a request form by accident would be a surprise, so asking stays on the
+ * chip that says so.
+ */
+export function StoryTeller({ story }: { story: LiveStory }) {
+  const stacked = useStacked();
+  const teller = story.people.find((p) => p.isTeller);
+  const told = `Told by ${tellerName(story)}`;
+  const writer = writtenDownBy(story);
+  const wrote = writer ? `written down by ${writer}` : '';
+  const under = capitalise([wrote, formatOccurred(story.occurred)].filter(Boolean).join(' · '));
+  const spoken = capitalise([wrote, spokenOccurred(story.occurred)].filter(Boolean).join(', '));
+  const row = {
+    minHeight: 44,
+    flexDirection: stacked ? 'column' : 'row',
+    alignItems: stacked ? 'flex-start' : 'center',
+    gap: stacked ? space.sm : space.md,
+  } as const;
+  const content = (
+    <>
+      <Avatar name={teller?.displayName ?? told} />
+      <View style={{ flexShrink: 1 }}>
+        <Text variant="ui" style={{ fontWeight: '700' }}>
+          {told}
+        </Text>
+        {under ? (
+          <Text variant="caption" muted>
+            {under}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  );
+  const label = spoken ? `${told}. ${spoken}` : told;
+  if (!teller?.canOpen) {
+    return (
+      <View testID="story-teller" accessible accessibilityRole="text" accessibilityLabel={label} style={row}>
+        {content}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      testID="story-teller"
+      onPress={() => router.push(`/person/${teller.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={teller.isSelf ? 'Opens your page' : 'Opens their page'}
+      style={({ pressed }) => [row, { opacity: pressed ? 0.6 : 1 }]}>
+      {content}
+    </Pressable>
+  );
 }
 
 /** A feed post's header: the teller's initials and name, who wrote it down, then who it is about and when (RD-02). */
@@ -129,7 +174,7 @@ export function storyCardLabel(story: LiveStory): string {
   const parts = [
     `${story.isMemory ? 'Memory' : 'Story'}: ${story.title || 'Untitled'}.`,
     spokenOccurred(story.occurred) ? `${capitalise(spokenOccurred(story.occurred))}, ${told}` : capitalise(told),
-    story.access === 'reader' ? 'Shared with you.' : cardAudience,
+    storyAudienceLine(story),
   ];
   if (story.versionCount > 1) parts.push('Edited.');
   return parts.join(' ');
@@ -170,15 +215,21 @@ export function StoryCard({ story }: { story: Story }) {
         <MentionText body={story.body} numberOfLines={4} />
       </View>
       {story.access === 'reader' ? (
-        <Text variant="ui" color="accent" style={{ fontWeight: '600' }}>
-          Shared with you
-        </Text>
-      ) : null}
-      {story.versionCount > 1 ? (
+        <>
+          <Text variant="ui" color="accent" style={{ fontWeight: '600' }}>
+            Shared with you
+          </Text>
+          {story.versionCount > 1 ? (
+            <Text variant="caption" muted>
+              Edited
+            </Text>
+          ) : null}
+        </>
+      ) : (
         <Text variant="caption" muted>
-          Edited
+          {`${audienceLine(story.seenBy).replace(/\.$/, '')}${story.versionCount > 1 ? ' · Edited' : ''}`}
         </Text>
-      ) : null}
+      )}
     </Card>
   );
 }
@@ -209,15 +260,8 @@ export function StoryList({
   if (!pages && error && refetch) return <LoadError what="stories" onRetry={refetch} />;
   if (!pages) return <ActivityIndicator />;
   if (stories.length === 0) return <>{empty}</>;
-  // Readers are only told "Shared with you", so the wider rule shows only over stories you can change.
-  const canChangeAny = stories.some((s) => s.access !== 'reader');
   return (
     <>
-      {canChangeAny ? (
-        <Text testID="list-audience" variant="ui" muted>
-          {listAudience}
-        </Text>
-      ) : null}
       {stories.map((s) => (
         <StoryCard key={s.id} story={s} />
       ))}

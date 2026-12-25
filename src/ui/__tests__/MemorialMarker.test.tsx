@@ -19,6 +19,7 @@ const mockSetRemembered = jest.fn();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000004', name: 'June Rivera' }),
 }));
 

@@ -8,6 +8,7 @@ const mockStory: { current: LiveStory } = { current: undefined as unknown as Liv
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
 }));
 
@@ -31,6 +32,7 @@ jest.mock('@/api/hooks', () => {
     useShareStory: idle,
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
     useKeepOffMyPage: () => ({ mutateAsync: (args: unknown) => mockKeepOff(args), isPending: false }),
@@ -41,7 +43,7 @@ jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
+    StoryTeller: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };
 });
@@ -74,7 +76,7 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
 });
 
 // ux/F2: the page itself changes for everyone who views it (its helpers too), so say exactly that.
-const EXPLAIN = "This story stays everywhere else. It just won't be on your page, for you or anyone who views it.";
+const EXPLAIN = 'This story is on your page. You can keep it off for everyone who views your page. It stays everywhere else.';
 const KEPT = "This story is off your page, for you and anyone who views it. It stays everywhere else.";
 
 beforeEach(() => {
@@ -120,21 +122,19 @@ describe('US-CONSENT-03 keep a story about me off my page', () => {
   });
 });
 
-describe('US-CONSENT-03 keep-off sits near the top, in its own headed card', () => {
-  const position = (needle: string) => JSON.stringify(screen.toJSON()).indexOf(needle);
+describe('US-CONSENT-03 where keep-off sits', () => {
+  const position = (needle: string) => {
+    const at = JSON.stringify(screen.toJSON()).indexOf(needle);
+    expect(at).toBeGreaterThan(-1);
+    return at;
+  };
 
-  it('comes right after the people, before Edit, sharing and Delete, under a header', async () => {
+  it('US-CONSENT-03: says what it does, then the button, all before Add your memory', async () => {
     await render(<StoryScreen />);
-    const card = screen.getByTestId('keep-off-my-page');
-    expect(within(card).getByRole('header', { name: 'On your page' })).toBeTruthy();
-    const keep = position('"testID":"keep-off-my-page"');
-    expect(keep).toBeGreaterThan(-1);
-    expect(keep).toBeLessThan(position('"testID":"story-actions"'));
-    expect(keep).toBeLessThan(position('"testID":"delete-story"'));
-  });
-
-  it('puts the button before the sentence that explains it', async () => {
-    await render(<StoryScreen />);
-    expect(position('"testID":"keep-off-page"')).toBeLessThan(position('This story stays everywhere else.'));
+    const button = position('"testID":"keep-off-page"');
+    expect(position('You can keep it off for everyone')).toBeLessThan(button);
+    expect(button).toBeLessThan(position('"testID":"add-memory"'));
+    // Quiet: no heading and no card of its own.
+    expect(within(screen.getByTestId('keep-off-my-page')).queryByRole('header')).toBeNull();
   });
 });

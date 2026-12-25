@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { LiveStory } from '@/api/contract';
+import ShareScreen from '@/app/story/[id]/share';
 import StoryScreen from '@/app/story/[id]/index';
 
 const mockPush = jest.fn();
@@ -10,6 +11,7 @@ const mockStory: { current: LiveStory } = { current: undefined as unknown as Liv
 
 jest.mock('expo-router', () => ({
   router: { push: (...args: unknown[]) => mockPush(...args), back: jest.fn() },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -34,6 +36,7 @@ jest.mock('@/api/hooks', () => {
     useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
   };
@@ -43,7 +46,7 @@ jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
+    StoryTeller: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };
 });
@@ -106,7 +109,7 @@ describe('sharing by email', () => {
   it('US-AUD-03 Return sends the share, and the Share button stays', async () => {
     mockParams.current = { id: 's1' };
     mockShare.mockResolvedValue(undefined);
-    await render(<StoryScreen />);
+    await render(<ShareScreen />);
     const field = screen.getByTestId('share-email');
     expect(field.props.returnKeyType).toBe('send');
     await fireEvent.changeText(field, ' sam@example.com ');
@@ -117,7 +120,7 @@ describe('sharing by email', () => {
 
   it('Return on an empty share field sends nothing', async () => {
     mockParams.current = { id: 's1' };
-    await render(<StoryScreen />);
+    await render(<ShareScreen />);
     await fireEvent(screen.getByTestId('share-email'), 'submitEditing');
     expect(mockShare).not.toHaveBeenCalled();
   });
