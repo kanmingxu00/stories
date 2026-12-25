@@ -29,6 +29,7 @@ function mockFontScale(fontScale: number) {
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -59,6 +60,7 @@ jest.mock('@/api/hooks', () => {
     useRevokeStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
   };
@@ -67,7 +69,6 @@ jest.mock('@/ui/story', () => {
   const { Text: T } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
     MentionText: ({ body }: { body: string }) => <T>{body}</T>,
   };
 });
@@ -134,41 +135,14 @@ describe.each([
     expect(direction('request-actions-Priya Rivera')).toBe(dir);
   });
 
-  it('the Edit / History row on a story', async () => {
+  it("US-A11Y-01: the teller's initials and name on a story", async () => {
     await render(<StoryScreen />);
-    expect(direction('story-actions')).toBe(dir);
-    // No fixed width that would split "History" mid-word.
-    for (const id of ['edit-story', 'story-history']) {
-      for (let n = screen.getByTestId(id).parent; n; n = n.parent) {
-        const s = n.props.style;
-        if (s && typeof s !== 'function') expect(StyleSheet.flatten(s).flexBasis).toBeUndefined();
-      }
-    }
+    expect(direction('story-teller')).toBe(dir);
   });
 
   it('a section header with an action', async () => {
     await render(<SectionHeader testID="stories-header" title="Stories" action={<Button small kind="ghost" label="Sort and filter" onPress={() => {}} />} />);
     expect(direction('stories-header')).toBe(dir);
-  });
-});
-
-describe('TAP-R2-02: Edit and History come before sharing; Delete stays last', () => {
-  it('orders Edit, then Who can see it, then Delete', async () => {
-    await render(<StoryScreen />);
-    const order: string[] = [];
-    type Node = { props?: { testID?: unknown }; children?: unknown[] | null };
-    const walk = (n: unknown) => {
-      if (!n || typeof n !== 'object') return;
-      if (Array.isArray(n)) return n.forEach(walk);
-      const node = n as Node;
-      if (typeof node.props?.testID === 'string') order.push(node.props.testID);
-      node.children?.forEach(walk);
-    };
-    walk(screen.toJSON());
-    const at = (id: string) => order.indexOf(id);
-    expect(at('edit-story')).toBeGreaterThanOrEqual(0);
-    expect(at('edit-story')).toBeLessThan(at('share-email'));
-    expect(at('share-email')).toBeLessThan(at('delete-story'));
   });
 });
 

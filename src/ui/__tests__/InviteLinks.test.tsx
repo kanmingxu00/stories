@@ -8,10 +8,12 @@ import { InviteLinks, madeWhen, openLinkLine } from '@/ui/InviteLinks';
 
 const mockRevoke = jest.fn();
 const mockInvites: { current: StoryInvites } = { current: { open: [], joined: [] } };
+const mockFailed = { current: false };
+const mockRefetch = jest.fn();
 
 jest.mock('@/api/hooks', () => ({
   useCreateStoryInvite: () => ({ mutateAsync: jest.fn(), isPending: false }),
-  useStoryInvites: () => ({ data: mockInvites.current, refetch: jest.fn() }),
+  useStoryInvites: () => ({ data: mockInvites.current, isError: mockFailed.current, refetch: mockRefetch }),
   useRevokeStoryInvite: () => ({ mutateAsync: (id: string) => mockRevoke(id), isPending: false }),
 }));
 
@@ -26,6 +28,7 @@ const link = (id: string, createdAt: Date) => ({
 beforeEach(() => {
   mockRevoke.mockReset().mockResolvedValue(null);
   mockInvites.current = { open: [], joined: [] };
+  mockFailed.current = false;
 });
 
 describe('when a link was made', () => {
@@ -37,10 +40,10 @@ describe('when a link was made', () => {
   });
 });
 
-describe('US-INVITE-06 the links under Invite with a link', () => {
+describe('US-INVITE-06 the links under Send a link', () => {
   it('shows nothing extra when there are no links', async () => {
     await render(<InviteLinks storyId="s1" />);
-    expect(screen.getByRole('button', { name: 'Invite with a link' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send a link' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
     expect(screen.queryByText(/Link made/)).toBeNull();
   });
@@ -53,7 +56,7 @@ describe('US-INVITE-06 the links under Invite with a link', () => {
     await render(<InviteLinks storyId="s1" />);
     expect(screen.getAllByText(/^Link made today, works until /)).toHaveLength(2);
     // CL-6: each Cancel link says which link it cancels, so VoiceOver can tell them apart.
-    const names = screen.getAllByRole('button', { name: /^Cancel the link made / }).map((b) => b.props.accessibilityLabel);
+    const names = screen.getAllByRole('button', { name: /^Cancel link made / }).map((b) => b.props.accessibilityLabel);
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
     expect(screen.getAllByText('Cancel link')).toHaveLength(2);
@@ -63,11 +66,19 @@ describe('US-INVITE-06 the links under Invite with a link', () => {
     expect(screen.queryByRole('header')).toBeNull();
   });
 
+  it("US-OFFLINE-01: says when the links couldn't load, and tries again", async () => {
+    mockFailed.current = true;
+    await render(<InviteLinks storyId="s1" />);
+    expect(screen.getByText("Couldn't load links. Check your connection.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
   it('asks before cancelling, and only cancels on the second Cancel link', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     mockInvites.current = { open: [link('i1', new Date())], joined: [] };
     await render(<InviteLinks storyId="s1" />);
-    await fireEvent.press(screen.getByRole('button', { name: /^Cancel the link made / }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Cancel link made / }));
     expect(alert).toHaveBeenCalledTimes(1);
     const [title, message, buttons] = alert.mock.calls[0] as [string, string, AlertButton[]];
     expect(title).toBe('Cancel this link?');
@@ -84,7 +95,7 @@ describe('US-INVITE-06 the links under Invite with a link', () => {
     mockRevoke.mockResolvedValue('Someone already used this link, so there was nothing to cancel.');
     mockInvites.current = { open: [link('i1', new Date())], joined: [] };
     await render(<InviteLinks storyId="s1" />);
-    await fireEvent.press(screen.getByRole('button', { name: /^Cancel the link made / }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Cancel link made / }));
     (alert.mock.calls[0][2] as AlertButton[])[1].onPress?.();
     await waitFor(() => expect(alert).toHaveBeenLastCalledWith('Someone already used this link, so there was nothing to cancel.'));
     alert.mockRestore();
@@ -94,7 +105,7 @@ describe('US-INVITE-06 the links under Invite with a link', () => {
     const at = new Date(2026, 11, 13, 9, 5, 10);
     mockInvites.current = { open: [link('i1', at), link('i2', new Date(at.getTime() + 20_000))], joined: [] };
     await render(<InviteLinks storyId="s1" />);
-    const names = screen.getAllByRole('button', { name: /^Cancel the link made / }).map((b) => b.props.accessibilityLabel);
+    const names = screen.getAllByRole('button', { name: /^Cancel link made / }).map((b) => b.props.accessibilityLabel);
     expect(new Set(names).size).toBe(2);
   });
 });

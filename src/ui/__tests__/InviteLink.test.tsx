@@ -3,7 +3,7 @@ import { Share } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
 import InviteScreen from '@/app/invite/[token]';
-import StoryScreen from '@/app/story/[id]/index';
+import ShareScreen from '@/app/story/[id]/share';
 import { acceptPendingInvite, peekPendingInvite, rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
 
 // ACT-01, ACT-02: a story reaches someone without an account through a single-story invite link.
@@ -20,6 +20,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: (...args: unknown[]) => mockReplace(...args) },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -46,6 +47,7 @@ jest.mock('@/api/hooks', () => {
     useAcceptStoryInvite: () => ({ mutateAsync: (token: string) => mockAccept(token), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
   };
@@ -55,7 +57,7 @@ jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
+    StoryTeller: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };
 });
@@ -96,12 +98,12 @@ beforeEach(async () => {
   await takePendingInvite();
 });
 
-describe('Invite with a link', () => {
+describe('Send a link', () => {
   it('US-INVITE-01 makes a link and opens the share sheet with no story text in the message', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     mockParams.current = { id: 's1' };
-    await render(<StoryScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Invite with a link' }));
+    await render(<ShareScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Send a link' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith('s1');
     const { message } = share.mock.calls[0][0] as { message: string };

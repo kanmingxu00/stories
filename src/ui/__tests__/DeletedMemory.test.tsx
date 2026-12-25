@@ -13,6 +13,7 @@ const mockHistory: { current: StoryVersion[] } = { current: [] };
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
+  Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'm-dev' }),
 }));
 
@@ -29,6 +30,8 @@ jest.mock('@/api/hooks', () => {
     useStory: () => ({ isPending: false, data: mockStory.current, error: null, refetch: jest.fn() }),
     useStoryHistory: () => ({ isPending: false, data: mockHistory.current, error: null, refetch: jest.fn() }),
     useRestoreVersion: idle,
+    useDeleteStory: idle,
+    useCancelPurge: idle,
     usePurgeStory: idle,
   };
 });
@@ -82,7 +85,7 @@ describe('US-MEMORY-01 a deleted memory', () => {
     mockStory.current = deleted({});
     mockHistory.current = [deletion, content];
     await render(<HistoryScreen />);
-    expect(screen.getByRole('button', { name: 'Restore this version' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore this version, version 1' })).toBeTruthy();
   });
 
   it("US-MEMORY-01: the original's people, who are not told who told it, are offered none of that", async () => {

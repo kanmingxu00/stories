@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
-import type { LiveStory, Story } from '@/api/contract';
+import type { LiveStory, SeenBy, Story } from '@/api/contract';
 import { useMemories, useStory } from '@/api/hooks';
+import { list, storyAudienceLine } from '@/domain/audience';
 import { toPlainText } from '@/domain/mentions';
 
 import { Avatar } from './Avatar';
@@ -12,41 +13,24 @@ import { MentionText, tellerName } from './story';
 import { space, useTheme } from './theme';
 
 /**
- * Who can see a memory (ux/F6): the original's people, and whoever looks after
- * them (the server's story_people + profile_access rule). Never shared further.
+ * Who can see a memory (ux/F6), before it is saved: the original's people, its
+ * teller, and whoever looks after any of them. A teller's own helpers count
+ * too, when the story was shared with that page in the ordinary way (SEC-3).
+ * Never shared further.
  */
 export const memoryAudience =
-  "Only the people in that story, and whoever looks after them, will see this. It can't be shared further.";
-
-/** The same rule, said under the list of memories (VC-R4-03): narrower than the story's own readers. */
-export const memoryAudienceForList = 'Only the people in this story, and whoever looks after them, see these memories.';
+  "Only the people in that story and whoever tells this memory, and anyone who looks after their pages, will see it. It can't be shared further.";
 
 /**
- * Who can see a memory once its original can't be opened (purged, FN-R4-01):
- * it keeps the people it already had (decision 2026-12-12, memory_fixes), so
- * say "only you" only when its teller is the one person left in it (G1.2).
+ * Said once after adding a memory (JOY-R4-01): where it went, and by name who
+ * will see it, with anyone who looks after your own page (`seenBy` of the
+ * memory). No counts.
  */
-export function memoryAudienceWithoutOriginal(people: LiveStory['people']): string {
-  const teller = people.find((p) => p.isTeller);
-  if (!teller || people.some((p) => !p.isTeller)) {
-    return "Only the people in it, and whoever looks after them, can see this. It can't be shared further.";
-  }
-  return teller.isSelf
-    ? 'Only you, and whoever looks after your page, can see this now.'
-    : `Only ${teller.displayName}, and whoever looks after their page, can see this now.`;
-}
-
-/** "A", "A and B", "A, B and C". */
-function listNames(names: string[]): string {
-  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-/** Said once after adding a memory (JOY-R4-01): where it went, and by name who will see it. No counts. */
-export function memorySavedText(people: LiveStory['people']): string {
-  const others = listNames(people.filter((p) => !p.isSelf).map((p) => p.displayName));
-  return others
-    ? `Your memory is under the story. Only ${others}, and whoever looks after them, will see it.`
-    : 'Your memory is under the story. Only the people in it, and whoever looks after them, will see it.';
+export function memorySavedText(people: LiveStory['people'], seenBy?: SeenBy | null): string {
+  const others = list(people.filter((p) => !p.isSelf).map((p) => p.displayName)) || 'the people in it';
+  const helpers = (seenBy?.people ?? []).filter((p) => p.helpsYou && !p.readOnly).map((p) => (p.name === 'Someone' ? 'someone' : p.name));
+  const mine = helpers.length ? ` ${capitalise(list(helpers))}, who ${helpers.length > 1 ? 'look' : 'looks'} after your page, will see it too.` : '';
+  return `Your memory is under the story. Only ${others}, and whoever looks after them, will see it.${mine}`;
 }
 
 /**
@@ -55,11 +39,12 @@ export function memorySavedText(people: LiveStory['people']): string {
  */
 export function MemorySavedNote({ story }: { story: LiveStory }) {
   const memories = useMemories(story.id);
-  if (!(memories.data ?? []).some((m) => !m.isDeleted && m.createdByMe)) return null;
+  const mine = (memories.data ?? []).filter((m) => !m.isDeleted && m.createdByMe).at(-1);
+  if (!mine) return null;
   return (
     <View testID="memory-saved-note" accessible accessibilityRole="text">
       <Text variant="ui" muted>
-        {memorySavedText(story.people)}
+        {memorySavedText(story.people, mine.seenBy)}
       </Text>
     </View>
   );
@@ -92,7 +77,8 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
  * Memories others added to a story (ACT-04, decision B7): compact cards under
  * the story, oldest first. Only the original's people (and whoever told each
- * one) can see them; the server decides which are listed. No counts.
+ * one) can see them; the server decides which are listed, and each card says
+ * who can see it. No counts.
  */
 export function Memories({ storyId }: { storyId: string }) {
   const memories = useMemories(storyId);
@@ -102,9 +88,6 @@ export function Memories({ storyId }: { storyId: string }) {
   return (
     <View testID="memories" style={{ gap: space.sm }}>
       <SectionHeader title="Memories" />
-      <Text variant="ui" muted>
-        {memoryAudienceForList}
-      </Text>
       {live.map((m) => (
         <MemoryCard key={m.id} memory={m} />
       ))}
@@ -115,10 +98,12 @@ export function Memories({ storyId }: { storyId: string }) {
 function MemoryCard({ memory }: { memory: LiveStory }) {
   const teller = memory.people.find((p) => p.isTeller);
   const who = tellerName(memory);
+  const audience = storyAudienceLine(memory);
+  const words = toPlainText(memory.body);
   return (
     <Card
       onPress={() => router.push(`/story/${memory.id}`)}
-      accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${toPlainText(memory.body)}`}>
+      accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${audience}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         <Avatar name={teller?.displayName ?? who} size={32} />
         <Text variant="ui" style={{ fontWeight: '700', flexShrink: 1 }}>
@@ -127,6 +112,9 @@ function MemoryCard({ memory }: { memory: LiveStory }) {
       </View>
       {memory.title ? <Text variant="heading">{memory.title}</Text> : null}
       <MentionText body={memory.body} numberOfLines={6} />
+      <Text variant="caption" muted>
+        {audience}
+      </Text>
     </Card>
   );
 }

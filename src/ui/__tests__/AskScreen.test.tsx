@@ -1,11 +1,19 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
+import { ApiError } from '@/api/contract';
 import AskScreen from '@/app/ask/[id]';
 
 const mockBack = jest.fn();
+const mockFrom: { current: { kind?: string } } = { current: {} };
+const mockPrevent: { current: { prevent: boolean; callback?: (o: { repeat: () => void }) => void } } = { current: { prevent: false } };
 jest.mock('expo-router', () => ({
   router: { back: () => mockBack(), canGoBack: () => true },
-  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000004', name: 'June Rivera' }),
+  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000004', name: 'June Rivera', ...mockFrom.current }),
+  usePreventRemove: (prevent: boolean, callback: (o: { repeat: () => void }) => void) => {
+    mockPrevent.current = { prevent, callback };
+    return jest.fn();
+  },
 }));
 
 let mockAsk: Record<string, unknown>;
@@ -18,6 +26,7 @@ jest.mock('react-native-safe-area-context', () => ({
 beforeEach(() => {
   jest.useFakeTimers();
   mockBack.mockClear();
+  mockFrom.current = {};
   mockAsk = { isSuccess: false, isPending: false, error: null, mutateAsync: jest.fn(async () => 'r1') };
 });
 
@@ -47,11 +56,67 @@ describe('Ask about someone', () => {
 
   it('US-A11Y-07 sending does not close the sheet on a timer', async () => {
     await render(<AskScreen />);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Let me help look after them' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Send request' }));
     await act(async () => {
       jest.advanceTimersByTime(5_000);
     });
     expect(mockAsk.mutateAsync).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('US-A11Y-07: once sent, only Done stays active', async () => {
+    mockAsk = { ...mockAsk, isSuccess: true };
+    await render(<AskScreen />);
+    expect(screen.getByTestId('ask-note').props.editable).toBe(false);
+    for (const option of screen.getAllByRole('tab')) expect(option).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  });
+
+  it('US-CLAIM-06: nothing is chosen for you, and nothing is sent until you choose', async () => {
+    await render(<AskScreen />);
+    expect(screen.getByRole('header', { name: 'What are you asking?' })).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((o) => o.props.accessibilityState.selected)).toEqual([false, false]);
+    expect(screen.getByTestId('send-ask')).toBeDisabled();
+    await fireEvent.press(screen.getByRole('tab', { name: 'This is me' }));
+    await fireEvent.press(screen.getByTestId('send-ask'));
+    expect(mockAsk.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ kind: 'claim' }));
+  });
+
+  it('US-CLAIM-06: "Is one of these people you?" arrives with "This is me" chosen', async () => {
+    mockFrom.current = { kind: 'claim' };
+    await render(<AskScreen />);
+    expect(screen.getByRole('tab', { name: 'This is me' })).toBeSelected();
+    expect(screen.getByTestId('send-ask')).toBeEnabled();
+  });
+
+  it('US-CLAIM-06: a link that asks for something else chooses nothing', async () => {
+    mockFrom.current = { kind: 'owner' };
+    await render(<AskScreen />);
+    expect(screen.getByTestId('send-ask')).toBeDisabled();
+  });
+
+  it('US-OFFLINE-02: asks before a note is lost, and not once it is sent', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const { rerender } = await render(<AskScreen />);
+    expect(mockPrevent.current.prevent).toBe(false);
+    await fireEvent.changeText(screen.getByTestId('ask-note'), 'We met at the lake.');
+    expect(mockPrevent.current.prevent).toBe(true);
+    await act(async () => mockPrevent.current.callback?.({ repeat: jest.fn() }));
+    expect(alert).toHaveBeenCalledWith('Leave without sending?', "What you typed won't be kept.", expect.any(Array));
+    expect(alert.mock.calls[0][2]?.map((b) => b.text)).toEqual(['Stay', 'Leave']);
+    mockAsk = { ...mockAsk, isSuccess: true };
+    await rerender(<AskScreen />);
+    expect(mockPrevent.current.prevent).toBe(false);
+    alert.mockRestore();
+  });
+
+  it("US-OFFLINE-01: says it couldn't send without a connection, and gives the server's own reason otherwise", async () => {
+    mockAsk = { ...mockAsk, error: new ApiError('network', "Can't reach the server.") };
+    const { rerender } = await render(<AskScreen />);
+    expect(screen.getByText("Couldn't send. Check your connection and try again.").props.accessibilityLiveRegion).toBe('polite');
+    mockAsk = { ...mockAsk, error: new ApiError('invalid', 'That profile already belongs to someone.') };
+    await rerender(<AskScreen />);
+    expect(screen.getByText('That profile already belongs to someone.')).toBeTruthy();
   });
 });

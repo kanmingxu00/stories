@@ -122,10 +122,10 @@ describe('US-INVITE-01 the share message', () => {
     expect(message).not.toMatch(/https?:/);
   });
 
-  it('is what Invite with a link sends, never with the story title or people', async () => {
+  it('is what Send a link sends, never with the story title or people', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await render(<InviteLinks storyId="s1" />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Invite with a link' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send a link' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { message } = share.mock.calls[0][0] as { message: string };
     expect(message).toBe(inviteMessage(TOKEN, 'K7QM-3XTP'));

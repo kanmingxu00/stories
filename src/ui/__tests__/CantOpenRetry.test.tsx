@@ -4,6 +4,7 @@ import { ApiError } from '@/api/contract';
 import PersonScreen from '@/app/person/[id]/index';
 import HistoryScreen from '@/app/story/[id]/history';
 import StoryScreen from '@/app/story/[id]/index';
+import ShareScreen from '@/app/story/[id]/share';
 
 // FN-R2-02 (US-OFFLINE-01, D10): a story, person or history that failed to load
 // because the connection dropped offers Try again; one that isn't available
@@ -39,6 +40,7 @@ jest.mock('@/api/hooks', () => {
     useProfile: failed,
     useStoryHistory: failed,
     useRestoreVersion: idle,
+    useDeleteStory: idle,
   };
 });
 
@@ -46,6 +48,7 @@ const screens = [
   ['story', StoryScreen],
   ['person', PersonScreen],
   ['history', HistoryScreen],
+  ['share', ShareScreen],
 ] as const;
 
 beforeEach(() => {

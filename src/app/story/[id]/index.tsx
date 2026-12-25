@@ -1,35 +1,45 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
-import type { DeletedStory, LiveStory } from '@/api/contract';
+import type { DeletedStory, LiveStory, Story, StoryPerson } from '@/api/contract';
 import {
+  useCancelPurge,
   useDeleteStory,
+  useKeepOffMyPage,
   usePurgeStory,
   useRestoreVersion,
-  useShareStory,
   useStory,
-  useStoryAudience,
   useUnshareStory,
-  useKeepOffMyPage,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
+import { audienceLine, deleteWarning, erasesOn, purgeBlockedText, purgeWaitWarning, purgeWarning } from '@/domain/audience';
 import { canChangeStory } from '@/domain/authorship';
-import { audienceSentence, deleteWarning, purgeWarning, readerNote, shareHint } from '@/domain/audience';
 import { formatTimestamp } from '@/domain/occurred';
-import { Button, Card, EmptyState, Field, Row, Screen, Text, useStacked } from '@/ui/components';
+import { Button, Card, EmptyState, Row, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
-import { InviteLinks } from '@/ui/InviteLinks';
-import { Memories, memoryAudience, memoryAudienceWithoutOriginal, MemoryOf, MemorySavedNote } from '@/ui/Memories';
+import { HeaderActions, type HeaderAction } from '@/ui/HeaderActions';
+import { Memories, MemoryOf, MemorySavedNote } from '@/ui/Memories';
+import { showMenu } from '@/ui/menu';
 import { SavedNote } from '@/ui/NextStory';
-import { MentionText, StoryMeta, StoryPersonChip } from '@/ui/story';
-import { space } from '@/ui/theme';
+import { MentionText, StoryPersonChip, StoryTeller } from '@/ui/story';
+import { space, useTheme } from '@/ui/theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
+const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function StoryScreen() {
-  const { id, saved, memory } = useLocalSearchParams<{ id: string; saved?: string; memory?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const story = useStory(id);
+  return (
+    <>
+      <StoryHeader story={story.data} />
+      <StoryBody story={story} />
+    </>
+  );
+}
+
+function StoryBody({ story }: { story: ReturnType<typeof useStory> }) {
+  const { saved, memory } = useLocalSearchParams<{ saved?: string; memory?: string }>();
 
   if (story.isPending) {
     return (
@@ -53,10 +63,67 @@ export default function StoryScreen() {
   );
 }
 
+/**
+ * Share and More in the top bar. Rendered in every state, because the
+ * navigator keeps a screen's buttons until it is told otherwise: after Delete
+ * they would stay on a deleted story.
+ */
+function StoryHeader({ story }: { story: Story | undefined }) {
+  const t = useTheme();
+  const remove = useDeleteStory();
+  if (!story || story.isDeleted || story.access !== 'coowner') return <Stack.Screen options={{ headerRight: undefined }} />;
+  const { id } = story;
+  const more = () =>
+    showMenu(
+      [
+        // Only a memory's writer edits or deletes it (FN-R4-03); others can still read its history.
+        ...(canChangeStory(story) ? [{ label: 'Edit story', onPress: () => router.push(`/story/${id}/edit`) }] : []),
+        { label: 'History', onPress: () => router.push(`/story/${id}/history`) },
+        ...(canChangeStory(story)
+          ? [
+              {
+                label: 'Delete story',
+                destructive: true,
+                onPress: () =>
+                  Alert.alert('Delete this story?', deleteWarning, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(id).catch(fail) },
+                  ]),
+              },
+            ]
+          : []),
+      ],
+      t.accent,
+    );
+  const actions: HeaderAction[] = [
+    // A memory is never shared further (server: memories_are_not_shared).
+    ...(story.canShare && !story.isMemory
+      ? [{ text: 'Share', label: 'Share this story', testID: 'story-share', onPress: () => router.push(`/story/${id}/share`) }]
+      : []),
+    { text: 'More', label: 'More for this story', testID: 'story-more', onPress: more },
+  ];
+  return <Stack.Screen options={{ headerRight: () => <HeaderActions actions={actions} /> }} />;
+}
+
+/** The heading and sentence at the top of a deleted story; this screen has no other title. */
+function DeletedNote({ title, body }: { title: string; body: string }) {
+  return (
+    <Card>
+      <Text variant="title" accessibilityRole="header">
+        {title}
+      </Text>
+      <Text muted>{body}</Text>
+    </Card>
+  );
+}
+
 function DeletedStoryView({ story }: { story: DeletedStory }) {
   const restore = useRestoreVersion();
   const purge = usePurgeStory();
+  const keep = useCancelPurge();
   const by = story.lastEditedByMe ? 'you' : (story.lastEditorName ?? 'someone');
+  const deletedBy = `Deleted by ${by} on ${formatTimestamp(story.lastEditedAt)}.`;
+  const history = <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />;
   if (story.access === 'reader') {
     return (
       <Screen>
@@ -64,46 +131,80 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
       </Screen>
     );
   }
+  const what = story.isMemory ? 'memory' : 'story';
+  // Someone else is erasing it (SEC-6): say who and when, with nothing that would seem to stop it.
+  if (story.erasesAt && !story.erasesByMe) {
+    // The original's people aren't sent a memory's words unless they are in it, so nothing is promised there.
+    const until = canChangeStory(story) ? ' Until then you can read it in History.' : '';
+    return (
+      <Screen>
+        <DeletedNote
+          title={`This ${what} has been deleted.`}
+          body={`${story.erasesByName ?? 'Someone'} is erasing this ${what} on ${erasesOn(story.erasesAt)}.${until}`}
+        />
+        {history}
+      </Screen>
+    );
+  }
   // Only whoever told a memory brings it back or erases it (FN-R4-03; server: app.lock_story).
   if (!canChangeStory(story)) {
     return (
       <Screen>
-        <EmptyState title="This memory has been deleted." body={`Deleted by ${by} on ${formatTimestamp(story.lastEditedAt)}.`} />
+        <EmptyState title="This memory has been deleted." body={deletedBy} />
+      </Screen>
+    );
+  }
+  const restoreButton = (
+    <Button
+      label="Restore"
+      onPress={() => restore.mutateAsync({ storyId: story.id, versionId: story.currentVersionId }).catch(fail)}
+    />
+  );
+  if (story.erasesAt) {
+    return (
+      <Screen>
+        <DeletedNote title="This story has been deleted." body={`This ${what} will be erased on ${erasesOn(story.erasesAt)}.`} />
+        {restoreButton}
+        <Button
+          testID="cancel-purge"
+          kind="secondary"
+          label="Keep this story"
+          disabled={keep.isPending}
+          onPress={() => keep.mutateAsync(story.id).catch(fail)}
+        />
+        {history}
       </Screen>
     );
   }
   return (
     <Screen>
-      <Card>
-        <Text variant="title">This story has been deleted.</Text>
-        <Text muted>
-          Deleted by {by} on {formatTimestamp(story.lastEditedAt)}. Because you look after someone in it, you can still see
-          its history and bring it back.
-        </Text>
-      </Card>
-      <Button
-        label="Restore"
-        onPress={() => restore.mutateAsync({ storyId: story.id, versionId: story.currentVersionId }).catch(fail)}
+      <DeletedNote
+        title="This story has been deleted."
+        body={`${deletedBy} Because you look after someone in it, you can still see its history and bring it back.`}
       />
-      <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />
-      <DangerLink
+      {restoreButton}
+      {history}
+      <Button
         testID="purge-story"
+        kind="ghost"
+        danger
         label="Delete permanently"
-        disabled={!story.canPurge}
+        disabled={!story.canPurge || purge.isPending}
         onPress={() =>
-          Alert.alert('Delete permanently?', purgeWarning, [
+          Alert.alert('Delete permanently?', story.purgeWaits ? purgeWaitWarning() : purgeWarning, [
             { text: 'Cancel', style: 'cancel' },
             {
               text: 'Delete permanently',
               style: 'destructive',
-              onPress: () => purge.mutateAsync(story.id).then(() => router.back(), fail),
+              // Still here for 30 days when someone else is told: this page then says so.
+              onPress: () => purge.mutateAsync(story.id).then((r) => (r?.erasesAt ? undefined : goBack()), fail),
             },
           ])
         }
       />
       {!story.canPurge ? (
         <Text variant="caption" muted>
-          Stories with three or more people need a removal request. Coming soon.
+          {purgeBlockedText[story.purgeBlocked ?? 'people']}
         </Text>
       ) : null}
     </Screen>
@@ -111,12 +212,13 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
 }
 
 function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?: boolean; addedMemory?: boolean }) {
-  const remove = useDeleteStory();
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
   // A memory is how others answer a story (B7): its teller, or whoever wrote it, has Edit instead (ACT-R4-06).
   const toldIt = story.createdByMe || story.people.some((p) => p.isSelf && p.isTeller);
   const memoryRoot = story.isMemory ? (story.replyTo ?? null) : toldIt ? null : story.id;
+  // The teller is at the top already, unless their page can't be opened: then their chip is the only way to ask.
+  const people = story.people.filter((p) => !p.isTeller || (!p.canOpen && !p.isSelf));
 
   return (
     <Screen>
@@ -124,25 +226,25 @@ function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?
       {addedMemory && !story.isMemory ? <MemorySavedNote story={story} /> : null}
       <View style={{ gap: space.sm }}>
         {story.isMemory && story.replyTo ? <MemoryOf rootId={story.replyTo} /> : null}
-        <StoryMeta story={story} />
+        <StoryTeller story={story} />
         {story.title ? (
           <Text variant="display" accessibilityRole="header">
             {story.title}
           </Text>
         ) : null}
+        <View style={{ gap: space.xs }}>
+          <AudienceLine story={story} />
+          <MentionText body={story.body} openable={openable} variant="reading" />
+        </View>
       </View>
-      <MentionText body={story.body} openable={openable} />
-      <Row style={{ flexWrap: 'wrap' }}>
-        {story.people.map((p) => (
-          <StoryPersonChip key={p.id} person={p} />
-        ))}
-      </Row>
-      <Text variant="caption" muted>
-        Added {formatTimestamp(story.createdAt)} by {who(story.createdByMe, story.createdByName)}
-        {story.versionCount > 1
-          ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
-          : ''}
-      </Text>
+      {people.length > 0 ? (
+        <Row style={{ flexWrap: 'wrap' }}>
+          {people.map((p) => (
+            <StoryPersonChip key={p.id} person={p} />
+          ))}
+        </Row>
+      ) : null}
+      {story.access === 'reader' ? <IsThisYou story={story} /> : null}
       {/* The one choice meant for the person written about, before anything else and never next to Delete (TAP-R4-03). */}
       {story.people.some((p) => p.isSelf && !p.isTeller) ? <KeepOffMyPage story={story} /> : null}
       {/* ACT-04: anyone who can read it, other than its teller, may add their own memory; only the story's people will see it.
@@ -155,172 +257,89 @@ function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?
         />
       ) : null}
       {story.isMemory ? null : <Memories storyId={story.id} />}
-      {story.access === 'reader' ? <ReaderNote story={story} /> : <CoownerControls story={story} remove={remove} />}
+      <Text testID="story-provenance" variant="caption" muted>
+        Added {formatTimestamp(story.createdAt)} by {who(story.createdByMe, story.createdByName)}
+        {story.versionCount > 1
+          ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
+          : ''}
+      </Text>
+      {story.access === 'reader' ? <LeaveStory story={story} /> : null}
     </Screen>
   );
 }
 
-function ReaderNote({ story }: { story: LiveStory }) {
-  const me = useMeOrThrow();
-  const leave = useUnshareStory();
-  return (
-    <Card>
-      <Text variant="heading" accessibilityRole="header">
-        Shared with you
+/** Who can see it, in one line. Its people can open the full list; a reader is only told who shared it. */
+function AudienceLine({ story }: { story: LiveStory }) {
+  if (story.access === 'reader') {
+    return (
+      <Text testID="story-audience" variant="ui" muted>
+        {story.sharedByName ? `${story.sharedByName} shared this with you.` : 'This was shared with you.'}
       </Text>
-      <Text muted>{readerNote(story.sharedByName ?? null)}</Text>
-      <Button
-        testID="leave-story"
-        kind="secondary"
-        small
-        label="Remove from my stories"
-        onPress={() =>
-          me.selfProfileId &&
-          leave.mutateAsync({ storyId: story.id, profileId: me.selfProfileId }).then(() => router.back(), fail)
-        }
-      />
-    </Card>
-  );
-}
-
-function SharingCard({ story }: { story: LiveStory }) {
-  const audience = useStoryAudience(story.id, true);
-  const share = useShareStory();
-  const unshare = useUnshareStory();
-  const [email, setEmail] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const members = audience.data ?? [];
-  const typed = email.trim().length > 0;
-  const send = () =>
-    typed &&
-    share.mutateAsync({ storyId: story.id, email: email.trim() }).then(
-      () => {
-        setEmail('');
-        setError(null);
-      },
-      (e: Error) => setError(e.message),
     );
+  }
+  const line = audienceLine(story.seenBy);
   return (
-    <Card>
-      <Text variant="heading" accessibilityRole="header">
-        Who can see it
+    <Pressable
+      testID="story-audience"
+      onPress={() => router.push(`/story/${story.id}/share`)}
+      accessibilityRole="button"
+      accessibilityLabel={line}
+      accessibilityHint="Shows everyone who can see it"
+      style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <Text variant="ui" color="accent">
+        {line}
       </Text>
-      {/* A memory's audience comes from its people, not from replyTo, which is also empty once the original is erased (FN-R4-01). */}
-      <Text muted>{story.isMemory
-          ? story.replyTo
-            ? memoryAudience
-            : memoryAudienceWithoutOriginal(story.people)
-          : audienceSentence(story.lookedAfterBy ?? [])}</Text>
-      {audience.isError ? (
-        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-          <Text color="danger" style={{ flexShrink: 1 }}>
-            {"Couldn't load who else it's shared with."}
-          </Text>
-          <Button kind="secondary" small label="Try again" onPress={() => audience.refetch()} />
-        </Row>
-      ) : null}
-      {members.length > 0 ? <Text muted>Also shared with:</Text> : null}
-      {members.map((m) => (
-        <Row key={m.profileId} style={{ justifyContent: 'space-between' }}>
-          <Text style={{ flexShrink: 1 }}>{m.displayName}</Text>
-          <Button
-            kind="secondary"
-            small
-            label="Remove"
-            onPress={() => unshare.mutateAsync({ storyId: story.id, profileId: m.profileId }).catch(fail)}
-          />
-        </Row>
-      ))}
-      {/* A memory is never shared further (server: memories_are_not_shared, create_story_invite). */}
-      {story.canShare && !story.isMemory ? (
-        <View style={{ gap: space.sm }}>
-          <Field
-            testID="share-email"
-            label="Share with (their Stories email)"
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            placeholder="cousin@example.com"
-            autoComplete="email"
-            returnKeyType="send"
-            onSubmitEditing={send}
-            hint={shareHint}
-            error={error ?? undefined}
-          />
-          <Button
-            testID="share-story"
-            kind={typed ? 'primary' : 'secondary'}
-            small
-            label="Share"
-            disabled={!typed}
-            onPress={send}
-          />
-          <InviteLinks storyId={story.id} />
-        </View>
-      ) : null}
-    </Card>
-  );
-}
-
-function CoownerControls({ story, remove }: { story: LiveStory; remove: ReturnType<typeof useDeleteStory> }) {
-  // At the largest text sizes Edit and History stack, so "History" never splits mid-word (G2.3).
-  const half = useStacked() ? null : { flex: 1 };
-  // Only a memory's writer edits or deletes it (FN-R4-03); others can still read its history.
-  const canChange = canChangeStory(story);
-  return (
-    <>
-      {/* Edit and History come first, so they are not a long scroll below sharing (TAP-R2-02). */}
-      <Row stack testID="story-actions">
-        {canChange ? (
-          <View style={half}>
-            <Button testID="edit-story" kind="secondary" label="Edit" onPress={() => router.push(`/story/${story.id}/edit`)} />
-          </View>
-        ) : null}
-        <View style={canChange ? half : null}>
-          <Button
-            testID="story-history"
-            kind="secondary"
-            label={`History (${story.versionCount})`}
-            onPress={() => router.push(`/story/${story.id}/history`)}
-          />
-        </View>
-      </Row>
-      <SharingCard story={story} />
-      {canChange ? (
-        <DangerLink
-          testID="delete-story"
-          label="Delete"
-          onPress={() =>
-            Alert.alert('Delete this story?', deleteWarning, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(story.id).catch(fail) },
-            ])
-          }
-        />
-      ) : null}
-    </>
+    </Pressable>
   );
 }
 
 /**
- * A quiet text-only destructive action, so Delete never outweighs the story or
- * the main action. TODO: move into Button as a 'ghost danger' kind (components.tsx).
+ * NEW-8: someone reading a story about themselves can say so without guessing
+ * that "Ask about" is the way. Leaves out a writer who told it as themselves.
+ * Whoever looks after the page still decides.
  */
-function DangerLink({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID?: string; disabled?: boolean }) {
+function IsThisYou({ story }: { story: LiveStory }) {
+  const t = useTheme();
+  if (story.people.some((p) => p.isSelf)) return null;
+  const maybe = story.people.filter((p) => !p.canOpen && !(p.isTeller && story.writerIsTeller));
+  if (maybe.length === 0) return null;
+  const claim = (p: StoryPerson) => router.push({ pathname: '/ask/[id]', params: { id: p.id, name: p.displayName, kind: 'claim' } });
   return (
-    <Pressable
-      testID={testID}
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      hitSlop={6}
-      style={({ pressed }) => ({ minHeight: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-      <Text color={disabled ? 'textMuted' : 'danger'} style={{ fontWeight: '600' }}>
-        {label}
-      </Text>
-    </Pressable>
+    <Button
+      testID="is-this-you"
+      kind="ghost"
+      small
+      align="start"
+      label="Is one of these people you?"
+      onPress={() =>
+        maybe.length === 1
+          ? claim(maybe[0])
+          : showMenu([...maybe.map((p) => ({ label: p.displayName, onPress: () => claim(p) })), { label: 'None of these', onPress: () => {} }], t.accent)
+      }
+    />
+  );
+}
+
+/** A reader can't undo this alone, so it asks first; it is on the page, never behind a menu (G3.7). */
+function LeaveStory({ story }: { story: LiveStory }) {
+  const me = useMeOrThrow();
+  const leave = useUnshareStory();
+  const go = () =>
+    me.selfProfileId && leave.mutateAsync({ storyId: story.id, profileId: me.selfProfileId }).then(goBack, fail);
+  return (
+    <Button
+      testID="leave-story"
+      kind="ghost"
+      small
+      label="Remove from my stories"
+      disabled={leave.isPending}
+      onPress={() =>
+        Alert.alert('Remove this story?', "You won't be able to open it again unless someone shares it with you again.", [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Remove', style: 'destructive', onPress: go },
+        ])
+      }
+    />
   );
 }
 
@@ -332,29 +351,27 @@ function DangerLink({ label, onPress, testID, disabled }: { label: string; onPre
  * page with it.
  */
 function KeepOffMyPage({ story }: { story: LiveStory }) {
+  const t = useTheme();
   const keep = useKeepOffMyPage();
   const kept = story.keptOffMyPage === true;
   return (
-    <View testID="keep-off-my-page">
-      <Card>
-        <Text variant="heading" accessibilityRole="header">
-          On your page
-        </Text>
-        <Button
-          testID={kept ? 'show-on-my-page' : 'keep-off-page'}
-          kind="secondary"
-          small
-          label={kept ? 'Show on my page' : 'Keep off my page'}
-          disabled={keep.isPending}
-          onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
-        />
-        <Text muted>
-          {/* The page itself changes, so its helpers no longer see the story there either (ux/F2). */}
-          {kept
-            ? 'This story is off your page, for you and anyone who views it. It stays everywhere else.'
-            : "This story stays everywhere else. It just won't be on your page, for you or anyone who views it."}
-        </Text>
-      </Card>
+    <View
+      testID="keep-off-my-page"
+      style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.border, paddingTop: space.lg, gap: space.sm, alignItems: 'flex-start' }}>
+      <Text muted>
+        {/* The page itself changes, so its helpers no longer see the story there either (ux/F2). */}
+        {kept
+          ? 'This story is off your page, for you and anyone who views it. It stays everywhere else.'
+          : 'This story is on your page. You can keep it off for everyone who views your page. It stays everywhere else.'}
+      </Text>
+      <Button
+        testID={kept ? 'show-on-my-page' : 'keep-off-page'}
+        kind="secondary"
+        small
+        label={kept ? 'Show on my page' : 'Keep off my page'}
+        disabled={keep.isPending}
+        onPress={() => keep.mutateAsync({ storyId: story.id, hidden: !kept }).catch(fail)}
+      />
     </View>
   );
 }

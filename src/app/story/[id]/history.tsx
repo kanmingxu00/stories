@@ -4,9 +4,10 @@ import { ActivityIndicator, Alert } from 'react-native';
 import { useRestoreVersion, useStory, useStoryHistory } from '@/api/hooks';
 import { canChangeStory } from '@/domain/authorship';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
-import { Button, Card, Screen, Text } from '@/ui/components';
+import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
 import { MentionText } from '@/ui/story';
+import { space } from '@/ui/theme';
 
 export default function HistoryScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,7 +15,9 @@ export default function HistoryScreen() {
   const restore = useRestoreVersion();
   // Only a memory's writer restores a version of it (FN-R4-03; server: app.lock_story).
   const story = useStory(id);
-  const canRestore = !!story.data && canChangeStory(story.data);
+  // While someone else's permanent delete waits, only they may restore (SEC-6; server: api.restore_version).
+  const going = !!story.data?.erasesAt && !story.data.erasesByMe;
+  const canRestore = !!story.data && canChangeStory(story.data) && !going;
 
   if (history.isPending) {
     return (
@@ -41,13 +44,23 @@ export default function HistoryScreen() {
   return (
     <Screen subtitle="Every change is kept. Restoring copies an old version forward.">
       {versions.map((v) => {
-        const heading = `Version ${v.number}${v.id === currentId ? ' · current' : ''}`;
+        // Numbers may have gaps: versions from before the viewer was in the story aren't sent (SEC-5).
+        const heading = (
+          <Row style={{ flexWrap: 'wrap', gap: space.xs }}>
+            <Text variant="overline" muted accessibilityRole="header">
+              {`Version ${v.number}`}
+            </Text>
+            {v.id === currentId ? (
+              <Text variant="overline" muted>
+                · current
+              </Text>
+            ) : null}
+          </Row>
+        );
         if (v.kind === 'deleted') {
           return (
             <Card key={v.id}>
-              <Text variant="overline" muted>
-                {heading}
-              </Text>
+              {heading}
               <Text style={{ fontStyle: 'italic' }}>
                 Deleted by {who(v.editedByMe, v.editorName)} on {formatTimestamp(v.createdAt)}
               </Text>
@@ -57,9 +70,7 @@ export default function HistoryScreen() {
         const action = v.number === 1 ? 'Written' : v.restoredFromNumber ? `Restored from version ${v.restoredFromNumber}` : 'Edited';
         return (
           <Card key={v.id}>
-            <Text variant="overline" muted>
-              {heading}
-            </Text>
+            {heading}
             <Text variant="caption" muted>
               {action} by {who(v.editedByMe, v.editorName)} on {formatTimestamp(v.createdAt)}
               {v.occurred ? ` · ${formatOccurred(v.occurred)}` : ''} · Told by {v.tellerIsMe ? 'you' : (v.tellerName ?? 'someone')}
@@ -71,6 +82,7 @@ export default function HistoryScreen() {
                 kind="secondary"
                 small
                 label="Restore this version"
+                accessibilityLabel={`Restore this version, version ${v.number}`}
                 onPress={() =>
                   restore.mutateAsync({ storyId: id, versionId: v.id }).catch((e: Error) => Alert.alert("Couldn't restore", e.message))
                 }
