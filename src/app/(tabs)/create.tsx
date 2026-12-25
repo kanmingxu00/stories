@@ -43,7 +43,7 @@ const RESTORED = "Here's the story you started.";
 
 /** Another story takes this one off the screen: its words are kept, its photos are not. */
 const askAboutPhotos = (goOn: () => void) =>
-  Alert.alert('Start a new story?', "The photos you chose aren't kept.", [
+  Alert.alert('Start a new story?', "The photos you chose and their words aren't kept.", [
     { text: 'Keep writing', style: 'cancel' },
     { text: 'Start a new one', onPress: goOn },
   ]);
@@ -68,7 +68,9 @@ export default function CreateScreen() {
   /** What the composer on screen holds, for a link that arrives. */
   const words = useRef(false);
   const photos = useRef(false);
-  const saving = useRef(false);
+  /** Which stories are being saved, by `n`: one can still be on its way while the next is written. */
+  const saving = useRef(new Set<number>());
+  const current = useRef(0);
   /** Someone added while a save was running: if it goes through, the next story is about them. */
   const heldAdded = useRef<AddedPerson | null>(null);
 
@@ -76,13 +78,13 @@ export default function CreateScreen() {
     (link: Link, added: AddedPerson | null) => {
       // Added on the way: they join the story being written (US-GHOST-05).
       if (added && (words.current || photos.current)) {
-        if (saving.current) heldAdded.current = added;
+        if (saving.current.has(current.current)) heldAdded.current = added;
         setSeed((s) => s && { ...s, joined: added });
         return;
       }
       const goOn = () => start({ ...link, added, quiet: words.current });
       // Being saved, they are on their way already.
-      if (photos.current && !saving.current) askAboutPhotos(goOn);
+      if (photos.current && !saving.current.has(current.current)) askAboutPhotos(goOn);
       else goOn();
     },
     [start],
@@ -110,7 +112,6 @@ export default function CreateScreen() {
     list(me.id).then(open, () => open([]));
   }, [aboutId, tellerId, promptKey, follow, me.id]);
 
-  const current = useRef(0);
   useEffect(() => {
     current.current = seed?.n ?? 0;
   }, [seed]);
@@ -137,8 +138,9 @@ export default function CreateScreen() {
         photos.current = some;
       }}
       onSaving={(is) => {
-        saving.current = is;
-        if (is) heldAdded.current = null;
+        if (!is) return void saving.current.delete(mine);
+        saving.current.add(mine);
+        heldAdded.current = null;
       }}
       onFailed={(e, kept, some) => {
         // Still on screen: it says so itself, above Save.
@@ -146,7 +148,7 @@ export default function CreateScreen() {
         Alert.alert(
           "Your last story isn't saved yet",
           kept
-            ? `${some ? "The words are kept on this phone. Photos aren't." : "It's kept on this phone."} To try again, open an empty Write and look under “Not finished yet”.`
+            ? `${some ? "The story is kept on this phone. Its photos and their words aren't." : "It's kept on this phone."} To try again, open an empty Write and look under “Not finished yet”.`
             : undefined,
         );
       }}

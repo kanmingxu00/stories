@@ -228,7 +228,7 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     mockParams.current = { about: 'dad' };
     await screen.rerender(<CreateScreen />);
     mockParams.current = {};
-    expect(alert).toHaveBeenCalledWith('Start a new story?', "The photos you chose aren't kept.", [
+    expect(alert).toHaveBeenCalledWith('Start a new story?', "The photos you chose and their words aren't kept.", [
       expect.objectContaining({ text: 'Keep writing', style: 'cancel' }),
       expect.objectContaining({ text: 'Start a new one' }),
     ]);
@@ -266,11 +266,80 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     await waitFor(() =>
       expect(alert).toHaveBeenCalledWith(
         "Your last story isn't saved yet",
-        "The words are kept on this phone. Photos aren't. To try again, open an empty Write and look under “Not finished yet”.",
+        "The story is kept on this phone. Its photos and their words aren't. To try again, open an empty Write and look under “Not finished yet”.",
       ),
     );
     expect(await screen.findByTestId('draft-open-0')).toBeOnTheScreen();
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  const follow = async (params: Record<string, string>) => {
+    mockParams.current = params;
+    await screen.rerender(<CreateScreen />);
+    mockParams.current = {};
+  };
+  const press = (id: string) => act(async () => void fireEvent.press(screen.getByTestId(id)));
+  const LOSES = "The photos you chose and their words aren't kept.";
+
+  it('US-MEDIA-01: photos still on their way are asked about too, by a link and by "Start a new one"', async () => {
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    await press('add-photos');
+    await tap('draft-start-new');
+    expect(alert).toHaveBeenLastCalledWith('Start a new story?', LOSES, expect.any(Array));
+    alert.mockClear();
+    await follow({ about: 'dad' });
+    expect(alert).toHaveBeenLastCalledWith('Start a new story?', LOSES, expect.any(Array));
+    expect(body()).toBe('He flew it.');
+  });
+
+  it('US-MEDIA-01: nothing unfinished is offered over photos still on their way', async () => {
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open({ prompt: 'starter' });
+    expect(await screen.findByTestId('draft-open-0')).toBeOnTheScreen();
+    await press('add-photos');
+    expect(screen.queryByTestId('draft-list')).toBeNull();
+  });
+
+  it('US-MEDIA-01: a story still uploading does not hide the photos of the next one, nor its end those being saved', async () => {
+    const ends: ((id: string) => void)[] = [];
+    mockUpload.mockImplementation(() => new Promise((resolve) => ends.push(resolve)));
+    mockCreate.mockResolvedValue('s1');
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await press('submit-story');
+    // The next one, while the first is on its way.
+    await follow({ about: 'dad' });
+    expect(alert).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He sang.');
+    await tap('add-photos');
+    await follow({ prompt: 'starter' });
+    expect(alert).toHaveBeenCalledWith('Start a new story?', LOSES, expect.any(Array));
+    expect(body()).toBe('He sang.');
+    alert.mockClear();
+    // The second is being saved when the first ends: its photos are not lost by a link.
+    await press('submit-story');
+    await act(async () => ends[0]('up-1'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    await follow({ prompt: 'starter' });
+    expect(alert).not.toHaveBeenCalled();
+    expect(body()).toBe('');
+    await act(async () => ends[1]('up-2'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+  });
+
+  it('US-OFFLINE-06: opened again, a photo chosen and removed says nothing about photos', async () => {
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    await tap('add-photos');
+    await tap('photo-remove-1');
+    mockCreate.mockResolvedValue('s1');
+    await tap('submit-story');
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ saveKey: 'k1' })));
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('photos');
   });
 
   it('US-OFFLINE-06: refused because the story changed since: the words stay, and "Start a new one" saves them under another key', async () => {

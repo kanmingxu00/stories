@@ -344,6 +344,14 @@ describe('US-MEDIA-03: changing the photos', () => {
     expect(sent()).toEqual([{ id: 'up-1', caption: '' }]);
   });
 
+  it('US-MEDIA-03: leaving asks while the photos chosen are still on their way', async () => {
+    mockStories.current = { s1: story({ photos: [] }) };
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await open();
+    await act(async () => void fireEvent.press(screen.getByTestId('add-photos')));
+    expect(mockLeave.current.prevent).toBe(true);
+  });
+
   it('US-MEDIA-03: so are taking the last one off, and other words on it', async () => {
     mockStories.current = { s1: story({ photos: [LAKE] }) };
     await open();

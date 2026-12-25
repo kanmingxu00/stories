@@ -360,13 +360,25 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     expect(mockPrevent.current.prevent).toBe(true);
     expect(leave()).toEqual(['Leave without saving?', "Your changes won't be kept."]);
     await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
-    expect(leave()).toEqual(['Keep what you wrote?', "Your words stay on this phone, and only you can see them. Photos aren't kept."]);
+    expect(leave()).toEqual(['Keep what you wrote?', "Your story stays on this phone, and only you can see it. Photos and their words aren't kept."]);
     await act(async () => void fireEvent.press(screen.getByTestId('submit-story')));
-    expect(leave()).toEqual(['Still saving', 'One moment.']);
+    expect(leave()).toEqual(['Still saving', 'Photos can take a few minutes on a slow connection.']);
     await act(async () => done('up-1'));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 's1', photos: [{ id: 'up-1', caption: '' }] }));
     alert.mockRestore();
+  });
+
+  it('US-MEDIA-01: leaving asks while the photos chosen are still on their way', async () => {
+    mockParams.current = { id: 's1' };
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await render(<AddMemoryScreen />);
+    const add = await screen.findByTestId('add-photos');
+    expect(mockPrevent.current.prevent).toBe(false);
+    await act(async () => void fireEvent.press(add));
+    expect(mockPrevent.current.prevent).toBe(true);
+    await fireEvent.press(screen.getByTestId('photos-stop'));
+    expect(mockPrevent.current.prevent).toBe(false);
   });
 
   it('US-OFFLINE-06: refused because the memory changed since: it can be saved as a new one, with its words kept', async () => {

@@ -69,10 +69,10 @@ describe('US-OFFLINE-02: what leaving a story asks', () => {
     [{ other: true }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
     [
       { words: true, photos: true },
-      ['Keep what you wrote?', "Your words stay on this phone, and only you can see them. Photos aren't kept.", 'Keep writing', 'Keep for later', 'Delete it'],
+      ['Keep what you wrote?', "Your story stays on this phone, and only you can see it. Photos and their words aren't kept.", 'Keep writing', 'Keep for later', 'Delete it'],
     ],
     [{ photos: true }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
-    [{ photos: true, busy: true }, ['Still saving', 'One moment.', 'OK']],
+    [{ photos: true, busy: true }, ['Still saving', 'Photos can take a few minutes on a slow connection.', 'OK']],
     // The phone couldn't keep a copy: it must not say it did.
     [{ words: true, kept: false }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
     [{ words: true, busy: true }, ['Still saving', 'One moment.', 'OK']],
