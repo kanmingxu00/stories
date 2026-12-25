@@ -44,7 +44,7 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       expect(await walt.api.me()).toBeNull();
       const { offers } = await walt.api.waiting();
       expect(offers).toEqual([
-        expect.objectContaining({ kind: 'claim', profileId: dad, profileName: 'Walter Hale', fromName: 'Alma', keepSender: true, storyCount: 1 }),
+        expect.objectContaining({ kind: 'claim', profileId: dad, profileName: 'Walter Hale', fromName: 'Alma', keepSender: true, storyCount: 1, nameIsNickname: false }),
       ]);
       const me = await walt.api.completeOnboarding('Walt', undefined, offers[0].id);
       expect(me.selfProfileId).toBe(dad);
@@ -58,6 +58,28 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
         kind: 'invalid',
         message: "A profile someone has as their own can't be handed over.",
       });
+    });
+
+    it('US-CLAIM-07: a page named only by what the sender calls them takes their own name; a full name they give always wins (NEW-3)', async () => {
+      const claimAs = async (page: string, area: string, display: string, fullName?: string) => {
+        const email = emailFor(area, 'handover');
+        await alma.api.offerProfile(page, email, 'claim', true);
+        const them = await signIn(email);
+        const [offer] = (await them.api.waiting()).offers;
+        await them.api.completeOnboarding(display, fullName, offer.id);
+        return { offer, name: (await them.api.getProfile(page)).name };
+      };
+      const mum = await alma.api.createProfile({ name: 'Mum', label: 'Mum' });
+      const first = await claimAs(mum, 'Mum', 'Nora');
+      expect(first.offer).toMatchObject({ profileName: 'Mum', nameIsNickname: true });
+      expect(first.name).toBe('Nora');
+      // Alma still calls her Mum; only she sees that.
+      expect(await alma.api.getProfile(mum)).toMatchObject({ name: 'Nora', label: 'Mum' });
+
+      const uncle = await alma.api.createProfile({ name: 'Theo Hale', label: 'Uncle Theo' });
+      const second = await claimAs(uncle, 'Theo', 'Theo', 'Theodore Hale');
+      expect(second.offer).toMatchObject({ nameIsNickname: false });
+      expect(second.name).toBe('Theodore Hale');
     });
 
     it('US-CLAIM-06: nothing changes until the recipient accepts; they can decline, and the owner can cancel (was OFFER-03)', async () => {
