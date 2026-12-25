@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { acceptOffer, addHelper, draft, kind, signUp, tok, type User } from './support/stack';
 
 /**
@@ -57,5 +59,14 @@ describe('MEMORY: a memory stays with its teller', () => {
     expect(await kind(sam.api.getStory(original))).toBe('not_found');
     expect(await peopleOf(sam, memory)).toEqual([sam.selfId]);
     expect(await kind(alex.api.getStory(memory))).toBe('not_found');
+  });
+
+  it('US-OFFLINE-06: adding the same memory twice adds one', async () => {
+    const original = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} kept bees.`, { title: 'Bees' }));
+    const memory = { ...draft(sam.selfId, 'I was stung twice.'), replyTo: original, saveKey: randomUUID() };
+    const first = await sam.api.createStory(memory);
+    expect(await sam.api.createStory(memory)).toBe(first);
+    expect((await alex.api.listMemories(original)).map((m) => m.id)).toEqual([first]);
+    expect(new Set(await peopleOf(sam, first))).toEqual(new Set([sam.selfId, alex.selfId, dad]));
   });
 });

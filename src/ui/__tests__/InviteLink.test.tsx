@@ -108,7 +108,7 @@ describe('Invite with a link', () => {
     // ACT-R4-01: also how to get in without the app, with the code to type.
     expect(message).toBe(
       `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
-        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
+        'If not, get Stories, tap "Someone sent me a code", and type: K7QM-3XTP.',
     );
     expect(message).not.toContain('kite');
     expect(message).not.toContain('Dad');

@@ -4,6 +4,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 
+import { patientFetch } from '@/api/supabase';
+
 /**
  * Supabase client for the app. Configured from EXPO_PUBLIC_* env vars (see
  * .env.example). The publishable key is safe to ship; all authority lives in
@@ -26,6 +28,7 @@ export const supabase = createClient(url, key, {
     persistSession: true,
     detectSessionInUrl: false,
   },
+  global: { fetch: patientFetch((input, init) => fetch(input, init)) },
 });
 
 // Refresh tokens only while the app is in the foreground.

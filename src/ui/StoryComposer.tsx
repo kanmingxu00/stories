@@ -25,6 +25,8 @@ export type ComposerInitial = {
   mentions: DraftMention[];
   /** null: no date yet; the writer adds one only if they want to (TAP-02). */
   occurred: OccurredDate | null;
+  /** What went wrong with the last save, for a story carried on after it. */
+  error?: string | null;
 };
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
@@ -62,6 +64,7 @@ export function StoryComposer({
   tellerFixed = false,
   connections = [],
   onDirtyChange,
+  onDraftChange,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -86,6 +89,8 @@ export function StoryComposer({
   connections?: ComposerConnection[];
   /** Told whether there are words to lose (a title or story changed from the start), so a sheet can ask before closing. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Told everything in it whenever it changes, so the Write tab can carry a story on when a link arrives (NEW-1). */
+  onDraftChange?: (draft: ComposerInitial) => void;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -95,7 +100,7 @@ export function StoryComposer({
   const [occurred, setOccurred] = useState<OccurredDate | null>(initial.occurred);
   const [cursor, setCursor] = useState(initial.plain.length);
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(initial.error ?? null);
   const [busy, setBusy] = useState(false);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
   const keyboardBarId = `composer-save-${useId()}`;
@@ -104,6 +109,10 @@ export function StoryComposer({
   const body = serialize(plain, mentions);
   const dirty = title.trim() !== initial.title.trim() || plain.trim() !== initial.plain.trim();
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  useEffect(
+    () => onDraftChange?.({ tellerProfileId: teller, title, plain, mentions, occurred, error: submitError }),
+    [teller, title, plain, mentions, occurred, submitError, onDraftChange],
+  );
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   // A memory is already about the story's people, so it needs no mention (ACT-04).
   if (replyTo) delete errors.mentions;

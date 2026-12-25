@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 
+import { ApiError } from '@/api/contract';
+
 /**
  * An invite link opened before the person has an account (ACT-02). The token
  * waits on this device while they fetch their email code and choose their
  * name; the root navigator then accepts it once. It is kept in AsyncStorage
  * so it survives iOS ending the app while they are in Mail (US-INVITE-03),
- * and forgotten after 30 days or once taken (accepted or refused by the
- * server). The token alone says nothing about the story: the server decides
+ * and forgotten after 30 days, once the server has answered (accepted or
+ * refused), or on sign-out. No answer is not a refusal: it stays (REL-7). The token alone says nothing about the story: the server decides
  * everything when it is accepted, and nothing about the story is shown before.
  */
 const KEY = 'stories.pendingInvite';
@@ -73,12 +75,13 @@ export const inviteUrl = (token: string) => `stories://invite/${token}`;
  * The message sent with the link. No story text or title (G1.8), and no claim
  * about who wrote it: anyone on the teller's side can send one (FN-R4-08).
  * A stories:// link opens nothing without the app, so it also says how to get
- * in and gives the short code to type after signing up (ACT-R4-01, owner
- * decision 2026-12-13). No web address until there is a real one.
+ * in, naming the button on the first screen (NEW-6), and gives the short code
+ * to type there (ACT-R4-01, owner decision 2026-12-13). No web address until
+ * there is a real one.
  */
 export const inviteMessage = (token: string, code: string) =>
   `Here's a story for you in Stories. If you have the app, open this link: ${inviteUrl(token)}. ` +
-  `If not, get Stories, sign up, and type this code: ${code}.`;
+  `If not, get Stories, tap "Someone sent me a code", and type: ${code}.`;
 
 /** A typed invite code without case, dashes or spaces (the server does the same). */
 export const normaliseInviteCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -114,7 +117,7 @@ export function peekPendingInvite(): Promise<string | null> {
   return serial(async () => (await load())?.token ?? null);
 }
 
-/** The waiting token, taken once (here and on the device). */
+/** The waiting token, taken once (here and on the device). The app keeps it until the server answers instead: acceptPendingInvite. */
 export function takePendingInvite(): Promise<string | null> {
   return serial(async () => {
     const saved = await load();
@@ -123,23 +126,69 @@ export function takePendingInvite(): Promise<string | null> {
   });
 }
 
+/** The try under way, if any: one accept at a time. */
+let accepting: object | null = null;
+
+/** The server's own answers. Anything else (no signal, an outage) says nothing about the invite. */
+const isRefusal = (e: unknown) => e instanceof ApiError && ['invalid', 'forbidden', 'not_found'].includes(e.kind);
+
 /**
- * Accept the waiting invite, if there is one, exactly once: the token is taken
- * before the call, so a second render or a failure never accepts it twice.
- * Resolves true when there was one to accept.
+ * Accept the waiting invite, if there is one. It stays on the device, with its
+ * original date, until the server has answered: a dropped connection is no
+ * reason to lose it (REL-7). Trying again is safe: the server gives the same
+ * person the same story. Resolves true when it started a try.
+ *
+ * `fail` is told whether the invite is still kept, so another try can help.
  */
 export async function acceptPendingInvite(
   accept: (token: string) => Promise<string>,
   open: (storyId: string) => void,
-  fail: (message: string) => void,
+  fail: (error: Error, kept: boolean) => void,
   acceptCode?: (code: string) => Promise<string>,
 ): Promise<boolean> {
-  const token = await takePendingInvite();
-  if (!token) return false;
+  if (accepting) return false;
+  const mine = {};
+  accepting = mine;
+  const token = await peekPendingInvite();
+  // Signed out meanwhile: this try, and its answer, belong to nobody here.
+  if (accepting !== mine) return false;
+  if (!token) {
+    accepting = null;
+    return false;
+  }
   const code = token.startsWith(CODE_PREFIX) ? token.slice(CODE_PREFIX.length) : null;
-  const call = code !== null && acceptCode ? acceptCode(code) : accept(token);
-  call.then(open, (e: Error) => fail(e.message));
+  void (async () => {
+    let storyId: string | undefined;
+    let error: Error | undefined;
+    try {
+      storyId = await (code !== null && acceptCode ? acceptCode(code) : accept(token));
+    } catch (e) {
+      error = e as Error;
+    }
+    if (accepting !== mine) return;
+    const kept = error !== undefined && !isRefusal(error);
+    if (!kept) await forgetIf(token);
+    if (accepting !== mine) return;
+    accepting = null;
+    if (error) fail(error, kept);
+    else open(storyId!);
+  })();
   return true;
+}
+
+/** Forget this invite, unless another has been opened since. */
+const forgetIf = (token: string) =>
+  serial(async () => {
+    if ((await load())?.token === token) await clear();
+  });
+
+/**
+ * Signing out forgets a waiting invite and drops the try under way, so the
+ * next account on this phone never accepts or opens someone else's.
+ */
+export function forgetPendingInvite(): Promise<void> {
+  accepting = null;
+  return serial(clear);
 }
 
 /**

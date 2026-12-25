@@ -4,20 +4,20 @@ import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/ui/components';
 import { space, useTheme } from '@/ui/theme';
 
-/** Closes a sheet without saving; swipe-down still works too. */
-export function CancelButton() {
+/** Closes a sheet without saving; swipe-down still works too. `word` is "Done" where there is nothing to save. */
+export function CancelButton({ word = 'Cancel' }: { word?: string }) {
   const t = useTheme();
   return (
     <Pressable
       testID="modal-cancel"
       onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       accessibilityRole="button"
-      accessibilityLabel="Cancel"
+      accessibilityLabel={word}
       hitSlop={6}
       style={({ pressed }) => [styles.cancel, { opacity: pressed ? 0.6 : 1 }]}>
       {/* The header has a fixed height, so the label stops growing before it clips (G2.3). */}
       <Text maxFontSizeMultiplier={1.5} style={{ color: t.accent, fontSize: 17 }}>
-        Cancel
+        {word}
       </Text>
     </Pressable>
   );
@@ -25,10 +25,10 @@ export function CancelButton() {
 
 /**
  * Options shared by every modal sheet (add person, give, ask, edit story):
- * a worded one-tap Cancel, so nothing needs a swipe (G2.8, WCAG 2.5.7).
+ * a worded one-tap Cancel (or "Done", when nothing on it needs saving), so nothing needs a swipe (G2.8, WCAG 2.5.7).
  */
-export function modalOptions(title: string): NativeStackNavigationOptions {
-  return { presentation: 'modal', title, headerLeft: () => <CancelButton /> };
+export function modalOptions(title: string, closeWord = 'Cancel'): NativeStackNavigationOptions {
+  return { presentation: 'modal', title, headerLeft: () => <CancelButton word={closeWord} /> };
 }
 
 const styles = StyleSheet.create({

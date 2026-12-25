@@ -7,9 +7,10 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, OfferKind, RequestKind, Story, StoryDraft } from './contract';
+import type { ListStoriesParams, MyRequest, OfferKind, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -66,6 +67,26 @@ export function useSearchStories(query: string) {
   });
 }
 
+/** The same search a page at a time, for "Show more". */
+export function useSearchStoriesPage(query: string) {
+  const { api } = useApis();
+  const q = query.trim();
+  return useInfiniteQuery({
+    queryKey: [...keys.stories(), 'search-page', q] as const,
+    queryFn: ({ pageParam }) => api.searchStoriesPage(q, pageParam),
+    initialPageParam: null as ListStoriesParams['cursor'],
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: q.length >= 2,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** People in stories I can read whom I don't look after. Under ['stories'], so story changes refresh it. */
+export function usePeopleInMyStories(enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.stories(), 'people'] as const, queryFn: () => api.peopleInMyStories(), enabled });
+}
+
 export function useStory(id: string) {
   const { api } = useApis();
   return useQuery({ queryKey: keys.story(id), queryFn: () => api.getStory(id), retry: false });
@@ -78,12 +99,23 @@ export function useStoryHistory(id: string) {
 
 function useInvalidating<TArgs, TResult>(
   fn: (args: TArgs) => Promise<TResult>,
-  touched: (args: TArgs, client: QueryClient) => QueryKey[],
+  touched: (args: TArgs, client: QueryClient, result: TResult) => QueryKey[],
+  /**
+   * What must be fresh before the change counts as done; everything touched
+   * unless given. A save on a weak connection is done when the server says so,
+   * not when every open list has reloaded (REL-6).
+   */
+  waitFor?: (args: TArgs) => QueryKey[],
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (_result, args) => Promise.all(touched(args, client).map((queryKey) => client.invalidateQueries({ queryKey }))),
+    onSuccess: async (result, args) => {
+      const all = touched(args, client, result).map((queryKey) => client.invalidateQueries({ queryKey }));
+      if (!waitFor) await Promise.all(all);
+      // Joins the reload just started instead of starting it over.
+      else await Promise.all(waitFor(args).map((queryKey) => client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })));
+    },
   });
 }
 
@@ -114,6 +146,7 @@ export function useCreateStory() {
   return useInvalidating(
     (draft: StoryDraft) => api.createStory(draft),
     (draft) => (draft.replyTo ? [...storyKeys(), keys.story(draft.replyTo)] : storyKeys()),
+    () => [],
   );
 }
 
@@ -122,6 +155,8 @@ export function useEditStory() {
   return useInvalidating(
     ({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft),
     ({ id }, client) => memoryStoryKeys(id, client),
+    // The page underneath shows the new words when the sheet closes.
+    ({ id }) => [keys.story(id)],
   );
 }
 
@@ -142,11 +177,25 @@ export function usePurgeStory() {
   const { api } = useApis();
   return useInvalidating(
     (id: string) => api.purgeStory(id),
-    (id, client) => {
+    (id, client, result) => {
+      // Still there for 30 days: the page, its history and what's waiting show it.
+      if (result?.erasesAt) return [...memoryStoryKeys(id, client), keys.waiting];
       const s = client.getQueryData<Story>(keys.story(id));
       return s?.isMemory && s.replyTo ? [...storyKeys(), keys.story(s.replyTo)] : storyKeys();
     },
   );
+}
+
+/** Stop a permanent delete I started, while it waits. */
+export function useCancelPurge() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.cancelPurge(id), (id, client) => [...memoryStoryKeys(id, client), keys.waiting]);
+}
+
+/** Put away "Sam is erasing …" (Waiting.goingStories). */
+export function useDismissStoryNotice() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.dismissStoryNotice(id), () => [keys.waiting]);
 }
 
 export function useCreateProfile() {
@@ -245,6 +294,26 @@ const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], 
 export function useRespondOffer() {
   const { api } = useApis();
   return useInvalidating(({ offerId, accept }: { offerId: string; accept: boolean }) => api.respondOffer(offerId, accept), everything);
+}
+
+/**
+ * When what's waiting shows that one of my requests was just approved, I can
+ * suddenly open a page and its stories, so refresh everything once (REL-12).
+ * Used in one place (SessionProvider). It only watches: the screens that show
+ * what's waiting do the asking.
+ */
+export function useRefreshWhenApproved(enabled: boolean) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  const { data } = useQuery({ queryKey: keys.waiting, queryFn: () => api.waiting(), enabled: false });
+  const requests = enabled ? data?.myRequests : undefined;
+  const before = useRef<MyRequest[] | undefined>(undefined);
+  useEffect(() => {
+    const was = before.current;
+    before.current = requests;
+    const approved = requests?.some((r) => r.status === 'approved' && was?.some((w) => w.id === r.id && w.status === 'pending'));
+    if (approved) everything().forEach((queryKey) => void client.invalidateQueries({ queryKey }));
+  }, [requests, client]);
 }
 
 export function useRequestProfile() {
