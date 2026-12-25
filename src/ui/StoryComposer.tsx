@@ -10,7 +10,7 @@ import {
   type TextInputSelectionChangeEvent,
 } from 'react-native';
 
-import { ApiError, type Connection, type ProfileSummary, type StoryDraft } from '@/api/contract';
+import { ApiError, type Connection, type Photo, type ProfileSummary, type StoryDraft } from '@/api/contract';
 import { usePeopleInMyStories } from '@/api/hooks';
 import { audienceSentence } from '@/domain/audience';
 import { LIMITS, validateDraft } from '@/domain/draft';
@@ -27,10 +27,12 @@ import {
 } from '@/domain/mentions';
 import { cleanName, composeBody, saysRelation, type AboutPerson } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
+import type { PhotoSource } from '@/photos/usePhotoSource';
 
 import { addPersonError } from './addPerson';
 import { Announced } from './Announced';
 import { ActionFooter, Button, Chip, Field, Row, Screen, Text, useStacked } from './components';
+import { ComposerPhotos, PhotoNotSent, photoProblem, photosMustGoAgain, useComposerPhotos } from './ComposerPhotos';
 import { LoadError } from './ErrorState';
 import { OccurredPicker } from './OccurredPicker';
 import { calls, candidatesFrom, isCalled, knownElsewhere, matches, PersonPicker, type Candidate, type Choice, type ComposerConnection } from './PersonPicker';
@@ -53,6 +55,8 @@ export type ComposerContent = {
 
 export type ComposerInitial = Omit<ComposerContent, 'about'> & {
   about?: AboutPerson[];
+  /** Those the story already has: an edit. Left out for a new story. */
+  photos?: Photo[];
   /** Something to say above Save from the start. */
   error?: string | null;
 };
@@ -88,6 +92,7 @@ export const chosen = (p: Choice): AboutPerson => ({ profileId: p.id, display: c
 
 /** What the last try at saving says, and what became of the words (W 3.5). */
 export function saveProblem(e: unknown, kept: boolean, submitLabel: string): string | null {
+  if (e instanceof PhotoNotSent) return photoProblem(e, submitLabel);
   const kind = e instanceof ApiError ? e.kind : 'unknown';
   const words = kept ? 'Everything you wrote is kept on this phone.' : "Stay on this screen so you don't lose it.";
   switch (kind) {
@@ -102,6 +107,9 @@ export function saveProblem(e: unknown, kept: boolean, submitLabel: string): str
       return `${(e as Error).message} ${kept ? 'What you wrote is kept on this phone.' : words}`;
   }
 }
+
+/** The key these words were saved with belongs to a story that has moved on (app.saved_before): they need another. */
+const needsNewKey = (e: unknown) => e instanceof ApiError && e.kind === 'invalid' && /start a new one/i.test(e.message);
 
 /**
  * Story editor, a whole screen: Save stays at the bottom and rides on the
@@ -122,6 +130,10 @@ export function StoryComposer({
   prompt,
   onCreatePerson,
   onSubmit,
+  onSaving,
+  onFailed,
+  pickPhotos,
+  uploadPhoto,
   replyTo,
   tellerFixed = false,
   mayAdd = true,
@@ -132,6 +144,7 @@ export function StoryComposer({
   connectionsLoaded = false,
   restored,
   onStartNew,
+  onNewKey,
   kept = false,
   keepFailed = false,
   onAddMemoryTo,
@@ -158,6 +171,13 @@ export function StoryComposer({
   onCreatePerson: (name: string) => Promise<string>;
   /** Resolves when it is dealt with; rejects with an ApiError, which is explained above Save. */
   onSubmit: (draft: StoryDraft) => Promise<void>;
+  /** Saving begins, with the first photo to upload, or has ended either way. */
+  onSaving?: (is: boolean) => void;
+  /** Why it isn't saved, whether a photo or the story failed. Also told when this is off the screen by then. */
+  onFailed?: (e: unknown) => void;
+  /** Both, or there is no photo section and nothing is said about photos (usePhotoSource). */
+  pickPhotos?: PhotoSource['pickPhotos'];
+  uploadPhoto?: PhotoSource['uploadPhoto'];
   /** Adding a memory to this story: no mention is needed and the people are shown fixed. */
   replyTo?: ComposerReplyTo;
   /** Only the starting teller is offered (a memory's teller changes only on the teller's side; server rule). */
@@ -180,13 +200,18 @@ export function StoryComposer({
   /** Said when this opened with words written earlier. */
   restored?: string;
   onStartNew?: () => void;
+  /** Save what is here as another story: the one it was saved as has changed since (US-OFFLINE-06). */
+  onNewKey?: () => void;
   /** What is written is on the phone, or the phone refused it. */
   kept?: boolean;
   keepFailed?: boolean;
   /** Opens a memory of that story instead (NEW-5). */
   onAddMemoryTo?: (storyId: string) => void;
-  /** Told everything in it whenever it changes, so it can be kept. */
-  onContentChange?: (content: ComposerContent) => void;
+  /**
+   * Told everything in it whenever it changes, so it can be kept. Photos never
+   * are: `photos` says there are some, or changes to some, that would be lost.
+   */
+  onContentChange?: (content: ComposerContent, photos: boolean) => void;
   /** Shown at the end while nothing is written yet. */
   children?: ReactNode;
 }) {
@@ -208,6 +233,11 @@ export function StoryComposer({
   const [adding, setAdding] = useState(false);
   /** A save failed: they may want to write something else instead. */
   const [failed, setFailed] = useState(false);
+  /** The server took these words for an older copy of a story: asked what to do, then a new one. */
+  const [another, setAnother] = useState<'offered' | 'chosen' | null>(null);
+  /** Which photo is being uploaded. */
+  const [step, setStep] = useState<{ n: number; of: number } | null>(null);
+  const pictures = useComposerPhotos(initial.photos, { pickPhotos, uploadPhoto });
   const [picker, setPicker] = useState<{ n: number; open: boolean; typed: string } | null>(null);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
   const keyboardBarId = `composer-save-${useId()}`;
@@ -305,8 +335,8 @@ export function StoryComposer({
     content.current = onContentChange;
   }, [onContentChange]);
   useEffect(() => {
-    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: picked(chips), occurred });
-  }, [teller, title, plain, mentions, chips, occurred]);
+    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: picked(chips), occurred }, pictures.changed);
+  }, [teller, title, plain, mentions, chips, occurred, pictures.changed]);
 
   // The latest text, for answers that come later.
   const now = useRef({ plain, cursor });
@@ -445,7 +475,7 @@ export function StoryComposer({
 
   // --- saving ----------------------------------------------------------------------
   const submit = async () => {
-    if (lock.current || !plain.trim()) return;
+    if (lock.current || !plain.trim() || pictures.getting) return;
     if (!replyTo && about.length === 0) {
       // Choosing decides who can read it, so it never saves by itself afterwards.
       if (mayAdd) openPicker();
@@ -460,14 +490,24 @@ export function StoryComposer({
     lock.current = true;
     setBusy(true);
     setProblem(null);
+    onSaving?.(true);
     try {
-      await onSubmit({ tellerProfileId: teller, title: title.trim(), body, occurred });
+      // Photos first, so a story never appears half made.
+      const photos = await pictures.send((n, of) => setStep({ n, of }));
+      setStep(null);
+      await onSubmit({ tellerProfileId: teller, title: title.trim(), body, occurred, ...(photos ? { photos } : {}) });
+      setAnother(null);
     } catch (e) {
+      if (photosMustGoAgain(e)) pictures.sendAgain();
+      if (onNewKey && needsNewKey(e)) setAnother('offered');
+      onFailed?.(e instanceof PhotoNotSent ? e.reason : e);
       hold({ failed: e });
       setFailed(true);
     } finally {
       lock.current = false;
+      setStep(null);
       setBusy(false);
+      onSaving?.(false);
     }
   };
 
@@ -480,8 +520,9 @@ export function StoryComposer({
   const onIncomplete = useCallback((is: boolean, message?: string) => setUnfinishedDate(is ? (message ?? null) : null), []);
 
   const empty = !plain.trim() && !title.trim();
-  const canSave = plain.trim() !== '' && !busy && !adding;
-  const saveLabel = busy ? 'Saving…' : adding ? 'Adding…' : submitLabel;
+  const canSave = plain.trim() !== '' && !busy && !adding && !pictures.getting;
+  const photoStep = step && (step.of > 1 ? `Saving photo ${step.n} of ${step.of}…` : 'Saving your photo…');
+  const saveLabel = busy ? (photoStep ?? 'Saving…') : adding ? 'Adding…' : submitLabel;
   // Only once the words are safe: starting another story leaves this one to the phone.
   const elseInstead = !restored && failed && kept && !empty && !!onStartNew;
   const audienceLine = <Text testID="composer-audience">{audience ?? audienceSentence([])}</Text>;
@@ -535,7 +576,36 @@ export function StoryComposer({
           {replyTo.heading ?? 'Adding to'}: {replyTo.title || 'this story'}
         </Text>
       ) : null}
-      {restored || elseInstead ? (
+      {another ? (
+        <Row stack testID="draft-another" style={{ justifyContent: 'space-between' }}>
+          {another === 'offered' ? (
+            <>
+              <Text muted style={{ flexShrink: 1 }}>
+                Or save what you wrote as a new one.
+              </Text>
+              <Button
+                testID="draft-start-new"
+                kind="ghost"
+                small
+                align="end"
+                label="Start a new one"
+                disabled={busy || adding}
+                onPress={() => {
+                  // An earlier try may have given its photos to the other story.
+                  pictures.sendAgain();
+                  setProblem(null);
+                  setAnother('chosen');
+                  onNewKey?.();
+                }}
+              />
+            </>
+          ) : (
+            <Announced muted style={{ flexShrink: 1 }}>
+              What you wrote will be saved as a new one.
+            </Announced>
+          )}
+        </Row>
+      ) : restored || elseInstead ? (
         <Row stack testID={restored ? 'draft-restored' : 'draft-not-saved'} style={{ justifyContent: 'space-between' }}>
           {restored ? (
             <Announced muted style={{ flexShrink: 1 }}>
@@ -543,7 +613,9 @@ export function StoryComposer({
             </Announced>
           ) : (
             <Text muted style={{ flexShrink: 1 }}>
-              Not saved yet. It stays on this phone if you start another.
+              {pictures.changed
+                ? "Not saved yet. The words stay on this phone if you start another. Photos don't."
+                : 'Not saved yet. It stays on this phone if you start another.'}
             </Text>
           )}
           {onStartNew && !keepFailed ? <Button testID="draft-start-new" kind="ghost" small align="end" label="Start a new one" disabled={busy || adding} onPress={onStartNew} /> : null}
@@ -637,10 +709,25 @@ export function StoryComposer({
           </Text>
         ) : kept && !empty ? (
           <Text testID="draft-kept" variant="caption" muted>
-            Kept on this phone until you save it.
+            {pictures.changed
+              ? "The words are kept on this phone until you save. Photos aren't, so add them just before you save."
+              : 'Kept on this phone until you save it.'}
           </Text>
         ) : null}
       </View>
+
+      {pictures.shown ? (
+        <ComposerPhotos
+          photos={pictures}
+          disabled={busy}
+          onAdd={() => {
+            if (lock.current) return;
+            Keyboard.dismiss();
+            void pictures.add();
+          }}
+          inputAccessoryViewID={keyboardBarId}
+        />
+      ) : null}
 
       <Field
         testID="story-title"
@@ -718,7 +805,7 @@ export function StoryComposer({
       </View>
 
       {stacked ? audienceLine : null}
-      {empty ? children : null}
+      {empty && pictures.photos.length === 0 ? children : null}
 
       {picker ? (
         <PersonPicker

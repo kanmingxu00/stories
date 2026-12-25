@@ -9,6 +9,7 @@ import { sameOccurred } from '@/domain/draft';
 import { newKey } from '@/drafts/newKey';
 import { useDraft, type KeptDraft } from '@/drafts/useDraft';
 import { useSaveKey } from '@/drafts/useSaveKey';
+import { usePhotoSource } from '@/photos/usePhotoSource';
 import { Screen, Text } from '@/ui/components';
 import { KeptWords } from '@/ui/DraftList';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
@@ -111,6 +112,7 @@ function MemoryForm({ story, draft }: { story: LiveStory; draft: KeptDraft }) {
   const me = useMeOrThrow();
   const profiles = useProfiles();
   const createStory = useCreateStory();
+  const photoSource = usePhotoSource();
   const { change, flush, finish } = draft;
   const [firstKey] = useState(() => draft.initial?.saveKey ?? newKey());
   const keyFor = useSaveKey(firstKey);
@@ -118,13 +120,20 @@ function MemoryForm({ story, draft }: { story: LiveStory; draft: KeptDraft }) {
 
   const empty: ComposerInitial = { tellerProfileId: me.selfProfileId, title: '', plain: '', mentions: [], occurred: story.occurred };
   const [now, setNow] = useState<ComposerContent | null>(null);
+  const [photos, setPhotos] = useState(false);
   const [busy, setBusy] = useState(false);
   const words = !!(now && (now.title.trim() || now.plain.trim()));
   const other = !!now && (now.tellerProfileId !== empty.tellerProfileId || !sameOccurred(now.occurred, empty.occurred));
-  const leaveNow = useComposerGuard({ busy, words, other, kept: !draft.failed, onDelete: () => void finish() });
+  const leaveNow = useComposerGuard({ busy, words, other, photos, kept: !draft.failed, onDelete: () => void finish() });
+
+  const keep = (next: ComposerContent) => {
+    saveKey.current = keyFor(next);
+    change(next.title.trim() || next.plain.trim() ? { ...next, saveKey: saveKey.current, storyTitle: story.title } : null);
+  };
 
   return (
     <StoryComposer
+      {...photoSource}
       screen={{ title: TITLE }}
       initial={draft.initial ?? empty}
       restored={draft.initial ? "Here's what you started." : undefined}
@@ -142,25 +151,26 @@ function MemoryForm({ story, draft }: { story: LiveStory; draft: KeptDraft }) {
       audience={memoryAudience}
       // Its people are the story's: nobody is added from here (server rule).
       onCreatePerson={() => Promise.reject(new Error('A memory adds nobody'))}
-      onContentChange={(next) => {
+      onContentChange={(next, some) => {
         setNow(next);
-        saveKey.current = keyFor(next);
-        change(next.title.trim() || next.plain.trim() ? { ...next, saveKey: saveKey.current, storyTitle: story.title } : null);
+        setPhotos(some);
+        keep(next);
       }}
+      onNewKey={() => {
+        // As if the page had been emptied and the same words written again.
+        keyFor({ title: '', plain: '' });
+        if (now) keep(now);
+      }}
+      onSaving={setBusy}
       onSubmit={async (memory) => {
-        setBusy(true);
-        try {
-          await flush();
-          await createStory.mutateAsync({ ...memory, replyTo: story.id, saveKey: saveKey.current });
-          await finish();
-          // Saved: nothing to lose, so leave without asking.
-          leaveNow();
-          // Back on the story it was added to: the original, even when answering a memory (ux/F5),
-          // which then says once who will see it (JOY-R4-01).
-          router.dismissTo({ pathname: '/story/[id]', params: { id: story.id, memory: '1' } });
-        } finally {
-          setBusy(false);
-        }
+        await flush();
+        await createStory.mutateAsync({ ...memory, replyTo: story.id, saveKey: saveKey.current });
+        await finish();
+        // Saved: nothing to lose, so leave without asking.
+        leaveNow();
+        // Back on the story it was added to: the original, even when answering a memory (ux/F5),
+        // which then says once who will see it (JOY-R4-01).
+        router.dismissTo({ pathname: '/story/[id]', params: { id: story.id, memory: '1' } });
       }}
     />
   );

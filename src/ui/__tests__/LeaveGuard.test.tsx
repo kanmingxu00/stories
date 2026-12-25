@@ -51,7 +51,7 @@ beforeEach(async () => {
 });
 afterEach(() => alert.mockRestore());
 
-const base = { busy: false, words: false, other: false, kept: true, onDelete: jest.fn() };
+const base = { busy: false, words: false, other: false, photos: false, kept: true, onDelete: jest.fn() };
 const ask = () => {
   mockLeave.current.ask?.({ repeat: jest.fn() });
   const [title, body, buttons] = alert.mock.calls.at(-1) as [string, string, AlertButton[]];
@@ -67,6 +67,12 @@ describe('US-OFFLINE-02: what leaving a story asks', () => {
   it.each([
     [{ words: true }, ['Keep what you wrote?', 'It stays on this phone, and only you can see it.', 'Keep writing', 'Keep for later', 'Delete it']],
     [{ other: true }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
+    [
+      { words: true, photos: true },
+      ['Keep what you wrote?', "Your words stay on this phone, and only you can see them. Photos aren't kept.", 'Keep writing', 'Keep for later', 'Delete it'],
+    ],
+    [{ photos: true }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
+    [{ photos: true, busy: true }, ['Still saving', 'One moment.', 'OK']],
     // The phone couldn't keep a copy: it must not say it did.
     [{ words: true, kept: false }, ['Leave without saving?', "Your changes won't be kept.", 'Stay', 'Leave']],
     [{ words: true, busy: true }, ['Still saving', 'One moment.', 'OK']],

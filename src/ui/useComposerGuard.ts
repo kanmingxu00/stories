@@ -2,12 +2,13 @@ import { useLeaveGuard, type LeaveGuard } from './useLeaveGuard';
 
 /**
  * Leaving a memory or an edit (W 2.5). Words are kept on the phone, so the
- * question is what to do with them; other changes aren't, so it says so.
+ * question is what to do with them; photos and other changes aren't, so it says so.
  */
 export function useComposerGuard({
   busy,
   words,
   other,
+  photos,
   kept,
   onDelete,
 }: {
@@ -17,6 +18,8 @@ export function useComposerGuard({
   words: boolean;
   /** Something else is: people, who tells it, or the date. */
   other: boolean;
+  /** Photos, or their words, are not what they started as. */
+  photos: boolean;
   /** False when the phone refused to keep a copy: then it must not say it did. */
   kept: boolean;
   onDelete: () => void;
@@ -26,11 +29,13 @@ export function useComposerGuard({
   else if (words && kept)
     ask = {
       title: 'Keep what you wrote?',
-      body: 'It stays on this phone, and only you can see it.',
+      body: photos
+        ? "Your words stay on this phone, and only you can see them. Photos aren't kept."
+        : 'It stays on this phone, and only you can see it.',
       stay: 'Keep writing',
       later: 'Keep for later',
       leave: { label: 'Delete it', onPress: onDelete },
     };
   else ask = { title: 'Leave without saving?', body: "Your changes won't be kept.", stay: 'Stay', leave: 'Leave' };
-  return useLeaveGuard({ when: busy || words || other, ...ask });
+  return useLeaveGuard({ when: busy || words || other || photos, ...ask });
 }

@@ -10,6 +10,7 @@ import { newKey } from '@/drafts/newKey';
 import { isSending, list, remove, setSending, type Draft } from '@/drafts/store';
 import { useDraft, useDrafts } from '@/drafts/useDraft';
 import { useSaveKey } from '@/drafts/useSaveKey';
+import { usePhotoSource } from '@/photos/usePhotoSource';
 import { calledPerson, useAddPerson } from '@/ui/addPerson';
 import { useAfterSave } from '@/ui/afterSave';
 import { Screen } from '@/ui/components';
@@ -40,6 +41,13 @@ const draftIdOf = (seed: Seed) => seed.draft?.id ?? `new:${seed.saveKey}`;
 const TITLE = 'Write a story';
 const RESTORED = "Here's the story you started.";
 
+/** Another story takes this one off the screen: its words are kept, its photos are not. */
+const askAboutPhotos = (goOn: () => void) =>
+  Alert.alert('Start a new story?', "The photos you chose aren't kept.", [
+    { text: 'Keep writing', style: 'cancel' },
+    { text: 'Start a new one', onPress: goOn },
+  ]);
+
 /**
  * Write. Everything typed is kept on the phone (US-OFFLINE-02), so a link, a
  * new story or someone added never replaces one that is unfinished: it goes to
@@ -59,6 +67,7 @@ export default function CreateScreen() {
 
   /** What the composer on screen holds, for a link that arrives. */
   const words = useRef(false);
+  const photos = useRef(false);
   const saving = useRef(false);
   /** Someone added while a save was running: if it goes through, the next story is about them. */
   const heldAdded = useRef<AddedPerson | null>(null);
@@ -66,12 +75,15 @@ export default function CreateScreen() {
   const follow = useCallback(
     (link: Link, added: AddedPerson | null) => {
       // Added on the way: they join the story being written (US-GHOST-05).
-      if (added && words.current) {
+      if (added && (words.current || photos.current)) {
         if (saving.current) heldAdded.current = added;
         setSeed((s) => s && { ...s, joined: added });
         return;
       }
-      start({ ...link, added, quiet: words.current });
+      const goOn = () => start({ ...link, added, quiet: words.current });
+      // Being saved, they are on their way already.
+      if (photos.current && !saving.current) askAboutPhotos(goOn);
+      else goOn();
     },
     [start],
   );
@@ -120,22 +132,25 @@ export default function CreateScreen() {
       key={seed.n}
       seed={seed}
       others={others}
-      onWords={(has) => {
+      onWords={(has, some) => {
         words.current = has;
+        photos.current = some;
       }}
       onSaving={(is) => {
         saving.current = is;
         if (is) heldAdded.current = null;
       }}
-      onFailed={(e, kept) => {
+      onFailed={(e, kept, some) => {
         // Still on screen: it says so itself, above Save.
         if (current.current === mine || (e instanceof ApiError && e.kind === 'closing')) return;
         Alert.alert(
           "Your last story isn't saved yet",
-          kept ? "It's kept on this phone. To try again, open an empty Write and look under “Not finished yet”." : undefined,
+          kept
+            ? `${some ? "The words are kept on this phone. Photos aren't." : "It's kept on this phone."} To try again, open an empty Write and look under “Not finished yet”.`
+            : undefined,
         );
       }}
-      onStartNew={() => start({ quiet: true })}
+      onStartNew={() => (photos.current ? askAboutPhotos(() => start({ quiet: true })) : start({ quiet: true }))}
       onOpen={(d) => {
         if (d.id.startsWith('new:')) start({ saveKey: d.saveKey, draft: d });
         else if (d.id.startsWith('memory:')) router.push({ pathname: '/story/[id]/memory', params: { id: d.id.slice('memory:'.length) } });
@@ -166,9 +181,10 @@ function Writing({
 }: {
   seed: Seed;
   others: Draft[];
-  onWords: (has: boolean) => void;
+  /** `photos`: there are some, which only a save keeps. */
+  onWords: (has: boolean, photos: boolean) => void;
   onSaving: (is: boolean) => void;
-  onFailed: (e: unknown, kept: boolean) => void;
+  onFailed: (e: unknown, kept: boolean, photos: boolean) => void;
   onStartNew: () => void;
   onOpen: (draft: Draft) => void;
   onSaved: (id: string) => void;
@@ -180,6 +196,7 @@ function Writing({
   const createStory = useCreateStory();
   const addPerson = useAddPerson();
   const afterSave = useAfterSave();
+  const photoSource = usePhotoSource();
   const draftId = draftIdOf(seed);
   const draft = useDraft(me.id, draftId, seed.draft ?? null);
   const keyFor = useSaveKey(seed.saveKey);
@@ -212,15 +229,18 @@ function Writing({
   const subject = asked && people.find((p) => p.id === asked.profileId);
   const prompt = promptText(promptKey, subject ? (subject.label ?? subject.name) : (asked?.display ?? null));
 
-  const onContentChange = (now: ComposerContent) => {
+  const latest = useRef<{ now: ComposerContent; photos: boolean } | null>(null);
+  const onContentChange = (now: ComposerContent, photos: boolean) => {
+    latest.current = { now, photos };
     const has = !!(now.title.trim() || now.plain.trim());
-    onWords(has);
+    onWords(has, photos);
     saveKey.current = keyFor(now);
     change(has ? { ...now, saveKey: saveKey.current, prompt: promptKey } : null);
   };
 
   return (
     <StoryComposer
+      {...photoSource}
       screen={{ tab: true, title: TITLE }}
       initial={initial}
       profiles={profiles.data}
@@ -240,23 +260,22 @@ function Writing({
       onContentChange={onContentChange}
       onCreatePerson={(name) => addPerson(calledPerson(name))}
       onAddMemoryTo={(id) => router.push({ pathname: '/story/[id]/memory', params: { id } })}
+      onNewKey={() => {
+        // As if the page had been emptied and the same words written again.
+        keyFor({ title: '', plain: '' });
+        if (latest.current) onContentChange(latest.current.now, latest.current.photos);
+      }}
+      onSaving={(is) => {
+        setSending(draftId, is);
+        onSaving(is);
+      }}
+      onFailed={(e) => void flush().then((kept) => onFailed(e, kept, latest.current?.photos ?? false))}
       onSubmit={async (story) => {
-        onSaving(true);
-        setSending(draftId, true);
-        let kept = false;
-        try {
-          kept = await flush();
-          const id = await createStory.mutateAsync({ ...story, saveKey: saveKey.current });
-          await finish();
-          afterSave({ about: mentionedIds(story.body).filter((p) => p !== story.tellerProfileId), prompt: promptKey });
-          onSaved(id);
-        } catch (e) {
-          onFailed(e, kept);
-          throw e;
-        } finally {
-          setSending(draftId, false);
-          onSaving(false);
-        }
+        await flush();
+        const id = await createStory.mutateAsync({ ...story, saveKey: saveKey.current });
+        await finish();
+        afterSave({ about: mentionedIds(story.body).filter((p) => p !== story.tellerProfileId), prompt: promptKey });
+        onSaved(id);
       }}>
       <DraftList drafts={others} profiles={people} onOpen={onOpen} onDelete={(d) => void remove(me.id, d.id)} />
     </StoryComposer>
