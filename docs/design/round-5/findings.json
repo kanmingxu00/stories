@@ -3,11 +3,11 @@
   "id": "SEC-1",
   "title": "Auth config lets anyone sign up as any email without proving it, then take the \"this is you\" page waiting for that email",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/config.toml:222",
-   "/Users/kanmingxu/projects/stories/supabase/config.toml:227",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213010300_account_closure.sql:57",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212000200_offers_and_paging.sql:55",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212000200_offers_and_paging.sql:124"
+   "supabase/config.toml:222",
+   "supabase/config.toml:227",
+   "supabase/migrations/20261213010300_account_closure.sql:57",
+   "supabase/migrations/20261212000200_offers_and_paging.sql:55",
+   "supabase/migrations/20261212000200_offers_and_paging.sql:124"
   ],
   "scenario": "Alex offers Dad's page to walter@example.com. An attacker who knows or guesses that address skips the app and calls the public Auth endpoint POST /auth/v1/signup with that email and a password of their own. Confirmation is off, so Auth treats the email as confirmed and returns a session without sending a code. The attacker calls api.waiting(), then api.complete_onboarding(name, null, offer id). They now own Dad's page, can read every story about him, and can remove the other helpers. The same route takes helper and hand-over offers, and squats addresses before their real owners join. The app's emailed-code screen is only a client-side check.",
   "evidence": "config.toml:227 has enable_confirmations = false with email sign-up on. The running Auth server agrees: GET /auth/v1/settings returns \"mailer_autoconfirm\":true, \"disable_signup\":false, \"email\":true, and the auth container has GOTRUE_MAILER_AUTOCONFIRM=true. In SQL, every offer check trusts app.my_email(), which reads auth.users.email and never checks email_confirmed_at. Rolled-back probe: a user row with email victim@x.test and email_confirmed_at NULL saw the offer, onboarded with it, became owner of the page and read 'uncle secret ...'. Limits: I did not call /signup, because that would write to the database, so the password step is inferred from the live settings. Only the local stack exists today, so the exposure starts if this config is used for a hosted project.",
@@ -20,10 +20,10 @@
   "id": "SEC-2",
   "title": "Someone merely mentioned in a story can show it to their own connections by adding them as mentions (the refuted AUTH-1 claim is true)",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:29",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:61",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212050900_reconcile_decisions.sql:8",
-   "/Users/kanmingxu/projects/stories/docs/audits/2026-12-13-stories-improve.md:146"
+   "supabase/migrations/20261213030102_authorship.sql:29",
+   "supabase/migrations/20261213030102_authorship.sql:61",
+   "supabase/migrations/20261212050900_reconcile_decisions.sql:8",
+   "docs/audits/2026-12-13-stories-improve.md:146"
   ],
   "scenario": "Anna writes a private story mentioning Sue. Sue is connected with Mal, whom Anna does not know. Sue is refused when she tries to share the story. She then edits it and adds @Mal. Mal becomes a full person in the story: he reads it and its whole history, can edit or delete it, and gets it on his page. Mal can then edit Sue out, and she loses access. Anna can no longer erase her own story, because it now counts three people.",
   "evidence": "Rolled-back probe. Mal before: P0002. Sue calling share_story: 42501 'Only the teller's side can share this story.' Sue calling edit_story with @Mal added: OK. Mal's get_story access: 'coowner'. Mal's story_history returned all versions, including one Anna had already cut. Mal's edit dropping Sue: OK, and Sue then got P0002. Anna's purge_story: 22023 'Stories with three or more people need a removal request.' validate_draft guards only a change of teller. For a new mention it asks only whether the editor has a role on that page or is connected to it (line 61).\n\nJudged against decisions.md: 2026-11-26 (B6) says the teller's side widens and anyone in the story narrows. The 2026-12-13 authorship decision exists to stop a mentioned person sharing. The 2026-12-13 connection decision says a connection may edit, but nowhere says a non-teller may bring in their own connections. The behaviour contradicts the audience rule. The stated reason for refuting it ('the authorship rules already refuse both') is wrong.",
@@ -36,9 +36,9 @@
   "id": "SEC-3",
   "title": "Accepting \"this is you\" gives the previous owner and other helpers every story that had been shared privately with the claimant",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:199",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:215",
-   "/Users/kanmingxu/projects/stories/src/ui/Waiting.tsx"
+   "supabase/migrations/20261213030102_authorship.sql:199",
+   "supabase/migrations/20261213030102_authorship.sql:215",
+   "src/ui/Waiting.tsx"
   ],
   "scenario": "Sue shares a private story with Walter, for example one about Anna. Anna cannot see it. Anna looks after a page called Dad and offers it to Walter as \"this is you\", with 'keep me as a helper' on, which is the default. Walter taps That's me. His shared stories are copied onto the Dad page, where Anna is now a helper, so Sue's story appears in Anna's feed and search. Neither Sue nor Walter is told. Any other existing helper of Dad gets it too.",
   "evidence": "Rolled-back probe. Anna before the claim: get_story gave P0002. After Walter's respond_offer(true): Anna's get_story returned 'reader private from anna ...', and api.search_stories('private') returned the story to her. The cause is the insert into app.story_audience for p_profile in adopt_self, combined with story_access letting every owner or helper of an audience page read. The decisions say shares 'follow them' to the claimed page, but not that the page's helpers gain them. The offer card says only '<name> stays on to help.' This breaks the rule that nothing widens who can see a story by default.",
@@ -51,8 +51,8 @@
   "id": "SEC-4",
   "title": "After a claim, \"stop sharing\" leaves the person still able to read, through a second leftover share",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:215",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261126010000_teller_names_and_readers.sql:318"
+   "supabase/migrations/20261213030102_authorship.sql:215",
+   "supabase/migrations/20261126010000_teller_names_and_readers.sql:318"
   ],
   "scenario": "Sue shares a story with Walter, and he adds his memory to it. Later he claims his Dad page. His old page is kept because it tells a memory, and his shares are copied rather than moved. The story is now shared with two pages, both Walter's, listed to Sue as 'walter' and 'Dad'. Sue stops sharing with 'Dad' and believes she is done. Walter can still open the story. A reader who leaves the story also keeps access the same way. The old page is no longer his own page, so he can hand it over, and its shares go with it.",
   "evidence": "Rolled-back probe. After the claim, api.story_audience returned two rows with two profile ids, 'walter' and 'Dad'. unshare_story for the Dad page: OK. Walter's get_story access afterwards: 'reader'. adopt_self inserts new audience rows and removes the old ones only by deleting the old page, which it skips when that page has any story_involvement. Keeping pages that only tell memories was introduced on 2026-12-13 (ACT-R4-02).",
@@ -65,8 +65,8 @@
   "id": "SEC-5",
   "title": "Anyone newly mentioned can read words the writer removed before adding them",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261126010000_teller_names_and_readers.sql:185",
-   "/Users/kanmingxu/projects/stories/docs/decisions.md:70"
+   "supabase/migrations/20261126010000_teller_names_and_readers.sql:185",
+   "docs/decisions.md:70"
   ],
   "scenario": "Anna drafts a story with a hurtful line about Mal, thinks better of it, removes the line and then mentions Mal. The composer tells her the people in the story can see it. Mal opens History and reads the removed line. The same happens to a new helper of any page in the story, and to someone who claims a page.",
   "evidence": "In the SEC-2 probe, Mal was added only in version 3, yet his api.story_history returned all three bodies, including version 1's 'SECRET-CUT about @[Sue]'. story_history returns every version to any coowner without checking whether their page was in that version. Decision item 5 (2026-11-25) says it 'confirms proposal (c)', and proposal (c) in 2026-10-30 reads 'a profile sees only versions it appears in'. The older 2026-10-30 line says owners and managers see the full history, so the docs conflict, but the later, confirmed decision is not what is built. Mentioning connections (2026-12-13) now exposes this to other people's real accounts.",
@@ -79,9 +79,9 @@
   "id": "SEC-6",
   "title": "A mentioned person can erase the writer's two-person story at once, with no notice and no way back (the refuted AUTH-2 claim is true)",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:121",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:129",
-   "/Users/kanmingxu/projects/stories/docs/decisions.md:73"
+   "supabase/migrations/20261213030102_authorship.sql:121",
+   "supabase/migrations/20261213030102_authorship.sql:129",
+   "docs/decisions.md:73"
   ],
   "scenario": "Anna writes a story mentioning only her connection Sue. Sue, or a helper of Sue's page, deletes it and then erases it in two calls. Every version is gone immediately. Anna is told nothing, and the story answers as if it never existed.",
   "evidence": "Rolled-back probe. Sue called delete_story, then purge_story: OK. Anna's get_story: P0002 'This story isn't available.', and api.waiting() had nothing for her. may_change_story returns true for every coowner of a non-memory story, and purge_story checks only that removal_count is 2 or less.\n\nJudged against decisions.md: one side being able to erase is intended (2026-10-30 'One party can wipe', and 2026-11-25 item 8 'They cannot veto'), so a veto would reverse a decision. Item 8 also promises that the other side is notified and the erase runs after 30 days. Neither exists, and US-DELETE-09 lists them as MVP and Planned. The 2026-12-12 wording 'erases the story now' describes today's behaviour and does not say it replaces item 8. Connection mentions have since extended this power to people outside the writer's household.",
@@ -94,8 +94,8 @@
   "id": "SEC-7",
   "title": "One helper can permanently erase stories about someone who has died",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:121",
-   "/Users/kanmingxu/projects/stories/docs/decisions.md:85"
+   "supabase/migrations/20261213030102_authorship.sql:121",
+   "docs/decisions.md:85"
   ],
   "scenario": "Anna writes a story about Grandma, whose page is marked as remembered. A cousin who helps look after Grandma's page deletes the story and erases it. Anna, who wrote it and owns the page, loses it permanently and is not told.",
   "evidence": "Rolled-back probe. Grandma's page was marked with set_remembered(true, 2020), and Mal was only a helper. Mal called delete_story, then purge_story: OK, and count(*) from app.stories for that id was 0. Neither purge_story nor removal_count looks at profiles.remembered_at. Decision A4 (2026-11-25, later) says: 'Stories involving a profile marked as passed away cannot be permanently deleted by one party ... purge needs every involved profile's side to agree.' The marker shipped on 2026-12-12 without this rule. docs/user-stories.md:1695 still calls the question open and cites only item 8, so it is out of date against A4.",
@@ -108,9 +108,9 @@
   "id": "SEC-8",
   "title": "Deleted stories still give readers the teller, the people and the date",
   "files": [
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261213030102_authorship.sql:138",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212060100_memory_fixes.sql:280",
-   "/Users/kanmingxu/projects/stories/supabase/migrations/20261212060100_memory_fixes.sql:317"
+   "supabase/migrations/20261213030102_authorship.sql:138",
+   "supabase/migrations/20261212060100_memory_fixes.sql:280",
+   "supabase/migrations/20261212060100_memory_fixes.sql:317"
   ],
   "scenario": "Sue deletes a story she had shared with Anna. Anna, only a reader, calls the API directly. get_story still names who told it and everyone in it. Listing with p_sort='occurred' and p_limit=1 returns a paging cursor holding the exact date the story happened.",
   "evidence": "Rolled-back probe after deletion, called as the reader. title, occurred and tellerProfileId were null, but people returned [{displayName 'sue', isTeller true}, {displayName 'Bea', isTeller false}] with their page ids. list_stories(null,null,'occurred','asc',null,1) returned nextCursor {\"k\": 19740602, ...} for that isDeleted item, though the story's date of 2 June 1974 is meant to be withheld. Decision item 8, recorded as implemented on 2026-11-26, says deleted stories come back with 'no title, body, date or teller'. The impact is small because the reader could see all this before the deletion.",
