@@ -11,7 +11,7 @@
 -- Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(66);
+select plan(69);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: Alex looks after everyone. Walter, June, Ray and Iris claim pages
@@ -99,14 +99,27 @@ select throws_ok($$ select app.live_offer_for_me(pg_temp.id('o_dad')) $$, 'P0002
 -- SEC-1: a session opened with a password
 -- ---------------------------------------------------------------------------
 select pg_temp.as_user('walter', '[{"method": "password", "timestamp": 1}]');
-select is(api.waiting() -> 'offers', '[]'::jsonb, 'US-AUTH-01: a password session is shown no offers');
+select throws_ok($$ select api.waiting() $$, '42501', 'Sign in with the code from your email.',
+  'US-AUTH-01: a password session is not told what is waiting');
 select throws_ok($$ select api.complete_onboarding('Walter', null, pg_temp.id('o_dad')) $$, '42501', 'Sign in with the code from your email.',
   'it can''t claim a page');
 select throws_ok($$ select api.complete_onboarding('Walter') $$, '42501', 'Sign in with the code from your email.',
   'or set up an account');
 select throws_ok($$ select api.respond_offer(pg_temp.id('o_dad'), false) $$, 'P0002', 'This offer isn''t available.', 'or say no to an offer');
 reset role;
+-- Priya's private note waits for Alex.
+insert into app.profile_requests (profile_id, profile_name, from_account, kind, note)
+values (pg_temp.id('gran'), 'June Rivera', pg_temp.uid('priya'), 'manage', 'I have her letters.');
+select pg_temp.as_user('alex');
+select is(api.waiting() -> 'requests' -> 0 ->> 'note', 'I have her letters.', 'fixture: Alex can read a request');
+reset role;
+select pg_temp.as_user('priya', '[{"method": "password", "timestamp": 1}]');
+select throws_ok($$ select api.waiting() $$, '42501', 'Sign in with the code from your email.',
+  'US-AUTH-01: a password session can''t read what an account has asked for');
+reset role;
 select pg_temp.as_user('alex', '[{"method": "password", "timestamp": 1}]');
+select throws_ok($$ select api.waiting() $$, '42501', 'Sign in with the code from your email.',
+  'US-AUTH-01: or what others have asked it, and their notes');
 select throws_ok($$ select api.list_profiles() $$, '42501', 'Sign in with the code from your email.',
   'US-AUTH-01: nor can it open an account that already exists');
 select throws_ok($$ select api.create_profile('Nobody') $$, '42501', 'Sign in with the code from your email.', 'or write to it');
@@ -235,6 +248,9 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- REL-9: today, wherever you are
 -- ---------------------------------------------------------------------------
+-- Here the database's own date is always behind the latest one on earth, so
+-- comparing with current_date fails these at any hour.
+set local time zone 'Etc/GMT+12';
 create function pg_temp.day(plus int) returns jsonb language sql as $$
   select jsonb_build_object('year', extract(year from d)::int, 'month', extract(month from d)::int, 'day', extract(day from d)::int)
   from (select (now() at time zone 'Pacific/Kiritimati')::date + plus as d) x

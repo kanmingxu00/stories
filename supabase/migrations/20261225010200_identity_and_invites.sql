@@ -24,6 +24,7 @@
 --   api.accept_story_invite                          20261212060100_memory_fixes.sql
 --   api.accept_story_invite_code                     20261213030103_invite_code.sql
 --   app.validate_occurred                            20261212050600_optional_date.sql
+--   api.waiting                                      20261212050700_closed_requests.sql
 
 -- ---------------------------------------------------------------------------
 -- Only an emailed code proves an address (SEC-1)
@@ -90,6 +91,48 @@ begin
   where id = uid and closing_at is not null;
   if not found then perform app.invalid('Your account isn''t set to close.'); end if;
   perform app.audit(uid, 'account.closing_cancelled');
+end $$;
+
+-- Doesn't go through app.current_account (someone with no account yet has
+-- offers), so it makes the check itself. Whatever replaces it must keep that
+-- line; identity.test.sql fails without it.
+create or replace function api.waiting() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  uid uuid := auth.uid();
+  has_account boolean := exists (select 1 from app.accounts where id = uid);
+begin
+  if uid is null then perform app.deny('Sign in first.'); end if;
+  if not app.signed_in_by_code() then perform app.deny('Sign in with the code from your email.'); end if;
+  return jsonb_build_object(
+    'offers', coalesce((
+      select jsonb_agg(app.offer_json(o) order by o.created_at)
+      from app.profile_offers o
+      where o.to_email = app.my_email() and app.offer_is_live(o)
+    ), '[]'::jsonb),
+    'requests', case when has_account then coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', r.id,
+        'kind', r.kind,
+        'profileId', r.profile_id,
+        'profileName', app.display_name(uid, r.profile_id),
+        'fromName', app.account_name(r.from_account),
+        'note', r.note,
+        'createdAt', r.created_at
+      ) order by r.created_at)
+      from app.profile_requests r
+      where r.status = 'pending' and app.role_for(uid, r.profile_id) = 'owner'
+    ), '[]'::jsonb) else '[]'::jsonb end,
+    'myRequests', case when has_account then coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', r.id, 'kind', r.kind, 'profileId', r.profile_id, 'profileName', r.profile_name,
+        'status', r.status, -- Only that it is closed, never why: the asker may not know the person died.
+        'closedReason', case when r.closed_reason is not null then 'closed' end, 'createdAt', r.created_at
+      ) order by r.created_at desc)
+      from app.profile_requests r
+      where r.from_account = uid and (r.status = 'pending' or r.decided_at > now() - interval '30 days')
+    ), '[]'::jsonb) else '[]'::jsonb end
+  );
 end $$;
 
 -- "is distinct from", not <>: with no email here the answer must be no.
@@ -325,7 +368,7 @@ end $$;
 
 revoke execute on all functions in schema app from public, anon, authenticated;
 grant execute on function app.finish_account_closures() to service_role;
-revoke execute on function api.me(), api.cancel_account_closure(), api.complete_onboarding(text, text, uuid),
+revoke execute on function api.me(), api.waiting(), api.cancel_account_closure(), api.complete_onboarding(text, text, uuid),
   api.accept_story_invite(text), api.accept_story_invite_code(text) from public, anon;
-grant execute on function api.me(), api.cancel_account_closure(), api.complete_onboarding(text, text, uuid),
+grant execute on function api.me(), api.waiting(), api.cancel_account_closure(), api.complete_onboarding(text, text, uuid),
   api.accept_story_invite(text), api.accept_story_invite_code(text) to authenticated;

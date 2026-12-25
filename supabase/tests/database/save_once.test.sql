@@ -6,7 +6,7 @@
 -- Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(31);
+select plan(39);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: Alex looks after Dad and Gran; Sam helps with both.
@@ -159,7 +159,36 @@ reset role;
 select is(pg_temp.versions('lost'), 1, 'and nothing was written');
 
 -- ---------------------------------------------------------------------------
--- 8. Who may call what
+-- 8. A key used for something else is refused, never reported as saved
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('alex');
+select set_config('t.two', pg_temp.save('alex', 'built a shed.', '00000000-0000-4000-8000-0000000000d1')::text, true);
+select set_config('t.mine', api.add_memory(pg_temp.id('two'), pg_temp.id('alex'), '', 'It leaned.', null,
+  '00000000-0000-4000-8000-0000000000d2')::text, true);
+select throws_ok(format($$ select api.add_memory(%L, %L, '', 'It leaned.', null, '00000000-0000-4000-8000-0000000000d2') $$,
+  pg_temp.id('one'), pg_temp.id('alex')), '22023', 'This was already saved somewhere else. Start a new one to save it here.',
+  'US-OFFLINE-06: a memory''s key can''t be used on another story');
+select throws_ok(format($$ select api.add_memory(%L, %L, '', 'It leaned.', null, '00000000-0000-4000-8000-0000000000d1') $$,
+  pg_temp.id('one'), pg_temp.id('alex')), '22023', 'This was already saved somewhere else. Start a new one to save it here.',
+  'nor a story''s key for a memory');
+select throws_ok(format($$ select api.create_story(%L, '', 'It leaned.', null, '00000000-0000-4000-8000-0000000000d2') $$,
+  pg_temp.id('alex')), '22023', 'This was already saved somewhere else. Start a new one to save it here.',
+  'nor a memory''s key for a story');
+select is(api.add_memory(pg_temp.id('mine'), pg_temp.id('alex'), '', 'It leaned.', null, '00000000-0000-4000-8000-0000000000d2'),
+  pg_temp.id('mine'), 'a repeat that names one of the story''s memories is still about the same story');
+reset role;
+select is(pg_temp.versions('two') || ' ' || pg_temp.versions('mine'), '1 1', 'and nothing was changed');
+select is((select count(*)::int from app.stories where reply_to = pg_temp.id('two')), 1, 'or added');
+-- The story is erased before the repeat arrives: the memory was still saved.
+delete from app.stories where id = pg_temp.id('two');
+select ok((select is_memory and reply_to is null from app.stories where id = pg_temp.id('mine')), 'fixture: the story is erased, its memory stays');
+select pg_temp.as_user('alex');
+select is(api.add_memory(pg_temp.id('two'), pg_temp.id('alex'), '', 'It leaned.', null, '00000000-0000-4000-8000-0000000000d2'),
+  pg_temp.id('mine'), 'a repeat after the story was erased still returns the memory');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- 9. Who may call what
 -- ---------------------------------------------------------------------------
 set local role anon;
 select throws_ok(format($$ select api.create_story(%L, '', 'x', null, gen_random_uuid()) $$, pg_temp.id('alex')), '42501', null,
@@ -167,7 +196,7 @@ select throws_ok(format($$ select api.create_story(%L, '', 'x', null, gen_random
 select throws_ok(format($$ select api.add_memory(%L, %L, '', 'x', null, gen_random_uuid()) $$, pg_temp.id('one'), pg_temp.id('alex')),
   '42501', null, 'anon cannot add a memory');
 reset role;
-select ok(not has_function_privilege('authenticated', 'app.saved_before(uuid, uuid, uuid, text, text, jsonb)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'app.saved_before(uuid, uuid, uuid, uuid, text, text, jsonb)', 'execute'),
   'the lookup by key is internal');
 
 select * from finish();

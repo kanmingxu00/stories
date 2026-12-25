@@ -2103,6 +2103,7 @@ As a writer on a bad connection I want to tap Save again without ending up with 
 - Given I changed the words in between, then the story has my latest words and one more version.
 - Given someone else edited the story in between and I repeat the same words, then their edit stays.
 - The same holds for a memory.
+- Given a key already used for something else (another story's memory, or a story instead of a memory), then the save is refused, and never reported as done.
 - Not: the key means nothing to any other account, and a repeat makes every check an edit makes.
 
 ### 6.34 Operator and audit (OPS)

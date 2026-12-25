@@ -14,17 +14,28 @@ create unique index stories_save_key on app.stories (created_by, save_key) where
 
 -- The caller's story already saved with this key, or null. If the words were
 -- changed between tries, the change is saved as an ordinary edit, with every
--- check api.edit_story makes.
+-- check api.edit_story makes. p_story is the story a memory answers, null for
+-- a story: a key already used for something else is refused, because
+-- returning that id would report a save that never happened.
 create function app.saved_before(
-  p_actor uuid, p_key uuid, p_teller uuid, p_title text, p_body text, p_occurred jsonb
+  p_actor uuid, p_key uuid, p_story uuid, p_teller uuid, p_title text, p_body text, p_occurred jsonb
 ) returns uuid language plpgsql security definer set search_path = '' as $$
-declare sid uuid;
+declare
+  sid uuid;
+  saved app.stories;
 begin
   if p_key is null then return null; end if;
   -- One try at a time per key, so two at once can't both insert.
   perform pg_advisory_xact_lock(hashtextextended(p_actor::text || p_key::text, 0));
-  select id into sid from app.stories where created_by = p_actor and save_key = p_key;
+  select * into saved from app.stories where created_by = p_actor and save_key = p_key;
+  sid := saved.id;
   if sid is null then return null; end if;
+  -- A memory whose story was erased since (no reply_to) has nothing to compare.
+  if saved.is_memory <> (p_story is not null)
+     or (saved.reply_to is not null and saved.reply_to is distinct from
+       (select coalesce(s.reply_to, s.id) from app.stories s where s.id = p_story)) then
+    perform app.invalid('This was already saved somewhere else. Start a new one to save it here.');
+  end if;
   -- Same words as the caller's own last save, or as now: nothing to do. (Their
   -- own last, so a repeat never undoes an edit someone else made since, and
   -- going back to earlier words is still saved.)
@@ -51,7 +62,7 @@ create function api.create_story(p_teller uuid, p_title text, p_body text, p_occ
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := app.current_account();
-  sid uuid := app.saved_before(me, p_key, p_teller, p_title, p_body, p_occurred);
+  sid uuid := app.saved_before(me, p_key, null, p_teller, p_title, p_body, p_occurred);
   others uuid[];
 begin
   if sid is not null then return sid; end if;
@@ -72,7 +83,7 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := app.current_account();
   root app.stories;
-  sid uuid := app.saved_before(me, p_key, p_teller, p_title, p_body, p_occurred);
+  sid uuid := app.saved_before(me, p_key, p_story, p_teller, p_title, p_body, p_occurred);
 begin
   if sid is not null then return sid; end if;
   if app.story_access(me, p_story) is null then perform app.not_found('This story isn''t available.'); end if;
