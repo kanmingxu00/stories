@@ -17,7 +17,8 @@ jest.mock('expo-router', () => ({
 }));
 
 let mockAsk: Record<string, unknown>;
-jest.mock('@/api/hooks', () => ({ useRequestProfile: () => mockAsk, useIsRemembered: () => ({ data: false }) }));
+let mockRemembered: { data?: boolean; isPending?: boolean };
+jest.mock('@/api/hooks', () => ({ useRequestProfile: () => mockAsk, useIsRemembered: () => mockRemembered }));
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -27,6 +28,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockBack.mockClear();
   mockFrom.current = {};
+  mockRemembered = { data: false };
   mockAsk = { isSuccess: false, isPending: false, error: null, mutateAsync: jest.fn(async () => 'r1') };
 });
 
@@ -94,6 +96,35 @@ describe('Ask about someone', () => {
     mockFrom.current = { kind: 'owner' };
     await render(<AskScreen />);
     expect(screen.getByTestId('send-ask')).toBeDisabled();
+  });
+
+  it('US-MEMORIAL-01: someone remembered: "this is me" becomes a request to help, and says so', async () => {
+    mockFrom.current = { kind: 'claim' };
+    mockRemembered = { data: true };
+    await render(<AskScreen />);
+    expect(screen.queryByRole('tab', { name: 'This is me' })).toBeNull();
+    expect(screen.getByText("June Rivera is remembered here, so nobody can say this page is theirs.")).toBeTruthy();
+    expect(screen.getByText("You're asking to help look after June Rivera's page.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('send-ask'));
+    expect(mockAsk.mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ kind: 'manage' }));
+  });
+
+  it('US-MEMORIAL-01: someone remembered, without having said "this is me": only says what is asked', async () => {
+    mockRemembered = { data: true };
+    await render(<AskScreen />);
+    expect(screen.getByText("You're asking to help look after June Rivera's page.")).toBeTruthy();
+    expect(screen.queryByText(/nobody can say this page is theirs/)).toBeNull();
+  });
+
+  it('US-MEMORIAL-01: nothing can be sent until it is known whether they are remembered, so the request never changes under a tap', async () => {
+    mockFrom.current = { kind: 'claim' };
+    mockRemembered = { isPending: true };
+    const { rerender } = await render(<AskScreen />);
+    expect(screen.getByTestId('send-ask')).toBeDisabled();
+    // Not knowing (no connection) doesn't block: the server refuses a claim on someone remembered.
+    mockRemembered = { isPending: false };
+    await rerender(<AskScreen />);
+    expect(screen.getByTestId('send-ask')).toBeEnabled();
   });
 
   it('US-OFFLINE-02: asks before a note is lost, and not once it is sent', async () => {

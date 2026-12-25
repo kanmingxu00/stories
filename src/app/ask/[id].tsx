@@ -20,7 +20,8 @@ export default function AskScreen() {
   const [note, setNote] = useState('');
   const who = name ?? 'them';
   // Someone remembered can't be claimed (US-MEMORIAL-01), so only "let me help" is offered.
-  const remembered = useIsRemembered(id).data === true;
+  const marker = useIsRemembered(id);
+  const remembered = marker.data === true;
   const asking = remembered ? 'manage' : kind;
   useLeaveGuard({
     when: note.trim() !== '' && !ask.isSuccess,
@@ -32,7 +33,13 @@ export default function AskScreen() {
 
   return (
     <Screen title={`Ask about ${who}`} subtitle="Whoever looks after this page will see your request and can say yes or no.">
-      {remembered ? null : (
+      {remembered ? (
+        <View style={{ gap: space.xs }}>
+          {/* They said "this is me", which can't be asked here: say so before saying what will be sent instead. */}
+          {kind === 'claim' ? <Text>{`${name ?? 'This person'} is remembered here, so nobody can say this page is theirs.`}</Text> : null}
+          <Text>{`You're asking to help look after ${name ? `${name}'s` : 'their'} page.`}</Text>
+        </View>
+      ) : (
         <View style={{ gap: space.sm }}>
           <Text variant="heading" accessibilityRole="header">
             What are you asking?
@@ -71,7 +78,8 @@ export default function AskScreen() {
         <Button
           testID="send-ask"
           label={ask.isPending ? 'Sending…' : 'Send request'}
-          disabled={ask.isPending || !asking}
+          // Until it's known whether they are remembered, what is asked could still change under the tap.
+          disabled={ask.isPending || marker.isPending || !asking}
           onPress={() => asking && ask.mutateAsync({ profileId: id, kind: asking, note }).catch(() => {})}
         />
       )}

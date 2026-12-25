@@ -191,7 +191,7 @@ describe('US-MEMORY-04 who sees a memory', () => {
     expect(screen.getByText('Walter Rivera, if they use Stories, and whoever looks after their page')).toBeTruthy();
     // Priya's own helper reads it too, because the story was shared with her page in the ordinary way.
     expect(screen.getByText('Looks after your page')).toBeTruthy();
-    expect(screen.getByText('They can read it. Only whoever told it can change or delete it.')).toBeTruthy();
+    expect(screen.getByText('They can read it. Only whoever told it, and anyone who looks after their page, can change or delete it.')).toBeTruthy();
     expect(screen.getByText("A memory can't be shared further.")).toBeTruthy();
     expect(screen.queryByTestId('share-email')).toBeNull();
     expect(screen.queryByTestId('invite-link')).toBeNull();
@@ -204,6 +204,23 @@ describe('US-MEMORY-04 who sees a memory', () => {
     const line = "You, Kim and whoever looks after Walter Rivera's page can see this.";
     expect(screen.getByText(line)).toBeTruthy();
     expect(screen.getByRole('button').props.accessibilityLabel).toBe(`Memory from you: I remember the water on the stairs. ${line}`);
+  });
+
+  it('US-MEMORY-02: the list keeps the order it was given, says who told each one, and shows no counts', async () => {
+    const seenBy = { people: [], others: [] };
+    mockMemoryList.current = [
+      { ...priyasMemory, id: 'm1', body: 'I sat on it every summer.', seenBy },
+      { ...priyasMemory, id: 'm2', body: 'It creaked like a boat.', seenBy, createdByMe: false, people: [{ ...ALEX, displayName: 'June Rivera' }] },
+    ];
+    await render(<Memories storyId="s-root" />);
+    const cards = screen.getAllByRole('button');
+    expect(cards.map((c) => c.props.accessibilityLabel)).toEqual([
+      'Memory from you: I sat on it every summer. Only you can see this.',
+      'Memory from June Rivera: It creaked like a boat. Only you can see this.',
+    ]);
+    expect(screen.queryByText(/\d/)).toBeNull();
+    await fireEvent.press(cards[1]);
+    expect(mockPush).toHaveBeenCalledWith('/story/m2');
   });
 
   it("US-MEMORY-04: after saving, the note names whoever looks after the teller's own page", () => {

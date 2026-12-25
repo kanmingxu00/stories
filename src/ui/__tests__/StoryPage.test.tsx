@@ -15,6 +15,8 @@ const mockPurge = jest.fn();
 const mockKeep = jest.fn();
 const mockRestore = jest.fn();
 const mockLeave = jest.fn();
+/** What a reload finds; the story on screen unless a test says otherwise. */
+const mockReload = jest.fn();
 const mockStory: { current: Story | undefined } = { current: undefined };
 const mockMemories: { current: LiveStory[] } = { current: [] };
 const mockHistory: { current: StoryVersion[] } = { current: [] };
@@ -29,7 +31,7 @@ jest.mock('@/auth/SessionProvider', () => ({ useMeOrThrow: () => ({ id: 'acc-me'
 jest.mock('@/api/hooks', () => {
   const calls = (fn: (a: unknown) => unknown) => () => ({ mutateAsync: async (a: unknown) => fn(a), isPending: false });
   return {
-    useStory: () => ({ isPending: !mockStory.current, data: mockStory.current, error: null, refetch: jest.fn() }),
+    useStory: () => ({ isPending: !mockStory.current, data: mockStory.current, error: null, refetch: () => mockReload() }),
     useStoryHistory: () => ({ isPending: false, data: mockHistory.current, error: null, refetch: jest.fn() }),
     useMemories: () => ({ data: mockMemories.current, error: null, refetch: jest.fn() }),
     useDeleteStory: calls((a) => mockDelete(a)),
@@ -110,6 +112,7 @@ const show = async (s: Story) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockReload.mockImplementation(async () => ({ data: mockStory.current, error: null }));
   mockMemories.current = [];
   mockHistory.current = [];
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -259,6 +262,51 @@ describe('erasing a deleted story', () => {
     await press('Delete permanently');
     expect(mockPurge).toHaveBeenCalled();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('US-DELETE-09: the warning is built from the story as it is now, not as it was when the page opened', async () => {
+    mockReload.mockResolvedValue({ data: deleted({ purgeWaits: false }), error: null });
+    await show(deleted({ purgeWaits: true }));
+    expect(await askToErase()).toMatch(/every version of it now/);
+  });
+
+  it.each([
+    ['was restored', () => story()],
+    ['is already being erased', () => deleted({ canPurge: false, erasesAt: ERASES, erasesByName: 'Sam' })],
+    ['can no longer be erased', () => deleted({ canPurge: false, purgeBlocked: 'remembered' })],
+  ] as const)('US-DELETE-09: asks nothing when it turns out it %s', async (_what, fresh) => {
+    mockReload.mockResolvedValue({ data: fresh(), error: null });
+    await show(deleted());
+    await fireEvent.press(screen.getByTestId('purge-story'));
+    expect(mockReload).toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it("US-DELETE-09: when it can't be checked, says so and doesn't offer to erase", async () => {
+    mockReload.mockResolvedValue({ data: deleted(), error: new Error("Can't reach the server.") });
+    await show(deleted());
+    await fireEvent.press(screen.getByTestId('purge-story'));
+    expect(alert.mock.calls).toEqual([["Couldn't do that", "Can't reach the server."]]);
+    expect(screen.getByTestId('purge-story')).toBeEnabled();
+  });
+
+  it('US-DELETE-09: told 30 days but it went at once: says it has been erased', async () => {
+    mockPurge.mockResolvedValue({ erasesAt: null });
+    await show(deleted({ purgeWaits: true }));
+    expect(await askToErase()).toMatch(/30 days/);
+    await press('Delete permanently');
+    expect(mockBack).toHaveBeenCalled();
+    expect(alert).toHaveBeenLastCalledWith('This story has been erased', "Nobody else looks after anyone in it any more, so it didn't wait 30 days.");
+  });
+
+  it('US-MEMORY-05: a memory is called a memory on every deleted page and button', async () => {
+    const mine = { isMemory: true, people: [ME, DAD] };
+    await show(deleted(mine));
+    expect(screen.getByRole('header', { name: 'This memory has been deleted.' })).toBeTruthy();
+    await show(deleted({ ...mine, canPurge: false, purgeWaits: true, erasesAt: ERASES, erasesByMe: true }));
+    expect(screen.getByRole('header', { name: 'This memory has been deleted.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep this memory' })).toBeTruthy();
+    expect(screen.queryByText(/\bstory\b/i)).toBeNull();
   });
 
   it('US-DELETE-09: while it waits, whoever started it can keep it or restore it', async () => {

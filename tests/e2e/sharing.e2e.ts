@@ -1,3 +1,5 @@
+import { audienceRows, mayHaveOtherHelpers } from '@/domain/audience';
+
 import { addHelper, draft, kind, refusal, signedOut, signUp, tok, type User, visibleTitles } from './support/stack';
 
 /**
@@ -157,6 +159,46 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
       lookedAfterBy: [],
     });
     expect((await alex.api.getStory(whistle)).sharedByName).toBeNull();
+  });
+
+  it('US-AUD-07: everyone named in seenBy can read the story, and everyone who can read it is named or covered', async () => {
+    const cast = [alex, sam, ray, june];
+    for (const story of [fishing, picnic, whistle]) {
+      const canRead: User[] = [];
+      for (const u of cast) if ((await kind(u.api.getStory(story))) === 'ok') canRead.push(u);
+      for (const viewer of cast) {
+        if (!canRead.includes(viewer)) continue;
+        const { access, seenBy } = await viewer.api.getStory(story);
+        if (access === 'reader') {
+          expect(seenBy).toBeNull();
+          continue;
+        }
+        if (!seenBy) throw new Error('seenBy is missing');
+        // Accounts by the name they chose; their own pages by their full name. A 'page' says nothing about an account.
+        const named = [
+          ...seenBy.people.map((p) => cast.find((u) => u.name === p.name)),
+          ...seenBy.others.filter((o) => o.kind !== 'page').map((o) => cast.find((u) => u.fullName === o.name)),
+        ];
+        for (const u of named) expect(canRead).toContain(u);
+
+        // What the sheet shows: its rows, then the people it is shared with.
+        const rows = audienceRows(seenBy).map((r) => r.name);
+        const shared = (await viewer.api.storyAudience(story)).map((m) => m.displayName);
+        const covered = mayHaveOtherHelpers(seenBy) || shared.length > 0 || rows.some((r) => r.includes('whoever looks after'));
+        const missing = canRead.filter((u) => u !== viewer && ![u.name, u.fullName].some((n) => [...rows, ...shared].includes(n)));
+        if (!covered) expect(missing.map((u) => u.name)).toEqual([]);
+        // Alex can open every page in these, so nobody is left to a general sentence.
+        if (viewer === alex) expect(missing.map((u) => u.name)).toEqual([]);
+      }
+    }
+  });
+
+  it('US-HOME-04: the feed card carries the same audience as the story', async () => {
+    for (const u of [alex, sam, ray, june]) {
+      const { items } = await u.api.listStories({ sort: 'created', direction: 'desc', limit: 50 });
+      expect(items.length).toBeGreaterThan(0);
+      for (const card of items) expect(card.seenBy).toEqual((await u.api.getStory(card.id)).seenBy);
+    }
   });
 
   it('US-DELETE-01: the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back', async () => {

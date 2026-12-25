@@ -91,9 +91,24 @@ describe('US-AUD-07: one line says who can see a story', () => {
       { name: 'You' },
       { name: 'Sam', reason: "Looks after Dad's page and Grandma's page" },
       { name: 'Kim', reason: "Looks after your page and Dad's page" },
+      // The read-only account may be Alex's own: named twice at worst, never left out.
+      { name: 'Alex Rivera', reason: 'In this story' },
       { name: 'Priya Shah', reason: 'In this story' },
       { name: 'June Rivera, if they use Stories, and whoever looks after their page' },
       { name: 'Someone else in it, and whoever looks after their page' },
+    ]);
+  });
+
+  it("US-AUD-07: someone whose own page is in it is named even when what they help with only reads it", () => {
+    // Sam's page is in the story; it is also shared with Gran's page, which the viewer opens and Sam helps with.
+    const seenBy: SeenBy = { people: [looks('Sam', { pages: ['Gran'], readOnly: true })], others: [other('Sam Rivera', 'listed')] };
+    expect(audienceRows(seenBy)).toEqual([{ name: 'You' }, { name: 'Sam Rivera', reason: 'In this story' }]);
+  });
+
+  it('US-AUD-07: a page whose person already has a row is not listed again', () => {
+    expect(audienceRows({ people: [looks('Alex')], others: [other('Alex Rivera', 'listed')] })).toEqual([
+      { name: 'You' },
+      { name: 'Alex', reason: "Looks after Dad's page" },
     ]);
   });
 });

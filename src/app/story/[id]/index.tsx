@@ -1,4 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 
 import type { DeletedStory, LiveStory, Story, StoryPerson } from '@/api/contract';
@@ -58,7 +59,7 @@ function StoryBody({ story }: { story: ReturnType<typeof useStory> }) {
       </Screen>
     );
   }
-  return story.data.isDeleted ? <DeletedStoryView story={story.data} /> : (
+  return story.data.isDeleted ? <DeletedStoryView story={story.data} reload={story.refetch} /> : (
     <LiveStoryView story={story.data} saved={saved === '1'} addedMemory={memory === '1'} />
   );
 }
@@ -117,7 +118,8 @@ function DeletedNote({ title, body }: { title: string; body: string }) {
   );
 }
 
-function DeletedStoryView({ story }: { story: DeletedStory }) {
+function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: ReturnType<typeof useStory>['refetch'] }) {
+  const [checking, setChecking] = useState(false);
   const restore = useRestoreVersion();
   const purge = usePurgeStory();
   const keep = useCancelPurge();
@@ -163,12 +165,12 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
   if (story.erasesAt) {
     return (
       <Screen>
-        <DeletedNote title="This story has been deleted." body={`This ${what} will be erased on ${erasesOn(story.erasesAt)}.`} />
+        <DeletedNote title={`This ${what} has been deleted.`} body={`This ${what} will be erased on ${erasesOn(story.erasesAt)}.`} />
         {restoreButton}
         <Button
           testID="cancel-purge"
           kind="secondary"
-          label="Keep this story"
+          label={`Keep this ${what}`}
           disabled={keep.isPending}
           onPress={() => keep.mutateAsync(story.id).catch(fail)}
         />
@@ -176,10 +178,32 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
       </Screen>
     );
   }
+  const erase = (waits: boolean) =>
+    purge.mutateAsync(story.id).then((r) => {
+      // Still here for 30 days when someone else is told: this page then says so.
+      if (r?.erasesAt) return;
+      goBack();
+      // The last other helper left while the question was open: don't leave them waiting for a day that won't come.
+      if (waits) Alert.alert(`This ${what} has been erased`, "Nobody else looks after anyone in it any more, so it didn't wait 30 days.");
+    }, fail);
+  // Whether it waits depends on who else looks after its people right now, and it can't be undone: ask the server first.
+  const askToErase = async () => {
+    setChecking(true);
+    const { data: now, error } = await reload();
+    setChecking(false);
+    if (error) return fail(error);
+    // Restored, already waiting, or no longer allowed: this page now says which.
+    if (!now?.isDeleted || !now.canPurge || now.erasesAt) return;
+    const waits = now.purgeWaits === true;
+    Alert.alert('Delete permanently?', waits ? purgeWaitWarning() : purgeWarning, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete permanently', style: 'destructive', onPress: () => erase(waits) },
+    ]);
+  };
   return (
     <Screen>
       <DeletedNote
-        title="This story has been deleted."
+        title={`This ${what} has been deleted.`}
         body={`${deletedBy} Because you look after someone in it, you can still see its history and bring it back.`}
       />
       {restoreButton}
@@ -189,18 +213,8 @@ function DeletedStoryView({ story }: { story: DeletedStory }) {
         kind="ghost"
         danger
         label="Delete permanently"
-        disabled={!story.canPurge || purge.isPending}
-        onPress={() =>
-          Alert.alert('Delete permanently?', story.purgeWaits ? purgeWaitWarning() : purgeWarning, [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete permanently',
-              style: 'destructive',
-              // Still here for 30 days when someone else is told: this page then says so.
-              onPress: () => purge.mutateAsync(story.id).then((r) => (r?.erasesAt ? undefined : goBack()), fail),
-            },
-          ])
-        }
+        disabled={!story.canPurge || purge.isPending || checking}
+        onPress={askToErase}
       />
       {!story.canPurge ? (
         <Text variant="caption" muted>

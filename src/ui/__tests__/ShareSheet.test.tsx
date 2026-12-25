@@ -8,7 +8,7 @@ import ShareScreen from '@/app/story/[id]/share';
 const mockUnshare = jest.fn();
 const mockRefetch = jest.fn();
 const mockStory: { current: Story } = { current: undefined as unknown as Story };
-const mockAudience: { current: { data?: AudienceMember[]; isError: boolean } } = { current: { data: [], isError: false } };
+const mockAudience: { current: { data?: AudienceMember[]; isError: boolean; isPending?: boolean } } = { current: { data: [], isError: false } };
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn(), canGoBack: () => true }, useLocalSearchParams: () => ({ id: 's1' }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
@@ -95,6 +95,36 @@ describe('US-AUD-07: who can see it', () => {
     expect(screen.getByText("Couldn't load who else it's shared with.")).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRefetch).toHaveBeenCalled();
+  });
+});
+
+describe('while the shared list is not there yet', () => {
+  const rhea = { people: [], others: [{ name: 'Rhea', kind: 'shared' as const }] };
+
+  it('US-AUD-07: names the readers already known and says it is still checking', async () => {
+    mockAudience.current = { isError: false, isPending: true };
+    mockStory.current = story({ seenBy: rhea });
+    const { rerender } = await render(<ShareScreen />);
+    expect(screen.getByRole('header', { name: 'Also shared with' })).toBeTruthy();
+    expect(screen.getByText('Rhea')).toBeTruthy();
+    expect(screen.getByText("Checking who else it's shared with…")).toBeTruthy();
+    // Remove needs the list.
+    expect(screen.queryByRole('button', { name: 'Remove Rhea' })).toBeNull();
+    mockAudience.current = { data: [{ profileId: 'rhea', displayName: 'Rhea', addedAt: '' }], isError: false };
+    await rerender(<ShareScreen />);
+    expect(screen.getAllByText('Rhea')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Remove Rhea' })).toBeTruthy();
+    expect(screen.queryByText(/^Checking/)).toBeNull();
+  });
+
+  it('US-AUD-07: says it is checking even when no reader is known, and names known ones when it fails', async () => {
+    mockAudience.current = { isError: false, isPending: true };
+    await show(story());
+    expect(screen.getByText("Checking who else it's shared with…")).toBeTruthy();
+    mockAudience.current = { isError: true };
+    await show(story({ seenBy: rhea }));
+    expect(screen.getByText('Rhea')).toBeTruthy();
+    expect(screen.getByText("Couldn't load who else it's shared with.")).toBeTruthy();
   });
 });
 

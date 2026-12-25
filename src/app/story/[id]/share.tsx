@@ -74,7 +74,9 @@ function InTheStory({ story }: { story: LiveStory }) {
     <View style={{ gap: space.sm }}>
       <SectionHeader title="The people in it, and whoever looks after them" />
       <Text muted>
-        {story.isMemory ? 'They can read it. Only whoever told it can change or delete it.' : 'They can read it, change it and delete it.'}
+        {story.isMemory
+          ? 'They can read it. Only whoever told it, and anyone who looks after their page, can change or delete it.'
+          : 'They can read it, change it and delete it.'}
       </Text>
       {seenBy ? (
         audienceRows(seenBy).map((r, i) => (
@@ -98,34 +100,48 @@ function InTheStory({ story }: { story: LiveStory }) {
 function SharedWith({ story }: { story: LiveStory }) {
   const audience = useStoryAudience(story.id, true);
   const unshare = useUnshareStory();
-  if (audience.isError) {
-    return (
-      <Row stack style={{ justifyContent: 'space-between' }}>
-        <Text color="danger" style={{ flexShrink: 1 }}>
-          {"Couldn't load who else it's shared with."}
-        </Text>
-        <Button kind="secondary" small label="Try again" onPress={() => audience.refetch()} />
-      </Row>
-    );
-  }
-  const members = audience.data ?? [];
-  if (members.length === 0) return null;
+  // Until the list is there, the readers the story itself names: never as if there were none (G1.2).
+  const members: { profileId?: string; displayName: string }[] =
+    audience.data ?? (story.seenBy?.others ?? []).filter((o) => o.kind === 'shared').map((o) => ({ displayName: o.name }));
+  if (members.length === 0 && !audience.isPending && !audience.isError) return null;
   return (
     <View style={{ gap: space.sm }}>
-      <SectionHeader title="Also shared with" />
-      <Text muted>They can read it, but not change or delete it. So can anyone who helps look after their page.</Text>
-      {members.map((m) => (
-        <Row key={m.profileId} stack style={{ justifyContent: 'space-between' }}>
-          <Text style={{ flexShrink: 1, fontWeight: '600' }}>{m.displayName}</Text>
-          <Button
-            kind="secondary"
-            small
-            label="Remove"
-            accessibilityLabel={`Remove ${m.displayName}`}
-            onPress={() => unshare.mutateAsync({ storyId: story.id, profileId: m.profileId }).catch(fail)}
-          />
+      {members.length > 0 ? (
+        <>
+          <SectionHeader title="Also shared with" />
+          <Text muted>They can read it, but not change or delete it. So can anyone who helps look after their page.</Text>
+        </>
+      ) : null}
+      {members.map(({ profileId, displayName }, i) => (
+        <Row key={profileId ?? i} stack style={{ justifyContent: 'space-between' }}>
+          <Text style={{ flexShrink: 1, fontWeight: '600' }}>{displayName}</Text>
+          {profileId ? (
+            <Button
+              kind="secondary"
+              small
+              label="Remove"
+              accessibilityLabel={`Remove ${displayName}`}
+              onPress={() => unshare.mutateAsync({ storyId: story.id, profileId }).catch(fail)}
+            />
+          ) : null}
         </Row>
       ))}
+      {audience.isPending ? (
+        <Row>
+          <ActivityIndicator />
+          <Text muted style={{ flexShrink: 1 }}>
+            {"Checking who else it's shared with…"}
+          </Text>
+        </Row>
+      ) : null}
+      {audience.isError ? (
+        <Row stack style={{ justifyContent: 'space-between' }}>
+          <Text color="danger" style={{ flexShrink: 1 }}>
+            {"Couldn't load who else it's shared with."}
+          </Text>
+          <Button kind="secondary" small label="Try again" onPress={() => audience.refetch()} />
+        </Row>
+      ) : null}
     </View>
   );
 }

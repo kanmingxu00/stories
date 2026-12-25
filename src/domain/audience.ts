@@ -49,15 +49,21 @@ const pageOf = (name: string) => (name === 'Someone' ? "someone's page" : `${nam
 /**
  * The share sheet's rows: everyone in the story and whoever looks after them.
  * People it was only shared with are listed apart. A page the viewer can't open
- * never says whether its person has an account (US-PRIVACY-03).
+ * never says whether its person has an account (US-PRIVACY-03). A 'listed' page
+ * belongs to someone in `people`, who has a row already, unless all they look
+ * after there only reads the story (readOnly). The server doesn't say which
+ * account it is, so then it gets its own row: twice is better than never (G1.2).
  */
 export function audienceRows(seenBy: SeenBy): AudienceRow[] {
+  const maybeUnnamed = seenBy.people.some((p) => p.readOnly);
   return [
     { name: 'You' },
     ...seenBy.people
       .filter((p) => !p.readOnly)
       .map((p) => ({ name: p.name, reason: `Looks after ${list([...(p.helpsYou ? ['your page'] : []), ...p.pages.map(pageOf)])}` })),
-    ...seenBy.others.filter((o) => o.kind === 'person').map((o) => ({ name: o.name, reason: 'In this story' })),
+    ...seenBy.others
+      .filter((o) => o.kind === 'person' || (o.kind === 'listed' && maybeUnnamed))
+      .map((o) => ({ name: o.name, reason: 'In this story' })),
     ...seenBy.others
       .filter((o) => o.kind === 'page')
       .map((o) => ({
