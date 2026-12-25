@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useApis } from '@/api/ApiProvider';
 import type { Me } from '@/api/contract';
 import { keys, useMe, useRefreshWhenApproved } from '@/api/hooks';
+import { begin, closing, nobody, sweep } from '@/drafts/store';
 
 import { forgetPendingInvite } from './pendingInvite';
 
@@ -38,6 +39,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** The account request: how long it has taken, and whether it is being tried again by hand. */
   const [accountWait, setAccountWait] = useState<'patient' | 'late' | 'again'>('patient');
   const [accountTries, setAccountTries] = useState(0);
+  /** Whose unfinished stories are ready to open. */
+  const [draftsFor, setDraftsFor] = useState<string | null>(null);
   const known = useRef<string | null | undefined>(undefined);
   /** Counts questions, so an answer overtaken by a newer one is ignored. */
   const question = useRef(0);
@@ -61,6 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       known.current = id;
       setUnreachable(null);
       setAsking(false);
+      if (!id) setDraftsFor(null);
       setUserId(id);
     },
     [client, stopAsking],
@@ -110,6 +114,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   };
   useRefreshWhenApproved(Boolean(userId && me.data && !me.data.closesAfter));
 
+  // Unfinished stories on this phone (US-OFFLINE-02): only this account's, and
+  // none that a closed account left. The app waits for it once per account, and
+  // never again: that would unmount a story being typed.
+  // Whoever is signed in is left to the server's answer about their account:
+  // null when it is gone for good.
+  const spared = me.data === null ? null : userId;
+  useEffect(() => {
+    if (spared !== undefined) void sweep(spared);
+  }, [spared]);
+  const readyId = userId && me.data && !me.data.closesAfter ? userId : null;
+  const closesAfter = (userId && me.data?.closesAfter) || null;
+  useEffect(() => {
+    if (!readyId) return;
+    let live = true;
+    void begin(readyId).then(() => live && setDraftsFor(readyId));
+    return () => {
+      live = false;
+    };
+  }, [readyId]);
+  useEffect(() => {
+    if (!userId) nobody();
+  }, [userId]);
+  useEffect(() => {
+    if (userId && closesAfter) void closing(userId, closesAfter);
+  }, [userId, closesAfter]);
+
   let session: Session;
   if (userId === undefined && unreachable)
     session = {
@@ -131,6 +161,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     session = { status: 'error', message: me.error.message, retry: retryAccount, retrying: me.isFetching };
   else if (!me.data) session = { status: 'needsOnboarding', userId };
   else if (me.data.closesAfter) session = { status: 'closing', userId, me: me.data };
+  else if (draftsFor !== userId) session = { status: 'loading' };
   else session = { status: 'ready', userId, me: me.data };
 
   return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;

@@ -1,4 +1,5 @@
 import { canChangeStory } from '@/domain/authorship';
+import { composeBody } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
 
 import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
@@ -109,6 +110,15 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(people).toHaveLength(3);
       expect(people.map((p) => p.id).sort()).toEqual([ada.selfId, dad, gran].sort());
       expect(people.filter((p) => p.isTeller).map((p) => p.id)).toEqual([ada.selfId]);
+    });
+
+    // What Write sends when someone is chosen and the words never name them (W 1.4).
+    it("US-A11Y-05: a story with no name in it, saved with someone chosen, reads 'About Dad.' and is on Dad's page", async () => {
+      const body = composeBody('He whistled all the way home.', [], [{ profileId: dad, display: 'Dad', names: ['Dad', 'Walter Marsh'], mine: 'Dad' }]);
+      expect(body).toBe(`He whistled all the way home.\n\nAbout ${tok('Dad', dad)}.`);
+      const id = await ada.api.createStory(draft(ada.selfId, body));
+      expect((await ada.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([ada.selfId, dad].sort());
+      expect((await ada.api.listStories({ profileId: dad, sort: 'created', direction: 'desc' })).items.map((s) => s.id)).toContain(id);
     });
 
     it('US-MENTION-01: text that only looks like a mention is just text (was MENTION-04)', async () => {
