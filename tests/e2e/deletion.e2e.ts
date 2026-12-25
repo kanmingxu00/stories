@@ -103,7 +103,7 @@ describe('DEL, REM: deleting stories', () => {
     await hart.api.purgeStory(id);
 
     expect(await hart.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: true, erasesAt: expect.any(String) });
-    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: false, erasesAt: expect.any(String) });
+    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: false, erasesByName: 'Hart', erasesAt: expect.any(String) });
     const { erasesAt } = (await dana.api.getStory(id)) as { erasesAt?: string | null };
     const days = (Date.parse(erasesAt ?? '') - Date.now()) / 86_400_000;
     expect(days).toBeGreaterThan(29.9);

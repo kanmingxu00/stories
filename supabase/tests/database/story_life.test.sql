@@ -4,7 +4,7 @@
 -- Everyone here is fictional. Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(90);
+select plan(111);
 
 insert into auth.users (id, email, aud, role, email_confirmed_at) values
   ('51000000-0000-4000-8000-000000000001', 'anna@test.local', 'authenticated', 'authenticated', now()),
@@ -39,6 +39,9 @@ create function pg_temp.version(k text, n int) returns uuid language sql as $$
   select id from app.story_versions where story_id = pg_temp.id(k) and number = n
 $$;
 create function pg_temp.there(k text) returns int language sql as $$ select count(*)::int from app.stories where id = pg_temp.id(k) $$;
+-- A hand-over or a removed helper is one transaction in the app; end it here.
+create function pg_temp.commits() returns void language plpgsql as $$
+begin set constraints all immediate; set constraints all deferred; end $$;
 create function pg_temp.audited(k text, what text) returns uuid[] language sql as $$
   select array_agg(actor_id order by id) from app.audit_events where story_id = pg_temp.id(k) and action = what
 $$;
@@ -136,9 +139,17 @@ select is(api.story_history(pg_temp.id('mem')) -> 0 -> 'restoredFromNumber', 'nu
 reset role;
 select pg_temp.as_user('dev');
 select api.delete_story(pg_temp.id('mem'));
+-- The app offers Restore, History and Delete permanently from this
+-- (src/domain/authorship.ts; the same JSON is in src/ui/__tests__/DeletedMemory.test.tsx).
+select is((select jsonb_agg(p ->> 'id') from jsonb_array_elements(pg_temp.story('mem') -> 'people') p where (p ->> 'isTeller')::boolean and (p ->> 'canOpen')::boolean),
+  jsonb_build_array(current_setting('t.dev')), 'US-MEMORY-01: a deleted memory still tells its writer that it is theirs');
+select is(pg_temp.story('mem') -> 'people' -> 0 ->> 'id', current_setting('t.dev'), 'US-MEMORY-01: first, as when it was live');
+select is(pg_temp.story('mem') -> 'canPurge', 'true'::jsonb, 'US-MEMORY-01: and that they may erase it');
 reset role;
 select pg_temp.as_user('anna');
 select is(pg_temp.numbers('mem'), array[4], 'US-DELETE-14: once it is deleted, only that it was deleted');
+select ok(jsonb_array_length(pg_temp.story('mem') -> 'people') = 3 and not pg_temp.story('mem') -> 'people' @> '[{"isTeller": true}]',
+  'US-DELETE-14: the original''s people see who was in it, not who told it');
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -198,6 +209,7 @@ select pg_temp.as_user('anna');
 select is(api.waiting() -> 'goingStories', jsonb_build_array(jsonb_build_object('storyId', current_setting('t.shared'), 'title', 'Kiln',
   'about', 'Sue Marsh', 'byName', 'Sue', 'erasesAt', now() + interval '30 days')), 'US-DELETE-09: the other side is told what, who and when');
 select is(pg_temp.story('shared') @> '{"canPurge": false, "erasesByMe": false}', true, 'US-DELETE-09: and sees it is not hers to stop');
+select is(pg_temp.story('shared') -> 'erasesByName', '"Sue"'::jsonb, 'US-DELETE-09: and whose it is');
 select is((pg_temp.story('shared') ->> 'erasesAt')::timestamptz, now() + interval '30 days', 'US-DELETE-09: with the same date');
 select ok(api.story_history(pg_temp.id('shared'))::text like '%lit the kiln%', 'US-DELETE-09: she can still read it in History');
 select throws_ok($$ select api.restore_version(pg_temp.id('shared'), pg_temp.id('kiln3')) $$, '42501',
@@ -213,7 +225,7 @@ select lives_ok($$ select api.dismiss_story_notice(pg_temp.id('shared')) $$, 'US
 reset role;
 select isnt((select purge_after from app.stories where id = pg_temp.id('shared')), null, 'US-DELETE-09: dismissing doesn''t stop anything');
 select pg_temp.as_user('dev');
-select is(pg_temp.story('shared') -> 'erasesAt', 'null'::jsonb, 'US-AUD-04: a reader is not told it is being erased');
+select is(pg_temp.story('shared') @> '{"erasesAt": null, "erasesByName": null}', true, 'US-AUD-04: a reader is not told it is being erased');
 select throws_ok($$ select api.cancel_purge(pg_temp.id('shared')) $$, '42501', 'Only the people in a story can change it.', 'US-AUD-04: and can''t stop it');
 reset role;
 select pg_temp.as_user('kit');
@@ -236,7 +248,7 @@ select pg_temp.as_user('sue');
 select lives_ok($$ select api.restore_version(pg_temp.id('shared'), pg_temp.id('kiln3')) $$, 'US-DELETE-09: restoring it stops it too');
 select is(pg_temp.story('shared') @> '{"isDeleted": false, "erasesAt": null, "erasesByMe": false}', true, 'US-DELETE-09: and the story is back');
 reset role;
-select is((select count(*)::int from app.story_notices where story_id = pg_temp.id('shared')), 0, 'US-DELETE-09: no notice is left behind');
+select is((select count(*)::int from app.story_notice_dismissals where story_id = pg_temp.id('shared')), 0, 'US-DELETE-09: nothing is left behind');
 select pg_temp.as_user('anna');
 select is(api.waiting() -> 'goingStories', '[]'::jsonb, 'US-DELETE-09: nor shown');
 reset role;
@@ -257,8 +269,7 @@ select ok(not has_function_privilege('authenticated', 'app.finish_story_purges()
 select ok(has_function_privilege('service_role', 'app.finish_story_purges()', 'execute'), 'US-DELETE-09: the server can');
 select is((select count(*)::int from cron.job where jobname = 'finish-story-purges'), 1, 'US-DELETE-09: and does, daily');
 
--- A helper who starts one and then stops helping can still stop it; if their
--- account goes, it is finished without a name.
+-- Told by who looks after its people now: also a helper who starts during the 30 days.
 select pg_temp.as_user('anna');
 select set_config('t.boat', api.create_story(pg_temp.id('anna'), '', pg_temp.tok('Aunt Bea', 'bea') || ' sank a boat.', null)::text, true);
 reset role;
@@ -270,19 +281,75 @@ reset role;
 select pg_temp.as_user('anna');
 select is(pg_temp.going('boat') - array['erasesAt', 'storyId'], '{"title": "", "about": "Aunt Bea", "byName": "Kit"}'::jsonb,
   'US-DELETE-09: a story with no title is named by who it is about, in the reader''s own words');
+reset role;
+select pg_temp.as_user('dev');
+select api.dismiss_story_notice(pg_temp.id('boat'));
+reset role;
+insert into app.profile_access (profile_id, account_id, role) values (pg_temp.id('bea'), pg_temp.acc('dev'), 'manager');
+select pg_temp.as_user('dev');
+select is(pg_temp.going('boat') ->> 'byName', 'Kit', 'US-DELETE-09: someone who starts helping during the 30 days is told too');
+select api.dismiss_story_notice(pg_temp.id('boat'));
+select is(pg_temp.going('boat'), null, 'US-DELETE-09: until they put it away');
+reset role;
+select pg_temp.as_user('anna');
+select isnt(pg_temp.going('boat'), null, 'US-DELETE-09: for themselves only');
+reset role;
+delete from app.profile_access where profile_id = pg_temp.id('bea') and account_id = pg_temp.acc('dev');
+
+-- A hand-over that keeps the starter as a helper changes nothing.
+delete from app.profile_access where profile_id = pg_temp.id('bea') and account_id = pg_temp.acc('kit');
+insert into app.profile_access (profile_id, account_id, role) values (pg_temp.id('bea'), pg_temp.acc('kit'), 'manager');
+select pg_temp.commits();
+select is((select purge_by from app.stories where id = pg_temp.id('boat')), pg_temp.acc('kit'), 'US-DELETE-09: a role removed and given back at once stops nothing');
+
+-- A helper who starts one and is then removed: it stops, and the story is the others' again.
+select pg_temp.as_user('anna');
 select api.revoke_manager(pg_temp.id('bea'), pg_temp.acc('kit'));
 reset role;
+select pg_temp.commits();
+select is((select (purge_after is null, purge_by is null, is_deleted)::text from app.stories where id = pg_temp.id('boat')), '(t,t,t)',
+  'US-DELETE-09: when whoever started it has no place in the story any more, it stops; the story stays deleted');
+select is(pg_temp.audited('boat', 'story.purge_cancelled'), array[null]::uuid[], 'US-DELETE-12: audited, as nobody''s doing');
 select pg_temp.as_user('kit');
-select throws_ok($$ select api.get_story(pg_temp.id('boat')) $$, 'P0002', null, 'fixture: Kit no longer sees the story');
-select lives_ok($$ select api.cancel_purge(pg_temp.id('boat')) $$, 'US-DELETE-09: but can still take back what he started');
+select throws_ok($$ select api.cancel_purge(pg_temp.id('boat')) $$, 'P0002', 'This story isn''t available.', 'US-PRIVACY-02: the removed helper learns nothing');
 reset role;
-update app.stories set purge_after = now() + interval '30 days', purge_by = pg_temp.acc('kit') where id = pg_temp.id('boat');
-insert into app.story_notices (story_id, account_id) values (pg_temp.id('boat'), pg_temp.acc('anna'));
-update app.accounts set closing_at = now(), closes_after = now() - interval '1 minute' where id = pg_temp.acc('kit');
-select is(app.finish_account_closures(), 1, 'fixture: Kit''s account closes');
+select set_config('t.boat1', pg_temp.version('boat', 1)::text, true);
 select pg_temp.as_user('anna');
-select is(pg_temp.going('boat') ->> 'byName', 'Someone', 'US-SELF-07: a closed account is not named');
-select is(pg_temp.story('boat') -> 'erasesByMe', 'false'::jsonb, 'US-SELF-07: and nobody else is taken for it');
+select is(pg_temp.going('boat'), null, 'US-DELETE-09: nobody is told of it');
+select is(pg_temp.story('boat') @> '{"canPurge": true, "erasesAt": null, "erasesByName": null}', true, 'US-DELETE-09: it is a plain deleted story');
+select lives_ok($$ select api.restore_version(pg_temp.id('boat'), pg_temp.id('boat1')) $$, 'US-DELETE-09: which its people may restore');
+reset role;
+
+-- The same when their account closes. Until it does, it can still come back.
+insert into app.profile_access (profile_id, account_id, role) values (pg_temp.id('bea'), pg_temp.acc('kit'), 'manager');
+select pg_temp.as_user('kit');
+select api.delete_story(pg_temp.id('boat'));
+select api.purge_story(pg_temp.id('boat'));
+reset role;
+update app.accounts set closing_at = now(), closes_after = now() - interval '1 minute' where id = pg_temp.acc('kit');
+select pg_temp.as_user('anna');
+select is(pg_temp.going('boat') ->> 'byName', 'Someone', 'US-SELF-07: a closing account is not named');
+select is(pg_temp.story('boat') -> 'erasesByName', '"Someone"'::jsonb, 'US-SELF-07: nor on the story');
+reset role;
+select is(app.finish_account_closures(), 1, 'fixture: Kit''s account closes');
+select pg_temp.commits();
+select pg_temp.as_user('anna');
+select is(pg_temp.story('boat') @> '{"canPurge": true, "erasesAt": null, "erasesByMe": false}', true, 'US-SELF-07: what a closed account started stops');
+reset role;
+-- The job checks again by itself, whatever the row says.
+update app.stories set purge_after = now() - interval '1 minute', purge_by = pg_temp.acc('dev') where id = pg_temp.id('boat');
+select is(app.finish_story_purges(), 0, 'US-DELETE-09: the job never erases for someone with no place in the story');
+select is(pg_temp.there('boat'), 1, 'US-DELETE-09: it is still there');
+-- A story going again, for the closing account below.
+select pg_temp.as_user('anna');
+select set_config('t.pier', api.create_story(pg_temp.id('anna'), 'Pier', pg_temp.tok('Sue', 'sue') || ' fell in.', null)::text, true);
+reset role;
+select pg_temp.as_user('sue');
+select api.delete_story(pg_temp.id('pier'));
+select api.purge_story(pg_temp.id('pier'));
+reset role;
+select pg_temp.as_user('anna');
+select isnt(pg_temp.going('pier'), null, 'fixture: Anna is told');
 reset role;
 
 -- An account that is closing is not handed other people's titles.
@@ -317,6 +384,34 @@ select pg_temp.as_user('anna');
 select is(pg_temp.story('quilt') @> '{"canPurge": true, "purgeBlocked": null, "purgeWaits": true}', true,
   'US-MEMORIAL-06: someone who looks after every page in it may, after the 30 days');
 reset role;
+-- Clearing the mark first is no way round it.
+select pg_temp.as_user('mal');
+select set_config('t.nan', api.create_profile('Nan Marsh')::text, true);
+select api.set_remembered(pg_temp.id('nan'), true, null);
+reset role;
+insert into app.profile_access (profile_id, account_id, role) values (pg_temp.id('nan'), pg_temp.acc('anna'), 'manager');
+select pg_temp.as_user('anna');
+select set_config('t.hymn', api.create_story(pg_temp.id('anna'), 'Hymn', pg_temp.tok('Nan', 'nan') || ' hummed.', null)::text, true);
+reset role;
+select pg_temp.as_user('mal');
+select api.delete_story(pg_temp.id('hymn'));
+select api.set_remembered(pg_temp.id('nan'), false);
+select is(pg_temp.story('hymn') @> '{"canPurge": false, "purgeBlocked": "remembered"}', true, 'US-MEMORIAL-06: a mark cleared just now still counts');
+select throws_ok($$ select api.purge_story(pg_temp.id('hymn')) $$, '22023',
+  'Someone in this story was marked as having died until recently, so one person can''t erase it yet. It stays deleted.', 'US-MEMORIAL-06: and says so without calling them dead');
+reset role;
+update app.audit_events set at = now() - interval '31 days' where profile_id = pg_temp.id('nan') and action = 'profile.remembered_cleared';
+select pg_temp.as_user('mal');
+select is(pg_temp.story('hymn') @> '{"canPurge": true, "purgeBlocked": null, "purgeWaits": true}', true, 'US-MEMORIAL-06: for 30 days');
+select api.purge_story(pg_temp.id('hymn'));
+reset role;
+-- Marked and cleared again while it waits: the job still stops.
+select pg_temp.as_user('mal');
+select api.set_remembered(pg_temp.id('nan'), true, null);
+select api.set_remembered(pg_temp.id('nan'), false);
+reset role;
+update app.stories set purge_after = now() - interval '1 minute' where id = pg_temp.id('hymn');
+select is(app.finish_story_purges(), 0, 'US-MEMORIAL-06: the job counts a mark cleared just now too');
 -- Marked as remembered while it waits: the job stops instead.
 select pg_temp.as_user('anna');
 select set_config('t.gate', api.create_story(pg_temp.id('anna'), 'Gate', pg_temp.tok('Cal', 'cal') || ' hung a gate.', null)::text, true);
@@ -354,8 +449,8 @@ select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.p
   'US-PRIVACY-04: no internal helper is callable by app users');
 select ok(not has_function_privilege('anon', 'api.purge_story(uuid)', 'execute') and not has_function_privilege('anon', 'api.cancel_purge(uuid)', 'execute')
   and not has_function_privilege('anon', 'api.dismiss_story_notice(uuid)', 'execute'), 'US-PRIVACY-04: erasing needs a signed-in account');
-select ok((select relrowsecurity from pg_class where oid = 'app.story_notices'::regclass)
-  and not has_table_privilege('authenticated', 'app.story_notices', 'select'), 'US-PRIVACY-04: notices can''t be read directly');
+select ok((select relrowsecurity from pg_class where oid = 'app.story_notice_dismissals'::regclass)
+  and not has_table_privilege('authenticated', 'app.story_notice_dismissals', 'select'), 'US-PRIVACY-04: they can''t be read directly');
 
 select * from finish();
 rollback;

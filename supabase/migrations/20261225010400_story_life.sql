@@ -74,22 +74,25 @@ end $$;
 -- SEC-6, SEC-7: who may erase a story, and the 30 days
 -- ---------------------------------------------------------------------------
 
--- A permanent delete that is waiting. purge_by is null once that account is gone.
+-- A permanent delete that is waiting, and who started it. It ends with their
+-- place in the story (app.purges_follow_access below).
 alter table app.stories
   add column purge_after timestamptz,
   add column purge_by uuid references app.accounts (id) on delete set null,
   add constraint stories_purge_only_when_deleted check (purge_after is null or is_deleted);
 create index stories_by_purge_after on app.stories (purge_after) where purge_after is not null;
 
--- Who still has to be told that a story is going. Dismissing removes the row.
-create table app.story_notices (
+-- Who has put away the notice that a story is going. Who is told is worked out
+-- when they look (api.waiting), so someone who starts helping during the 30 days
+-- is told too.
+create table app.story_notice_dismissals (
   story_id uuid not null references app.stories (id) on delete cascade,
   account_id uuid not null references app.accounts (id) on delete cascade,
   created_at timestamptz not null default now(),
   primary key (story_id, account_id)
 );
-create index story_notices_by_account on app.story_notices (account_id);
-alter table app.story_notices enable row level security;
+create index story_notice_dismissals_by_account on app.story_notice_dismissals (account_id);
+alter table app.story_notice_dismissals enable row level security;
 
 -- The pages that count when erasing. A story: everyone who was ever in it. A
 -- memory: its teller side and the pages mentioned in it, across every version
@@ -115,14 +118,18 @@ $$;
 
 -- Why p_actor can't erase this story, or null. 'people': three or more people
 -- were in it. 'remembered': one of them has died, and p_actor doesn't look
--- after every page in it that anyone looks after (decision A4, 2026-11-25).
+-- after every page in it that anyone looks after (decision A4, 2026-11-25). A
+-- mark still counts for 30 days after it is cleared, so its owner can't clear it
+-- just to erase the story.
 create function app.purge_block(p_actor uuid, p_story uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select case
     when app.removal_count(p_story) > 2 then 'people'
     when exists (
       select 1 from app.removal_pages(p_story) r(id) join app.profiles p on p.id = r.id
-      where p.remembered_at is not null
+      where p.remembered_at is not null or exists (
+        select 1 from app.audit_events ev
+        where ev.profile_id = p.id and ev.action = 'profile.remembered_cleared' and ev.at > now() - interval '30 days')
     ) and exists (
       select 1 from app.removal_pages(p_story) r(id)
       where exists (select 1 from app.profile_access pa where pa.profile_id = r.id)
@@ -141,6 +148,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- "Sam is erasing this story on January 24, 2027. Only they can stop it."
+-- "Someone" is an account set to close: it can still come back and stop it.
 create function app.deny_purge_waiting(s app.stories) returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -153,9 +161,36 @@ create function app.stop_purge(p_actor uuid, p_story uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   update app.stories set purge_after = null, purge_by = null where id = p_story;
-  delete from app.story_notices where story_id = p_story;
+  delete from app.story_notice_dismissals where story_id = p_story;
   perform app.audit(p_actor, 'story.purge_cancelled', null, p_story);
 end $$;
+
+-- May p_actor change, and so erase, this story now? False for no account.
+create function app.may_erase(p_actor uuid, p_story uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(app.story_access(p_actor, p_story) = 'coowner' and app.may_change_story(p_actor, p_story), false)
+$$;
+
+-- When whoever started a permanent delete no longer has a place in the story (a
+-- helper removed or stepping down, an account closed), it stops: they couldn't
+-- start it now, and otherwise nobody left could stop it. The story stays
+-- deleted, and its people may restore or erase it. Waits for the end of the
+-- transaction, as a hand-over removes a role and gives it back.
+create function app.purges_follow_access() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare s uuid;
+begin
+  for s in
+    select id from app.stories
+    where purge_after is not null and (purge_by = old.account_id or purge_by is null)
+      and not app.may_erase(purge_by, id)
+  loop
+    perform app.stop_purge(null, s);
+  end loop;
+  return null;
+end $$;
+create constraint trigger purges_follow_access after delete on app.profile_access
+  deferrable initially deferred for each row execute function app.purges_follow_access();
 
 -- Changed: app.purge_block instead of the count alone; erases at once only when
 -- nobody else looks after a page that counts, otherwise after 30 days. Returns
@@ -180,7 +215,10 @@ begin
   if block = 'people' then
     perform app.invalid('Stories with three or more people need a removal request. Coming soon.');
   elsif block = 'remembered' then
-    perform app.invalid('This story is about someone who has died, so one person can''t erase it. It stays deleted.');
+    if exists (select 1 from app.removal_pages(p_story) r(id) join app.profiles p on p.id = r.id where p.remembered_at is not null) then
+      perform app.invalid('This story is about someone who has died, so one person can''t erase it. It stays deleted.');
+    end if;
+    perform app.invalid('Someone in this story was marked as having died until recently, so one person can''t erase it yet. It stays deleted.');
   end if;
   if not exists (select 1 from app.purge_others(me, p_story)) then
     delete from app.stories where id = p_story;
@@ -188,27 +226,17 @@ begin
     return jsonb_build_object('erasesAt', null);
   end if;
   update app.stories set purge_after = erases_at, purge_by = me where id = p_story;
-  insert into app.story_notices (story_id, account_id)
-  select p_story, o from app.purge_others(me, p_story) o;
   perform app.audit(me, 'story.purge_started', null, p_story);
   return jsonb_build_object('erasesAt', erases_at);
 end $$;
 
--- Only whoever started it can stop it, also after losing their role in the
--- story: it only ever keeps the story for the others.
+-- Only whoever started it can stop it.
 create function api.cancel_purge(p_story uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := app.current_account();
-  s app.stories;
+  s app.stories := app.lock_story(me, p_story);
 begin
-  select * into s from app.stories where id = p_story for update;
-  if s.id is null or (app.story_access(me, p_story) is null and s.purge_by is distinct from me) then
-    perform app.not_found('This story isn''t available.');
-  end if;
-  if app.story_access(me, p_story) = 'reader' and s.purge_by is distinct from me then
-    perform app.deny('Only the people in a story can change it.');
-  end if;
   if s.purge_after is null then perform app.invalid('This story isn''t waiting to be erased.'); end if;
   if s.purge_by is distinct from me then perform app.deny_purge_waiting(s); end if;
   perform app.stop_purge(me, p_story);
@@ -219,11 +247,15 @@ create function api.dismiss_story_notice(p_story uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := app.current_account();
 begin
-  delete from app.story_notices where story_id = p_story and account_id = me;
+  insert into app.story_notice_dismissals (story_id, account_id)
+  select s.id, me from app.stories s
+  where s.id = p_story and s.purge_after is not null and app.story_access(me, s.id) = 'coowner'
+  on conflict do nothing;
 end $$;
 
 -- Erase every story past its 30 days. One that may no longer be erased (someone
--- in it was marked as remembered since) stays deleted instead. Returns how many
+-- in it was marked as remembered since, or whoever started it has no place in it
+-- any more) stays deleted instead. Returns how many
 -- were erased. Run by pg_cron daily (below); never callable by app users.
 create function app.finish_story_purges() returns int
 language plpgsql security definer set search_path = '' as $$
@@ -234,7 +266,7 @@ begin
   for s in
     select * from app.stories where purge_after <= now() order by purge_after for update skip locked
   loop
-    if app.purge_block(s.purge_by, s.id) is not null then
+    if not app.may_erase(s.purge_by, s.id) or app.purge_block(s.purge_by, s.id) is not null then
       perform app.stop_purge(null, s.id);
     else
       delete from app.stories where id = s.id;
@@ -293,8 +325,8 @@ begin
 end $$;
 
 -- Changed: goingStories, the stories somebody else is erasing. Only for an
--- account that may use the app now (app.current_account), and only while the
--- caller is still one of the story's people. A title is given only if they may
+-- account that may use the app now (app.current_account) that is one of the
+-- story's people and looks after a page that counts. A title is given only if they may
 -- see the version it comes from.
 create or replace function api.waiting() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -322,11 +354,15 @@ begin
         'byName', coalesce(app.account_name(s.purge_by), 'Someone'),
         'erasesAt', s.purge_after
       ) order by s.purge_after, s.id)
-      from app.story_notices n
-      join app.stories s on s.id = n.story_id
+      from app.stories s
       cross join lateral app.latest_content(s.id) c
-      where n.account_id = uid and s.purge_after is not null
+      where s.purge_after is not null and s.purge_by is distinct from uid
+        and s.id in (
+          select sp.story_id from app.story_people sp join app.profile_access pa on pa.profile_id = sp.profile_id
+          where pa.account_id = uid)
         and app.story_access(uid, s.id) = 'coowner'
+        and uid in (select app.purge_others(s.purge_by, s.id))
+        and not exists (select 1 from app.story_notice_dismissals d where d.story_id = s.id and d.account_id = uid)
     ), '[]'::jsonb);
   end if;
   return jsonb_build_object(
@@ -428,10 +464,12 @@ language sql stable security definer set search_path = '' as $$
   ) end
 $$;
 
--- Changed: seenBy; the four permanent-delete fields; canPurge needs one of the
+-- Changed: seenBy; the permanent-delete fields; canPurge needs one of the
 -- story's people, no block and nothing waiting; and a deleted story no longer
 -- says who told it (nor by the order of its people), and gives readers no
--- people at all (SEC-8).
+-- people at all (SEC-8). One exception: a deleted memory still tells its own
+-- teller's side, on the page they look after, which is how the app knows that
+-- they may restore, open the history of, or erase it (FN-R4-03).
 create or replace function app.story_json(p_viewer uuid, p_story uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with s as (select * from app.stories where id = p_story),
@@ -442,7 +480,7 @@ language sql stable security definer set search_path = '' as $$
   a as (
     select app.story_access(p_viewer, s.id) as access,
       -- Only someone who may change a deleted story is told about erasing it.
-      s.is_deleted and app.story_access(p_viewer, s.id) = 'coowner' and app.may_change_story(p_viewer, s.id) as may_erase
+      s.is_deleted and app.may_erase(p_viewer, s.id) as may_erase
     from s
   ),
   e as (select case when a.may_erase then app.purge_block(p_viewer, p_story) end as block from a)
@@ -467,20 +505,24 @@ language sql stable security definer set search_path = '' as $$
       select jsonb_agg(jsonb_build_object(
         'id', sp.profile_id,
         'displayName', app.visible_name(p_viewer, sp.profile_id, c.body, case when sp.is_teller then c.teller_display end),
-        'isTeller', sp.is_teller and not s.is_deleted,
+        'isTeller', sp.is_teller and t.told,
         'isSelf', exists (select 1 from app.accounts a where a.id = p_viewer and a.self_profile_id = sp.profile_id),
         'canOpen', app.role_for(p_viewer, sp.profile_id) is not null
-      ) order by (sp.is_teller and not s.is_deleted) desc, case when s.is_deleted then sp.profile_id end)
-      from app.story_people sp where sp.story_id = s.id
+      ) order by (sp.is_teller and t.told) desc, case when s.is_deleted then sp.profile_id end)
+      from app.story_people sp
+      cross join lateral (
+        select not s.is_deleted or (s.is_memory and app.role_for(p_viewer, sp.profile_id) is not null) as told) t
+      where sp.story_id = s.id
     ), '[]'::jsonb) end,
     'access', a.access,
     -- The teller's side may widen the audience (B6); a memory is never shared further.
     'canShare', not s.is_deleted and not s.is_memory and app.role_for(p_viewer, c.teller_profile_id) is not null,
-    'canPurge', coalesce(a.may_erase, false) and e.block is null and s.purge_after is null,
+    'canPurge', a.may_erase and e.block is null and s.purge_after is null,
     'purgeBlocked', e.block,
-    'purgeWaits', coalesce(a.may_erase, false) and e.block is null
+    'purgeWaits', a.may_erase and e.block is null
       and exists (select 1 from app.purge_others(p_viewer, s.id)),
     'erasesAt', case when a.access = 'coowner' then s.purge_after end,
+    'erasesByName', case when a.access = 'coowner' and s.purge_after is not null then app.account_name(s.purge_by) end,
     'erasesByMe', coalesce(a.access = 'coowner' and s.purge_by = p_viewer, false),
     'seenBy', case when s.is_deleted then null else app.story_seen_by(p_viewer, s.id) end,
     'isMemory', s.is_memory,
