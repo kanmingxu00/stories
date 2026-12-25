@@ -36,8 +36,16 @@ function withPrecision(date: OccurredDate, precision: Precision): OccurredDate {
 
 const RANK: Record<Precision, number> = { year: 0, month: 1, day: 2, decade: -1 };
 
-/** Said on leaving the year, and by the screen when Save is tapped with `onIncomplete` true. */
+/** Said on leaving the field, and by the screen when Save is tapped while the date is unfinished. */
 export const INCOMPLETE_YEAR = 'Type all four digits of the year, or remove the date.';
+export const DAY_NEEDS_MONTH = 'Choose the month too, or clear the day.';
+
+/** Whether two dates are the same, however they were built. */
+function sameDate(a: OccurredDate | null, b: OccurredDate | null): boolean {
+  const key = (d: OccurredDate | null) =>
+    d && [d.from, d.to].map((p) => [p?.year, p?.month, p?.day].join('-')).join('/') + `${!!d.decade}${!!d.circa}`;
+  return key(a) === key(b);
+}
 
 /**
  * When did it happen? Optional and fuzzy by design (TAP-02). With no date it is
@@ -47,8 +55,9 @@ export const INCOMPLETE_YEAR = 'Type all four digits of the year, or remove the 
  * Change"), so the date never stands between the story and Save. The open
  * choices can remove the date again, and open by themselves if the date is
  * invalid. What the fields show is what is saved (REL-10): emptying Day drops
- * the day, and a part-typed year is reported through `onIncomplete`, so the
- * screen can hold Save instead of keeping the old year behind it.
+ * the day, and a part-typed year or a day with no month is reported through
+ * `onIncomplete`, so the screen can hold Save instead of losing it. A different
+ * `value` from outside (a restored draft) replaces what the fields show.
  */
 export function OccurredPicker({
   value,
@@ -58,8 +67,8 @@ export function OccurredPicker({
 }: {
   value: OccurredDate | null;
   onChange: (next: OccurredDate | null) => void;
-  /** Told whether the year is part-typed (or emptied), so `value` isn't what the fields show. */
-  onIncomplete?: (incomplete: boolean) => void;
+  /** Told when `value` isn't what the fields show, with the sentence that says what to finish. */
+  onIncomplete?: (incomplete: boolean, message?: string) => void;
   /** The keyboard bar for Year and Day: a number pad has no other way to close. */
   inputAccessoryViewID?: string;
 }) {
@@ -71,10 +80,38 @@ export function OccurredPicker({
   // or Month / Exact day before a month is picked.
   const [draftPrecision, setDraftPrecision] = useState<Precision>(value ? precisionOf(value) : 'year');
 
-  // Opening the choices and typing nothing is no date, not half of one.
-  const incomplete = yearText.length > 0 ? yearText.length < 4 : value != null;
   const [leftYear, setLeftYear] = useState(false);
-  useEffect(() => onIncomplete?.(incomplete), [incomplete, onIncomplete]);
+  const [leftDay, setLeftDay] = useState(false);
+
+  // The last date this picker wrote or was given; any other `value` came from outside.
+  const [known, setKnown] = useState(value);
+  if (!sameDate(value, known)) {
+    setKnown(value);
+    setYearText(value ? String(value.from.year) : '');
+    setDayText(value?.from.day ? String(value.from.day) : '');
+    setDraftPrecision(value ? precisionOf(value) : 'year');
+    setLeftYear(false);
+    setLeftDay(false);
+    setOpen(false);
+  }
+  const write = (next: OccurredDate | null) => {
+    setKnown(next);
+    onChange(next);
+  };
+
+  const held = value ? precisionOf(value) : null;
+  const precision =
+    !held || (held !== 'decade' && draftPrecision !== 'decade' && RANK[draftPrecision] > RANK[held]) ? draftPrecision : held;
+
+  const dayTyped = precision === 'day' && dayText.length > 0;
+  // Opening the choices and typing nothing is no date, not half of one.
+  const yearUnfinished = yearText.length > 0 ? yearText.length < 4 : value != null || dayTyped;
+  const dayUnfinished = dayTyped && value != null && value.from.month == null;
+  const unfinished = yearUnfinished ? INCOMPLETE_YEAR : dayUnfinished ? DAY_NEEDS_MONTH : null;
+  useEffect(() => {
+    if (unfinished) onIncomplete?.(true, unfinished);
+    else onIncomplete?.(false);
+  }, [unfinished, onIncomplete]);
 
   if (value == null && !open) {
     return (
@@ -89,6 +126,7 @@ export function OccurredPicker({
             setYearText('');
             setDayText('');
             setLeftYear(false);
+            setLeftDay(false);
             setDraftPrecision('year');
             setOpen(true);
           }}
@@ -97,11 +135,7 @@ export function OccurredPicker({
     );
   }
 
-  const held = value ? precisionOf(value) : null;
-  const precision =
-    !held || (held !== 'decade' && draftPrecision !== 'decade' && RANK[draftPrecision] > RANK[held]) ? draftPrecision : held;
-
-  if (value && !open && !error && !incomplete) {
+  if (value && !open && !error && !unfinished) {
     return (
       <Row stack style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Text style={{ flexShrink: 1 }}>When: {spokenOccurred(value)}</Text>
@@ -110,6 +144,13 @@ export function OccurredPicker({
     );
   }
 
+  // An edit keeps the choices open, so putting an impossible date right doesn't
+  // close them (and the keyboard) halfway through.
+  const edit = (next: OccurredDate) => {
+    setOpen(true);
+    write(next);
+  };
+
   const setYear = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, 4);
     setYearText(digits);
@@ -117,11 +158,11 @@ export function OccurredPicker({
     if (digits.length !== 4) return;
     setLeftYear(false);
     if (value) {
-      onChange({ ...value, from: { ...value.from, year: value.decade ? Math.floor(year / 10) * 10 : year } });
+      edit({ ...value, from: { ...value.from, year: value.decade ? Math.floor(year / 10) * 10 : year } });
     } else {
       // The first date, written only now that a whole year is typed. A month (and
       // any day typed already) joins it once a month is picked.
-      onChange(withPrecision({ from: { year } }, precision));
+      edit(withPrecision({ from: { year } }, precision));
     }
   };
 
@@ -131,7 +172,7 @@ export function OccurredPicker({
     // A day only counts once there is a month to hold it.
     if (value?.from.month == null) return;
     const { year, month } = value.from;
-    onChange({ ...value, from: digits ? { year, month, day: Number(digits) } : { year, month } });
+    edit({ ...value, from: digits ? { year, month, day: Number(digits) } : { year, month } });
   };
 
   return (
@@ -148,9 +189,9 @@ export function OccurredPicker({
           if (!value) return;
           const next = withPrecision(value, p);
           // A part-typed year stays as typed: the old one must not come back over it.
-          if (!incomplete) setYearText(String(next.from.year));
-          setDayText(next.from.day ? String(next.from.day) : '');
-          onChange(next);
+          if (!yearUnfinished) setYearText(String(next.from.year));
+          setDayText(next.from.day != null ? String(next.from.day) : '');
+          edit(next);
         }}
       />
       <Row style={{ alignItems: 'flex-start' }}>
@@ -159,8 +200,9 @@ export function OccurredPicker({
             label={precision === 'decade' ? 'Decade starting' : 'Year'}
             value={yearText}
             onChangeText={setYear}
+            onFocus={() => setLeftYear(false)}
             onBlur={() => setLeftYear(true)}
-            error={incomplete && leftYear ? INCOMPLETE_YEAR : undefined}
+            error={yearUnfinished && leftYear ? INCOMPLETE_YEAR : undefined}
             inputAccessoryViewID={inputAccessoryViewID}
             keyboardType="number-pad"
             maxLength={4}
@@ -174,6 +216,8 @@ export function OccurredPicker({
               label="Day"
               value={dayText}
               onChangeText={setDay}
+              onFocus={() => setLeftDay(false)}
+              onBlur={() => setLeftDay(true)}
               inputAccessoryViewID={inputAccessoryViewID}
               keyboardType="number-pad"
               maxLength={2}
@@ -189,22 +233,28 @@ export function OccurredPicker({
               label={name}
               selected={value.from.month === i + 1}
               onPress={() => {
-                const day = precision === 'day' ? (value.from.day ?? (Number(dayText) || undefined)) : undefined;
-                onChange({ ...value, from: day ? { year: value.from.year, month: i + 1, day } : { year: value.from.year, month: i + 1 } });
+                const day = precision === 'day' ? (value.from.day ?? (dayText ? Number(dayText) : undefined)) : undefined;
+                edit({ ...value, from: day != null ? { year: value.from.year, month: i + 1, day } : { year: value.from.year, month: i + 1 } });
               }}
             />
           ))}
         </ScrollView>
+      ) : null}
+      {/* Below the months, so it never moves them out from under a finger. */}
+      {dayUnfinished && leftDay ? (
+        <Text variant="caption" color="danger" accessibilityLiveRegion="polite">
+          {DAY_NEEDS_MONTH}
+        </Text>
       ) : null}
       {value ? (
         <Row>
           <Chip
             label="Around then"
             selected={value.circa}
-            onPress={() => onChange({ ...value, circa: !value.circa })}
+            onPress={() => edit({ ...value, circa: !value.circa })}
           />
           <Text variant="caption" muted style={{ flex: 1 }}>
-            {error || incomplete ? null : spokenOccurred(value)}
+            {error || unfinished ? null : spokenOccurred(value)}
           </Text>
         </Row>
       ) : null}
@@ -224,8 +274,9 @@ export function OccurredPicker({
             setYearText('');
             setDayText('');
             setLeftYear(false);
+            setLeftDay(false);
             setOpen(false);
-            onChange(null);
+            write(null);
           }}
         />
       </Row>

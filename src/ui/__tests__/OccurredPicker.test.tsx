@@ -6,7 +6,7 @@ import type { ProfileSummary } from '@/api/contract';
 import type { OccurredDate } from '@/domain/types';
 import { space } from '@/ui/theme';
 
-import { INCOMPLETE_YEAR, OccurredPicker } from '../OccurredPicker';
+import { DAY_NEEDS_MONTH, INCOMPLETE_YEAR, OccurredPicker } from '../OccurredPicker';
 import { StoryComposer } from '../StoryComposer';
 
 function Harness({
@@ -16,7 +16,7 @@ function Harness({
 }: {
   onChange: (next: OccurredDate | null) => void;
   initial?: OccurredDate | null;
-  onIncomplete?: (incomplete: boolean) => void;
+  onIncomplete?: (incomplete: boolean, message?: string) => void;
   inputAccessoryViewID?: string;
 }) {
   const [value, setValue] = useState<OccurredDate | null>(initial);
@@ -144,7 +144,7 @@ describe('US-DATE-01: what the date fields show is what is saved (REL-10)', () =
     const { onChange, onIncomplete, year } = await open(JULY_12);
     await fireEvent.changeText(year(), text);
     expect(onChange).not.toHaveBeenCalled();
-    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, INCOMPLETE_YEAR);
     // Not while still typing, and the old date is no longer shown as if it stood.
     expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
     expect(screen.queryByText('July 12, 2003')).toBeNull();
@@ -159,10 +159,10 @@ describe('US-DATE-01: what the date fields show is what is saved (REL-10)', () =
   it('a new date with part of a year is unfinished too; an untouched or cleared one is not', async () => {
     const { onIncomplete, year } = await open(null);
     await fireEvent(year(), 'blur');
-    expect(onIncomplete).not.toHaveBeenCalledWith(true);
+    expect(onIncomplete).not.toHaveBeenCalledWith(true, expect.anything());
     expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
     await fireEvent.changeText(year(), '198');
-    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, INCOMPLETE_YEAR);
     await fireEvent.changeText(year(), '');
     expect(onIncomplete).toHaveBeenLastCalledWith(false);
   });
@@ -184,7 +184,92 @@ describe('US-DATE-01: what the date fields show is what is saved (REL-10)', () =
     await fireEvent.changeText(year(), '19');
     await fireEvent.press(screen.getByRole('tab', { name: 'Year' }));
     expect(year().props.value).toBe('19');
-    expect(onIncomplete).toHaveBeenLastCalledWith(true);
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, INCOMPLETE_YEAR);
+  });
+
+  it('a day typed before a month is unfinished: reported at once, said on leaving Day, and saved once a month is picked', async () => {
+    const { onChange, onIncomplete } = await open({ from: { year: 2003 } });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Exact day' }));
+    expect(onIncomplete).not.toHaveBeenCalledWith(true, expect.anything());
+    const day = () => screen.getByLabelText('Day');
+    await fireEvent.changeText(day(), '12');
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, DAY_NEEDS_MONTH);
+    expect(screen.queryByText(DAY_NEEDS_MONTH)).toBeNull();
+    // The year alone is not what the fields show.
+    expect(screen.queryByText('2003')).toBeNull();
+    await fireEvent(day(), 'blur');
+    expect(screen.getByText('Choose the month too, or clear the day.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Jul'));
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003, month: 7, day: 12 } });
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText(DAY_NEEDS_MONTH)).toBeNull();
+  });
+
+  it.each(['clearing the day', 'choosing Year'])('%s finishes a day that has no month', async (way) => {
+    const { onChange, onIncomplete } = await open({ from: { year: 2003 } });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Exact day' }));
+    await fireEvent.changeText(screen.getByLabelText('Day'), '12');
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, DAY_NEEDS_MONTH);
+    if (way === 'choosing Year') await fireEvent.press(screen.getByRole('tab', { name: 'Year' }));
+    else await fireEvent.changeText(screen.getByLabelText('Day'), '');
+    expect(onIncomplete).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003 } });
+  });
+
+  it('a day of 0 typed before the month is said to be wrong, not dropped', async () => {
+    const { onChange } = await open({ from: { year: 2003 } });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Exact day' }));
+    await fireEvent.changeText(screen.getByLabelText('Day'), '0');
+    await fireEvent.press(screen.getByText('Jul'));
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003, month: 7, day: 0 } });
+    expect(screen.getByText('The date has an invalid day.')).toBeOnTheScreen();
+  });
+
+  it('a day typed with no year at all is unfinished too', async () => {
+    const { onIncomplete } = await open(null);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Exact day' }));
+    await fireEvent.changeText(screen.getByLabelText('Day'), '12');
+    expect(onIncomplete).toHaveBeenLastCalledWith(true, INCOMPLETE_YEAR);
+  });
+
+  it('coming back to Year to retype it is not called wrong until it is left again', async () => {
+    const { year } = await open(JULY_12);
+    await fireEvent(year(), 'blur');
+    await fireEvent(year(), 'focus');
+    await fireEvent.changeText(year(), '200');
+    expect(screen.queryByText(INCOMPLETE_YEAR)).toBeNull();
+    await fireEvent(year(), 'blur');
+    expect(screen.getByText(INCOMPLETE_YEAR)).toBeOnTheScreen();
+  });
+
+  it('an impossible date can have its day cleared and retyped without the fields closing', async () => {
+    const onChange = jest.fn();
+    await render(<Harness initial={{ from: { year: 2003, month: 2, day: 30 } }} onChange={onChange} />);
+    await fireEvent.changeText(screen.getByLabelText('Day'), '');
+    expect(screen.getByLabelText('Day').props.value).toBe('');
+    await fireEvent.changeText(screen.getByLabelText('Day'), '20');
+    expect(onChange).toHaveBeenLastCalledWith({ from: { year: 2003, month: 2, day: 20 } });
+    expect(screen.getByLabelText('Day')).toBeOnTheScreen();
+  });
+
+  it('a month picked for an impossible date does not close the fields', async () => {
+    await render(<Harness initial={{ from: { year: 2003, month: 2, day: 30 } }} onChange={jest.fn()} />);
+    await fireEvent.press(screen.getByText('Mar'));
+    expect(screen.getByLabelText('Day').props.value).toBe('30');
+  });
+
+  it('a date set from outside (a restored draft) fills the fields', async () => {
+    const onIncomplete = jest.fn();
+    const props = { onChange: jest.fn(), onIncomplete };
+    await render(<OccurredPicker {...props} value={null} />);
+    await screen.rerender(<OccurredPicker {...props} value={{ from: { year: 1980 } }} />);
+    expect(screen.getByText('When: 1980')).toBeOnTheScreen();
+    expect(onIncomplete).not.toHaveBeenCalledWith(true, expect.anything());
+    await screen.rerender(<OccurredPicker {...props} value={JULY_12} />);
+    await fireEvent.press(screen.getByTestId('occurred-change'));
+    expect(screen.getByTestId('occurred-year').props.value).toBe('2003');
+    expect(screen.getByLabelText('Day').props.value).toBe('12');
+    expect(props.onChange).not.toHaveBeenCalled();
   });
 
   it('stays open while the year is unfinished, even when an impossible date opened it', async () => {

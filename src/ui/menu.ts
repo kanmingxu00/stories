@@ -13,7 +13,9 @@ let lastShown = -Infinity;
  */
 export function showMenu(items: MenuItem[], tintColor: string): void {
   const now = Date.now();
-  if (now - lastShown < REPEAT_MS) return;
+  const since = now - lastShown;
+  // Below zero the phone's clock was set back: that isn't a double tap.
+  if (since >= 0 && since < REPEAT_MS) return;
   lastShown = now;
   const destructive = items.flatMap((item, i) => (item.destructive ? [i] : []));
   ActionSheetIOS.showActionSheetWithOptions(

@@ -61,4 +61,11 @@ describe('US-A11Y-02: showMenu is the standard iOS menu', () => {
     showMenu(items(), TINT);
     expect(sheet).toHaveBeenCalledTimes(2);
   });
+
+  it('still opens after the phone clock is set back', () => {
+    showMenu(items(), TINT);
+    now.mockReturnValue(1_000_000 - 3_600_000);
+    showMenu(items(), TINT);
+    expect(sheet).toHaveBeenCalledTimes(2);
+  });
 });
