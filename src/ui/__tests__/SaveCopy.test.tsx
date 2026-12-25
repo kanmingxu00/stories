@@ -46,7 +46,7 @@ describe('US-EXPORT-01: Save a copy', () => {
       'Every story you can read, and the people you look after, in one file. It opens in any web browser, without Stories.',
       'Deleted stories and earlier versions of a story.',
       "Anyone's email, what you call people, and who each story is shared with.",
-      "Photos. A person's book has them.",
+      "Photos. A person's book has them, if you look after that person.",
       'Anyone who has the file can read it, so keep it somewhere safe.',
       "It can include stories shared with you. A saved copy can't be taken back.",
     ]) {

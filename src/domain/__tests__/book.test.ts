@@ -107,12 +107,12 @@ describe('stories with no date yet', () => {
     expect(html).not.toContain(' · Told by');
   });
 
-  it('come after the dated ones, each group keeping its order', () => {
+  it('come after the dated ones, which go by when they happened', () => {
     const a = { ...undated, title: 'A' };
     const b = { ...story, title: 'B', occurred: { from: { year: 1990 } } };
     const c = { ...undated, title: 'C' };
     const d = { ...story, title: 'D', occurred: { from: { year: 1960 } } };
-    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['B', 'D', 'A', 'C']);
+    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['D', 'B', 'A', 'C']);
   });
 
   it('still have a heading with no title, words or date', () => {

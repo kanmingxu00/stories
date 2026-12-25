@@ -1,5 +1,5 @@
 import { toPlainText } from './mentions';
-import { formatOccurred } from './occurred';
+import { formatOccurred, occurredSortKey } from './occurred';
 import type { OccurredDate } from './types';
 
 /** A picture in the book: the picture itself as a data: address, never where it came from. */
@@ -40,11 +40,12 @@ export function storyHeading(s: Pick<BookStory, 'title' | 'body' | 'occurred'>):
 }
 
 /**
- * Stories with no date yet go after the dated ones; each group keeps the order
- * given (the server's "when it happened" order already does this, TAP-02).
+ * In the order things happened, as the server sorts them; stories with no date
+ * yet go last (TAP-02). Those of the same date keep the order given.
  */
 export function inBookOrder<T extends Pick<BookStory, 'occurred'>>(stories: T[]): T[] {
-  return [...stories.filter((s) => s.occurred != null), ...stories.filter((s) => s.occurred == null)];
+  const key = (s: T) => (s.occurred ? occurredSortKey(s.occurred) : Number.MAX_SAFE_INTEGER);
+  return [...stories].sort((a, b) => key(a) - key(b));
 }
 
 /** "1974 · Told by Alex", or "Told by Alex" with no date yet. */

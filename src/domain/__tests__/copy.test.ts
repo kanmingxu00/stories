@@ -82,7 +82,7 @@ describe('gathering a copy', () => {
     const got = await gatherCopy(api, () => false, 1);
     expect(got!.stories).toHaveLength(60);
     expect(api.listStories).toHaveBeenCalledTimes(60);
-    expect(api.listStories).toHaveBeenLastCalledWith({ sort: 'occurred', direction: 'asc', cursor: { k: 59, id: '59' }, limit: 1 });
+    expect(api.listStories).toHaveBeenLastCalledWith({ sort: 'created', direction: 'asc', cursor: { k: 59, id: '59' }, limit: 1 });
   });
 
   it('US-EXPORT-01: leaves out deleted stories and repeats, and puts undated ones last', async () => {
@@ -91,6 +91,40 @@ describe('gathering a copy', () => {
     const b = story();
     const got = await gatherCopy(server([[undated, a, deleted()], [a, b]]), () => false);
     expect(got!.stories.map((s) => s.id)).toEqual([a.id, b.id, undated.id]);
+  });
+
+  it('US-EXPORT-01: a story whose date is changed while it gathers is still in it, in its new place', async () => {
+    const rows = [1950, 1960, null].map((year, i) =>
+      story({ title: `T${i}`, createdAt: `2026-11-0${i + 1}T12:00:00Z`, occurred: year ? { from: { year } } : null }),
+    );
+    const api = server([]);
+    // A server that pages as the real one does: what comes after the last row's key.
+    const key = (s: LiveStory, sort: string) => (sort === 'created' ? Date.parse(s.createdAt) : (s.occurred?.from.year ?? 9999));
+    api.listStories.mockImplementation((async ({ sort, cursor }: { sort: string; cursor?: Cursor | null }) => {
+      const left = [...rows].sort((a, b) => key(a, sort) - key(b, sort)).filter((s) => !cursor || key(s, sort) > Number(cursor.k));
+      const [first] = left;
+      const page = { items: [{ ...first }], nextCursor: left.length > 1 ? { k: key(first, sort), id: first.id } : null };
+      rows[2].occurred = { from: { year: 1900 } };
+      return page;
+    }) as never);
+    const got = await gatherCopy(api, () => false, 1);
+    expect(got!.stories.map((s) => s.title)).toEqual(['T2', 'T0', 'T1']);
+  });
+
+  it('US-OFFLINE-01: a server that never answers fails it after a while', async () => {
+    jest.useFakeTimers();
+    try {
+      const api = server([]);
+      api.listStories.mockImplementation(() => new Promise(() => undefined));
+      const got = gatherCopy(api, () => false).then(
+        () => 'copy',
+        () => 'gave up',
+      );
+      await jest.advanceTimersByTimeAsync(21_000);
+      await expect(Promise.race([got, Promise.resolve('waiting')])).resolves.toBe('gave up');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('US-EXPORT-01: one page that fails fails the whole copy', async () => {
@@ -133,7 +167,7 @@ describe('US-EXPORT-02: the file a person reads', () => {
     expect(html).toContain('<h2>About this copy</h2>');
     expect(html).toContain('Deleted stories and earlier versions of a story.');
     expect(html).toContain('Anyone&#39;s email, what you call people, and who each story is shared with.');
-    expect(html).toContain('Photos. A person&#39;s book has them.');
+    expect(html).toContain('Photos. A person&#39;s book has them, if you look after that person.');
     expect(html).toContain('It holds what Alex could read in Stories on that day.');
     expect(copyFileName(new Date(2026, 0, 5, 23, 59))).toBe('Stories copy 2026-01-05.html');
   });

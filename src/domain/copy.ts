@@ -1,6 +1,7 @@
-import type { ListStoriesParams, LiveStory, Me, ProfileSummary, StoriesApi } from '@/api/contract';
+import type { Cursor, ListStoriesParams, LiveStory, Me, Page, ProfileSummary, StoriesApi, Story } from '@/api/contract';
 
 import { escapeHtml, inBookOrder, paragraphs, storyHeading } from './book';
+import { inTime } from './inTime';
 import { toPlainText } from './mentions';
 import { occurredFromTimestamp, spokenOccurred } from './occurred';
 import { joinNames } from './people';
@@ -19,31 +20,34 @@ export type Copy = { me: Me; people: ProfileSummary[]; stories: LiveStory[]; mad
 export const NOT_IN_COPY = [
   'Deleted stories and earlier versions of a story.',
   "Anyone's email, what you call people, and who each story is shared with.",
-  "Photos. A person's book has them.",
+  "Photos. A person's book has them, if you look after that person.",
 ];
 
 /**
  * Every live story this asks for, page after page until the server says there
- * are no more. Any page that fails fails it all. When cancelled it stops after
+ * are no more. Asked for by when they were added, which never changes: by when
+ * they happened, a story whose date is changed meanwhile could move to a page
+ * already read and be missed. Any page that fails, or takes too long, fails it all. When cancelled it stops after
  * the page it is on; what it returns then is not everything, so don't use it.
+ * They come back in the order they happened.
  */
 export async function gatherStories(
   api: Pick<StoriesApi, 'listStories'>,
-  params: Omit<ListStoriesParams, 'cursor' | 'limit'>,
+  params: Pick<ListStoriesParams, 'profileId'>,
   { pageSize = 50, isCancelled = () => false }: { pageSize?: number; isCancelled?: () => boolean } = {},
 ): Promise<LiveStory[]> {
   const stories = new Map<string, LiveStory>();
   const asked = new Set<string>();
-  let cursor: ListStoriesParams['cursor'] = null;
+  let cursor: Cursor | null = null;
   do {
-    const page = await api.listStories({ ...params, cursor, limit: pageSize });
+    const page: Page<Story> = await inTime(() => api.listStories({ ...params, sort: 'created', direction: 'asc', cursor, limit: pageSize }));
     for (const s of page.items) if (!s.isDeleted && !stories.has(s.id)) stories.set(s.id, s);
     cursor = page.nextCursor;
     const place = JSON.stringify(cursor);
     if (cursor && asked.has(place)) throw new Error('The list of stories repeats itself.');
     asked.add(place);
   } while (cursor && !isCancelled());
-  return [...stories.values()];
+  return inBookOrder([...stories.values()]);
 }
 
 /** Asked for afresh, never from what the app has kept. Null when cancelled. */
@@ -52,12 +56,12 @@ export async function gatherCopy(
   isCancelled: () => boolean,
   pageSize = 50,
 ): Promise<Copy | null> {
-  const [me, people] = await Promise.all([api.me(), api.listProfiles()]);
+  const [me, people] = await Promise.all([api.me(), inTime(() => api.listProfiles())]);
   if (!me) throw new Error('Nobody is signed in.');
   if (isCancelled()) return null;
-  const stories = await gatherStories(api, { sort: 'occurred', direction: 'asc' }, { pageSize, isCancelled });
+  const stories = await gatherStories(api, {}, { pageSize, isCancelled });
   if (isCancelled()) return null;
-  return { me, people, stories: inBookOrder(stories), madeAt: new Date() };
+  return { me, people, stories, madeAt: new Date() };
 }
 
 /** The part of the file a program reads. Keys are made for the file: it holds no ids from Stories. */
