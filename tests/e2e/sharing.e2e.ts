@@ -227,11 +227,22 @@ describe('AUD, CLAIM, VERSION: what is shared with someone stays with them', () 
     }
     // His memory still has the people it had.
     expect((await sue.api.getStory(barn)).body).toBe('I found it in the barn.');
+
+    // Nor what he adds to it from the page they help with.
+    const loft = await walter.api.createStory({ ...draft(dad, 'It is in the loft now.', { title: 'In the loft' }), replyTo: lantern });
+    expect((await walter.api.getStory(loft)).body).toBe('It is in the loft now.');
+    expect((await sue.api.getStory(loft)).body).toBe('It is in the loft now.');
+    for (const helper of [alex, hana]) {
+      expect(await kind(helper.api.getStory(loft))).toBe('not_found');
+      expect(await visibleTitles(helper.api, dad)).not.toContain('In the loft');
+      expect(await helper.api.searchStories('loft')).toEqual([]);
+      expect(await kind(helper.api.deleteStory(loft))).toBe('not_found');
+    }
   });
 
   it('US-CLAIM-07 (NEW-3): a page called only what its keeper calls them takes the person’s own name', async () => {
-    expect((await walter.api.getProfile(dad)).name).toBe('Walter');
-    expect(await alex.api.getProfile(dad)).toMatchObject({ name: 'Walter', label: 'Dad' });
+    expect((await walter.api.getProfile(dad)).name).toBe(walter.fullName);
+    expect(await alex.api.getProfile(dad)).toMatchObject({ name: walter.fullName, label: 'Dad' });
   });
 
   it('US-AUD-08 (SEC-4): after that, one "stop sharing" really ends it', async () => {

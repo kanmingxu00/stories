@@ -9,7 +9,7 @@
 -- Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(83);
+select plan(107);
 
 create function pg_temp.uid(who text) returns uuid language sql immutable as $$
   select ('5fa5fa5f-0000-4000-8000-0000000000' || lpad((array_position(
@@ -149,7 +149,8 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- NEW-3: the page takes his name, because "Dad" was only Alex's word for him
 -- ---------------------------------------------------------------------------
-select is((select name from app.profiles where id = pg_temp.id('dad')), 'Walter', 'the page is named after him');
+select is((select name from app.profiles where id = pg_temp.id('dad')), 'Walter Tester',
+  'the page takes the full name he gave when he signed up');
 select ok(exists (select 1 from app.audit_events where action = 'profile.updated' and profile_id = pg_temp.id('dad')
   and actor_id = pg_temp.uid('walter')), 'and that is in the audit log');
 select pg_temp.as_user('alex');
@@ -203,7 +204,8 @@ reset role;
 select pg_temp.as_user('alex');
 select api.respond_request(pg_temp.id('ask2'), true, false);
 reset role;
-select is((select name from app.profiles where id = pg_temp.id('nan')), 'Nia', 'a request names the page after its person too');
+select is((select name from app.profiles where id = pg_temp.id('nan')), 'Nia Tester',
+  'a request names the page after its person too, though her old page is gone');
 
 -- ---------------------------------------------------------------------------
 -- A bound share ends with the account, and memories keep their people (MD-1).
@@ -216,6 +218,66 @@ select pg_temp.keep('mem2_people', (select array_agg(profile_id order by profile
 select pg_temp.keep('mem3_people', (select array_agg(profile_id order by profile_id)::text from app.story_people where story_id = pg_temp.id('mem3')));
 select is((select account_id from app.story_audience where story_id = pg_temp.id('second') and profile_id = pg_temp.id('dad')),
   pg_temp.uid('walter'), 'fixture: his share of "Second" is bound to him');
+
+-- What he tells from the page is his: its helpers can't open the story it
+-- answers, so they can't read the memory, which names the people in it.
+create function pg_temp.agrees(p uuid) returns boolean language sql as $$
+  select (api.get_profile(p) ->> 'storyCount')::int = jsonb_array_length(api.list_stories(p, null, 'created', 'desc', null, 50) -> 'items') $$;
+grant execute on function pg_temp.agrees(uuid) to authenticated;
+select pg_temp.as_user('walter');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'Walter finds the memory he told from his page');
+select is(api.get_story(pg_temp.id('mem3')) -> 'lookedAfterBy', '[]'::jsonb, 'and isn''t told that his helpers can see it');
+select ok(pg_temp.agrees(pg_temp.id('dad')), 'his page counts it');
+select lives_ok(format($$ select api.edit_story(%L, %L, '', 'And the cat sneezed twice.', null) $$, pg_temp.id('mem3'), pg_temp.id('dad')), 'he can change it');
+select api.grant_manager(pg_temp.id('walter'), 'mal@test.local');
+reset role;
+select pg_temp.as_user('mal');
+select api.respond_offer((o ->> 'id')::uuid, true) from jsonb_array_elements(api.waiting() -> 'offers') o;
+select isnt((select api.get_profile(pg_temp.id('walter')) ->> 'role'), null, 'fixture: Mal now helps with his old page');
+select is(pg_temp.finds(pg_temp.id('mem2'), 'smoked'), '', 'which doesn''t show Mal the memory he told from it');
+reset role;
+select pg_temp.as_user('alex');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'the helper who was kept can''t find his new memory');
+select throws_ok(format($$ select api.delete_story(%L) $$, pg_temp.id('mem3')), 'P0002', null, 'or delete it');
+select ok(pg_temp.agrees(pg_temp.id('dad')), 'and the page''s story count doesn''t give it away');
+reset role;
+select pg_temp.as_user('hana');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'nor can the helper who was there already');
+reset role;
+select pg_temp.as_user('sue');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'Sue, whose story it answers, can');
+select api.grant_manager(pg_temp.id('bea'), 'alex@test.local');
+reset role;
+select pg_temp.as_user('alex');
+select api.respond_offer((o ->> 'id')::uuid, true) from jsonb_array_elements(api.waiting() -> 'offers') o;
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'someone who helps with a person in the story can read it');
+select throws_ok(format($$ select api.edit_story(%L, %L, '', 'No cat.', null) $$, pg_temp.id('mem3'), pg_temp.id('dad')), '42501',
+  'Only whoever told this memory can change it.', 'but helping with Walter''s page doesn''t let them change it');
+reset role;
+select pg_temp.as_user('sue');
+select api.revoke_manager(pg_temp.id('bea'), pg_temp.uid('alex'));
+reset role;
+-- Stopping the share leaves the memory with Walter alone, not with his helpers.
+savepoint stopped;
+select pg_temp.as_user('sue');
+select api.unshare_story(pg_temp.id('second'), pg_temp.id('dad'));
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'once she stops sharing, the memory leaves her too');
+reset role;
+select pg_temp.as_user('walter');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'and stays with Walter');
+reset role;
+select pg_temp.as_user('alex');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'still not with his helpers');
+reset role;
+-- Shared again, now with the page and everyone who looks after it, as always.
+select pg_temp.as_user('sue');
+select api.share_story(pg_temp.id('second'), 'walter@test.local');
+reset role;
+select pg_temp.as_user('alex');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'helpers who can open the story can read the memory');
+reset role;
+rollback to savepoint stopped;
+
 -- Hana helps with both pages; Rosa's later share with Gran's page is the one that counts for her.
 insert into app.story_audience (story_id, profile_id, added_by, added_at)
 values (pg_temp.id('second'), pg_temp.id('gran'), pg_temp.uid('rosa'), now() + interval '1 minute');
@@ -234,7 +296,21 @@ select is(pg_temp.finds(pg_temp.id('second'), 'lantern'), '', 'the new owner doe
 reset role;
 select pg_temp.as_user('sue');
 select lives_ok(format($$ select api.get_story(%L) $$, pg_temp.id('mem3')), 'Sue can still read what he added');
+select api.edit_story(pg_temp.id('second'), pg_temp.id('sue'), 'Second', pg_temp.tok('Bea', 'bea') || ' lit the lantern again.', null);
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), 'open list search page', 'also after she changes her story');
 reset role;
+select pg_temp.as_user('alex');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'whoever looks after his page now still can''t');
+reset role;
+select pg_temp.as_user('mal');
+select is(pg_temp.finds(pg_temp.id('mem2'), 'smoked'), '', 'nor whoever looks after his old one');
+reset role;
+savepoint erased;
+delete from app.stories where id = pg_temp.id('second');
+select pg_temp.as_user('alex');
+select is(pg_temp.finds(pg_temp.id('mem3'), 'sneezed'), '', 'not even once the story it answered is erased');
+reset role;
+rollback to savepoint erased;
 
 -- Erasing a page: a share only its claimant can use doesn't count as another
 -- helper being able to read the story.
@@ -408,6 +484,32 @@ reset role;
 select pg_temp.as_user('nia');
 select ok(coalesce(pg_temp.known(), '') not like '%Gus%', 'someone who can''t read those stories is told nothing');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- The clean-up of what "That's me" left behind before this migration (SEC-4).
+-- Rosa's old page "Attic" still has shares; her own page is the one she claimed.
+-- ---------------------------------------------------------------------------
+select pg_temp.as_user('rosa');
+select pg_temp.keep('attic', api.create_profile('Attic page', null)::text);
+reset role;
+select pg_temp.as_user('sue');
+select pg_temp.keep(k, api.create_story(pg_temp.id('sue'), k, pg_temp.tok('Bea', 'bea') || ' swept.', null)::text)
+from unnest(array['doubled', 'stopped', 'unexplained', 'reshared']) k;
+reset role;
+insert into app.story_audience (story_id, profile_id, added_by, added_at)
+select pg_temp.id(k), pg_temp.id('attic'), pg_temp.uid('sue'), now() - interval '2 days'
+from unnest(array['doubled', 'stopped', 'unexplained', 'reshared']) k;
+insert into app.story_audience (story_id, profile_id, added_by) select pg_temp.id('doubled'), pg_temp.id('rosa'), pg_temp.uid('sue');
+insert into app.audit_events (at, actor_id, action, profile_id, story_id) values
+  (now() - interval '1 day', pg_temp.uid('sue'), 'story.unshared', pg_temp.id('rosa'), pg_temp.id('stopped')),
+  (now() - interval '3 days', pg_temp.uid('sue'), 'story.unshared', pg_temp.id('rosa'), pg_temp.id('reshared'));
+select app.end_leftover_shares();
+select is((select array_agg(profile_id) from app.story_audience where story_id = pg_temp.id('doubled')), array[pg_temp.id('rosa')],
+  'a doubled share becomes one, with the page she calls her own');
+select is((select count(*) from app.story_audience where story_id = pg_temp.id('stopped')), 0::bigint,
+  'a share its teller had already stopped is ended on the old page too');
+select is((select count(*) from app.story_audience where story_id = any (array[pg_temp.id('unexplained'), pg_temp.id('reshared')])), 2::bigint,
+  'one nobody stopped since is left alone');
 
 select * from finish();
 rollback;

@@ -10,9 +10,16 @@
 -- it, as before; set = only that account, and only while it has a role on that
 -- page. A bound share never passes to a new owner and ends with the account.
 --
+-- app.story_people.account_id does the same for a memory's teller. Someone who
+-- can open a story only through a bound share may add a memory to it from the
+-- page they claimed. The memory names the people in that story, so the page's
+-- helpers, who can't open the story, can't read or change the memory either.
+--
 -- What this can't undo: a story already widened by an earlier claim looks the
 -- same as one shared with the page on purpose, so those shares stay as they
 -- are. The teller's side can still end each one under "Who can see this".
+-- Shares left on the page someone called their own before are cleaned up where
+-- the same story is shared with their page now, or was and has been stopped.
 --
 -- Not changed, on purpose:
 --   * api.share_story, api.accept_story_invite and api.accept_story_invite_code
@@ -28,13 +35,161 @@
 --   api.list_stories, app.memories_follow_their_audience  20261212060100
 --   api.respond_request                      20261212060200
 --   app.erase_page_now                       20261213030101
+--   app.can_view_story                       20261031000000
+--   app.story_looked_after_by                20261212000100
+--   app.set_story_people                     20261212060100
+--   app.profile_json (storyCount only)       20261212020100
+--   app.memory_people_for                    20261213020103
+--   app.may_change_story                     20261213030102
 --   app.adopt_self                           20261213030102
 
 alter table app.story_audience add column if not exists account_id uuid references app.accounts (id) on delete cascade;
 create index if not exists story_audience_by_account on app.story_audience (account_id) where account_id is not null;
 
+-- Null = everyone who looks after the page, as before; only a memory's teller
+-- row is ever bound. No foreign key on purpose: when the account is gone the row
+-- must stay bound, or whoever looks after the page next could read the memory.
+alter table app.story_people add column if not exists account_id uuid;
+
 -- ---------------------------------------------------------------------------
--- Everyone who reads the table: a share counts for an account only if it is
+-- A memory's teller row can be bound to one account
+-- ---------------------------------------------------------------------------
+
+create or replace function app.can_view_story(p_account uuid, p_story uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from app.story_people sp
+    join app.profile_access pa on pa.profile_id = sp.profile_id and pa.account_id = p_account
+    where sp.story_id = p_story and (sp.account_id is null or sp.account_id = pa.account_id)
+  )
+$$;
+
+-- The one account a memory told from p_teller belongs to, or null for everyone
+-- who looks after that page. Null whenever they can all open the original: the
+-- page is in it, or it is shared with the page. Otherwise the account whose
+-- bound share reaches it, and once bound it stays so (share stopped, original
+-- erased, account closed): losing a story never shows its memories to more people.
+create function app.memory_teller_account(p_story uuid, p_teller uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select case when not (
+      exists (select 1 from app.story_people o where o.story_id = s.reply_to and o.profile_id = p_teller)
+      or exists (
+        select 1 from app.story_audience a
+        where a.story_id = s.reply_to and a.profile_id = p_teller and a.account_id is null))
+    then coalesce(
+      (select a.account_id from app.story_audience a where a.story_id = s.reply_to and a.profile_id = p_teller),
+      (select sp.account_id from app.story_people sp where sp.story_id = s.id and sp.profile_id = p_teller and sp.is_teller))
+  end
+  from app.stories s
+  where s.id = p_story and s.is_memory
+$$;
+
+-- For a bound teller only their own access counts. If they no longer look after
+-- the page (their account closed), it is as if nobody did: the memory keeps the
+-- people it has.
+create or replace function app.memory_people_for(p_story uuid, p_teller uuid) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  with tellers as (
+    select pa.account_id
+    from app.profile_access pa
+    cross join (select app.memory_teller_account(p_story, p_teller) as id) bound
+    where pa.profile_id = p_teller and (bound.id is null or bound.id = pa.account_id)
+  )
+  select case
+    -- The original was erased, or nobody looks after the teller's page any
+    -- more: the people it already had.
+    when s.reply_to is null or not exists (select 1 from tellers) then coalesce((
+      select array_agg(sp.profile_id) from app.story_people sp
+      where sp.story_id = s.id and not sp.is_teller), '{}')
+    -- The teller can still open the original: its people.
+    when exists (select 1 from tellers t where app.story_access(t.account_id, s.reply_to) is not null) then coalesce((
+      select array_agg(sp.profile_id) from app.story_people sp where sp.story_id = s.reply_to), '{}')
+    -- Otherwise no one: the memory stays with its teller.
+    else '{}'::uuid[]
+  end
+  from app.stories s
+  where s.id = p_story
+$$;
+
+create or replace function app.set_story_people(p_story uuid, p_teller uuid, p_others uuid[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  others uuid[] := p_others;
+  bound uuid;
+  m record;
+begin
+  if exists (select 1 from app.stories where id = p_story and is_memory) then
+    others := app.memory_people_for(p_story, p_teller);
+    bound := app.memory_teller_account(p_story, p_teller);
+  end if;
+  delete from app.story_people where story_id = p_story;
+  insert into app.story_people (story_id, profile_id, is_teller, account_id)
+  select p_story, p_teller, true, bound
+  union all
+  select p_story, id, false, null from unnest(others) id where id <> p_teller;
+  insert into app.story_involvement (story_id, profile_id)
+  select p_story, id from unnest(array_append(others, p_teller)) id
+  on conflict do nothing;
+  for m in
+    select r.id, (app.latest_content(r.id)).teller_profile_id as teller
+    from app.stories r where r.reply_to = p_story
+  loop
+    perform app.set_story_people(m.id, m.teller, '{}');
+  end loop;
+end $$;
+
+-- Someone who reads a memory through another page they look after can't change
+-- it by also helping with its teller's page.
+create or replace function app.may_change_story(p_actor uuid, p_story uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select not s.is_memory or (
+      app.role_for(p_actor, (app.latest_content(s.id)).teller_profile_id) is not null
+      and not exists (
+        select 1 from app.story_people sp
+        where sp.story_id = s.id and sp.is_teller and sp.account_id <> p_actor))
+    from app.stories s where s.id = p_story
+  ), false)
+$$;
+
+create or replace function app.story_looked_after_by(p_viewer uuid, p_story uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(n.name order by n.first_granted, n.name), '[]'::jsonb)
+  from (
+    select app.account_name(pa.account_id) as name, min(pa.granted_at) as first_granted
+    from app.story_people sp
+    join app.profile_access mine on mine.profile_id = sp.profile_id and mine.account_id = p_viewer
+    join app.profile_access pa on pa.profile_id = sp.profile_id and pa.account_id <> p_viewer
+    where sp.story_id = p_story and (sp.account_id is null or sp.account_id = pa.account_id)
+    group by pa.account_id
+  ) n
+  where n.name is not null
+$$;
+
+-- storyCount leaves out a memory the viewer can't open.
+create or replace function app.profile_json(p_viewer uuid, p_profile uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'id', p.id,
+    'name', p.name,
+    'bio', p.bio,
+    'label', (select label from app.relationship_labels where account_id = p_viewer and profile_id = p.id),
+    'role', pa.role,
+    'isGhost', not exists (select 1 from app.accounts a where a.self_profile_id = p.id),
+    'isSelf', exists (select 1 from app.accounts a where a.id = p_viewer and a.self_profile_id = p.id),
+    'storyCount', (
+      select count(*) from app.story_people sp
+      where sp.profile_id = p.id and (sp.account_id is null or app.can_view_story(p_viewer, sp.story_id))),
+    'isRemembered', p.remembered_at is not null,
+    'passedYear', p.passed_year
+  )
+  from app.profiles p
+  join app.profile_access pa on pa.profile_id = p.id and pa.account_id = p_viewer
+  where p.id = p_profile
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Everyone who reads app.story_audience: a share counts for an account only if it is
 -- not bound, or bound to that account.
 -- ---------------------------------------------------------------------------
 
@@ -98,7 +253,8 @@ begin
   where i.profile_id = p_profile
     and not exists (
       select 1 from app.story_people sp join app.profile_access pa on pa.profile_id = sp.profile_id
-      where sp.story_id = i.story_id and pa.account_id <> p_actor)
+      where sp.story_id = i.story_id and pa.account_id <> p_actor
+        and (sp.account_id is null or sp.account_id = pa.account_id))
     and not exists (
       select 1 from app.story_audience au join app.profile_access pa on pa.profile_id = au.profile_id
       where au.story_id = i.story_id and pa.account_id <> p_actor
@@ -181,7 +337,7 @@ begin
       where (exists (
           select 1 from app.story_people sp
           join app.profile_access pa on pa.profile_id = sp.profile_id and pa.account_id = $1
-          where sp.story_id = s.id)
+          where sp.story_id = s.id and (sp.account_id is null or sp.account_id = pa.account_id))
         or exists (
           select 1 from app.story_audience a
           join app.profile_access pa on pa.profile_id = a.profile_id and pa.account_id = $1
@@ -240,7 +396,7 @@ begin
       and (exists (
           select 1 from app.story_people sp
           join app.profile_access pa on pa.profile_id = sp.profile_id and pa.account_id = me
-          where sp.story_id = s.id)
+          where sp.story_id = s.id and (sp.account_id is null or sp.account_id = pa.account_id))
         or exists (
           select 1 from app.story_audience a
           join app.profile_access pa on pa.profile_id = a.profile_id and pa.account_id = me
@@ -324,6 +480,8 @@ end $$;
 -- the old one goes.
 create function app.finish_adoption(p_account uuid, p_old uuid, p_profile uuid) returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+  moved uuid[] := array(select story_id from app.story_audience where profile_id = p_old);
 begin
   if p_old is null or p_old = p_profile then return; end if;
   insert into app.story_audience (story_id, profile_id, added_by, added_at, account_id)
@@ -332,6 +490,12 @@ begin
   where profile_id = p_old and (account_id is null or account_id = p_account)
   on conflict do nothing;
   delete from app.story_audience where profile_id = p_old;
+  -- The old page no longer reaches those stories itself, so what it told about
+  -- them is theirs too, whoever may help with that page later.
+  update app.story_people sp set account_id = p_account
+  from app.stories s
+  where s.id = sp.story_id and s.is_memory and s.reply_to = any (moved)
+    and sp.profile_id = p_old and sp.is_teller;
   if not exists (select 1 from app.story_involvement where profile_id = p_old) then
     delete from app.profiles where id = p_old;
   end if;
@@ -347,12 +511,15 @@ language sql stable security definer set search_path = '' as $$
     where p.id = p_profile and lower(btrim(l.label)) = lower(btrim(p.name)))
 $$;
 
-create function app.name_page_after(p_account uuid, p_profile uuid) returns void
+-- The name on the page they called their own until now is the one they gave in
+-- full. Call before app.finish_adoption, which can delete that page.
+create function app.name_page_after(p_account uuid, p_old uuid, p_profile uuid) returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+  own_name text := coalesce(
+    (select name from app.profiles where id = p_old), (select display_name from app.accounts where id = p_account));
 begin
-  update app.profiles p set name = a.display_name
-  from app.accounts a
-  where a.id = p_account and p.id = p_profile and p.name <> a.display_name;
+  update app.profiles set name = own_name where id = p_profile and name <> own_name;
   if found then perform app.audit(p_account, 'profile.updated', p_profile); end if;
 end $$;
 
@@ -388,8 +555,8 @@ begin
     old_page := app.adopt_self(me, o.profile_id);
   end if;
   perform app.give_profile(o.profile_id, o.from_account, me, o.keep_sender);
+  if nickname then perform app.name_page_after(me, old_page, o.profile_id); end if;
   if o.kind = 'claim' then perform app.finish_adoption(me, old_page, o.profile_id); end if;
-  if nickname then perform app.name_page_after(me, o.profile_id); end if;
 end $$;
 
 create or replace function api.respond_request(p_request uuid, p_approve boolean, p_keep_me boolean default true) returns void
@@ -410,8 +577,8 @@ begin
       nickname := app.page_name_is_only_a_label(me, r.profile_id);
       old_page := app.adopt_self(r.from_account, r.profile_id);
       perform app.give_profile(r.profile_id, me, r.from_account, coalesce(p_keep_me, true));
+      if nickname then perform app.name_page_after(r.from_account, old_page, r.profile_id); end if;
       perform app.finish_adoption(r.from_account, old_page, r.profile_id);
-      if nickname then perform app.name_page_after(r.from_account, r.profile_id); end if;
     elsif app.role_for(r.from_account, r.profile_id) is not null then
       perform app.invalid('They already help look after ' || app.display_name(me, r.profile_id) || '.');
     else
@@ -429,21 +596,33 @@ begin
   where id = r.id;
 end $$;
 
--- Doubles left by past claims (SEC-4): the story is shared with someone's own
--- page and also with the page they called their own before. Shares are only
--- ever made with a page its person calls their own, so the second one was
--- meant for the same person. Only pages they made and never handed over.
-delete from app.story_audience other
-using app.story_audience own, app.accounts acc, app.profile_access pa, app.profiles p
-where own.story_id = other.story_id
-  and own.profile_id = acc.self_profile_id
-  and other.profile_id <> own.profile_id
-  and pa.profile_id = other.profile_id and pa.account_id = acc.id and pa.role = 'owner'
-  and p.id = other.profile_id and p.created_by = acc.id
-  and not exists (select 1 from app.accounts x where x.self_profile_id = other.profile_id)
-  and not exists (
-    select 1 from app.audit_events e
-    where e.action = 'ownership.transferred' and e.profile_id = other.profile_id);
+-- What past claims left behind (SEC-4): a share with the page someone called
+-- their own before, next to the one with their own page now. Shares are only
+-- ever made with a page its person calls their own, so it was meant for the same
+-- person. It goes when the story is shared with their own page as well, or when
+-- that share has been stopped since: whoever stopped it meant to end both. Only
+-- pages they made and never handed over. A function so that it can be tested.
+create function app.end_leftover_shares() returns void
+language sql security definer set search_path = '' as $$
+  delete from app.story_audience other
+  using app.accounts acc, app.profile_access pa, app.profiles p
+  where acc.self_profile_id <> other.profile_id
+    and pa.profile_id = other.profile_id and pa.account_id = acc.id and pa.role = 'owner'
+    and p.id = other.profile_id and p.created_by = acc.id
+    and not exists (select 1 from app.accounts x where x.self_profile_id = other.profile_id)
+    and not exists (
+      select 1 from app.audit_events e
+      where e.action = 'ownership.transferred' and e.profile_id = other.profile_id)
+    and (
+      exists (
+        select 1 from app.story_audience own
+        where own.story_id = other.story_id and own.profile_id = acc.self_profile_id)
+      or exists (
+        select 1 from app.audit_events e
+        where e.action = 'story.unshared' and e.story_id = other.story_id
+          and e.profile_id = acc.self_profile_id and e.at >= other.added_at))
+$$;
+select app.end_leftover_shares();
 
 -- ---------------------------------------------------------------------------
 -- SEC-2: only the teller's side, or the account that wrote the story, adds a
