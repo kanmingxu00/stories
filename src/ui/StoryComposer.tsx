@@ -62,6 +62,7 @@ export function StoryComposer({
   tellerFixed = false,
   connections = [],
   onDirtyChange,
+  onDraftChange,
 }: {
   /** A question to answer, shown above the story; never put into the story itself. */
   prompt?: string;
@@ -86,6 +87,8 @@ export function StoryComposer({
   connections?: ComposerConnection[];
   /** Told whether there are words to lose (a title or story changed from the start), so a sheet can ask before closing. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Told everything in it whenever it changes, so the Write tab can carry a story on when a link arrives (NEW-1). */
+  onDraftChange?: (draft: ComposerInitial) => void;
 }) {
   const t = useTheme();
   const [teller, setTeller] = useState<string | null>(initial.tellerProfileId);
@@ -104,6 +107,10 @@ export function StoryComposer({
   const body = serialize(plain, mentions);
   const dirty = title.trim() !== initial.title.trim() || plain.trim() !== initial.plain.trim();
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
+  useEffect(
+    () => onDraftChange?.({ tellerProfileId: teller, title, plain, mentions, occurred }),
+    [teller, title, plain, mentions, occurred, onDraftChange],
+  );
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   // A memory is already about the story's people, so it needs no mention (ACT-04).
   if (replyTo) delete errors.mentions;

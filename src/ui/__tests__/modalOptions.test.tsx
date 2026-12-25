@@ -20,8 +20,8 @@ beforeEach(() => {
   mockCanGoBack = true;
 });
 
-async function renderHeaderLeft(title: string) {
-  const options = modalOptions(title);
+async function renderHeaderLeft(title: string, closeWord?: string) {
+  const options = modalOptions(title, closeWord);
   expect(options.presentation).toBe('modal');
   expect(options.title).toBe(title);
   const headerLeft = options.headerLeft as (props: object) => ReactElement;
@@ -47,6 +47,14 @@ describe('modal sheets', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(mockBack).not.toHaveBeenCalled();
     expect(mockReplace).toHaveBeenCalledWith('/');
+  });
+
+  it('US-A11Y-02 a sheet with nothing to save says Done', async () => {
+    await renderHeaderLeft('', 'Done');
+    expect(screen.queryByText('Cancel')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByTestId('modal-cancel')).toBeTruthy();
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
   it('US-A11Y-02 Cancel is at least 44 pt tall', async () => {

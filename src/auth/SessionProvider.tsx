@@ -1,23 +1,29 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useApis } from '@/api/ApiProvider';
 import type { Me } from '@/api/contract';
-import { useMe } from '@/api/hooks';
+import { useMe, useRefreshWhenApproved } from '@/api/hooks';
+
+import { forgetPendingInvite } from './pendingInvite';
 
 /**
  * Sign-in state. `status` drives routing:
  *   loading -> splash, signedOut -> sign-in, needsOnboarding -> name entry, ready -> app,
- *   error -> couldn't load the account (offline); retry,
+ *   error -> couldn't reach the server for the session or the account; retry
+ *            (someone with no signal is never shown sign-in, REL-5),
  *   closing -> the account is set to close: only "Keep my account" or sign out.
  */
 type Session =
   | { status: 'loading' }
-  | { status: 'error'; message: string; retry: () => void }
+  | { status: 'error'; message: string; retry: () => void; retrying: boolean }
   | { status: 'signedOut' }
   | { status: 'needsOnboarding'; userId: string }
   | { status: 'ready'; userId: string; me: Me }
   | { status: 'closing'; userId: string; me: Me };
+
+/** How long the app stays on its opening screen before it says it can't reach the server. */
+const PATIENCE_MS = 5_000;
 
 const SessionContext = createContext<Session>({ status: 'loading' });
 
@@ -25,32 +31,84 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { auth } = useApis();
   const client = useQueryClient();
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
+  /** Set while nobody can say who is signed in: the session is here but couldn't be refreshed. */
+  const [unreachable, setUnreachable] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const known = useRef<string | null | undefined>(undefined);
+  /** Counts questions, so an answer overtaken by a newer one is ignored. */
+  const question = useRef(0);
+  const patience = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const stopAsking = useCallback(() => {
+    question.current += 1;
+    clearTimeout(patience.current);
+  }, []);
+
+  const settle = useCallback(
+    (id: string | null) => {
+      stopAsking();
+      if (known.current !== id) {
+        // A different (or no) user: drop everything cached for the previous one,
+        // and an invite that was waiting for them.
+        client.clear();
+        if (known.current) void forgetPendingInvite();
+      }
+      known.current = id;
+      setUnreachable(null);
+      setAsking(false);
+      setUserId(id);
+    },
+    [client, stopAsking],
+  );
+
+  const ask = useCallback(() => {
+    stopAsking();
+    const mine = question.current;
+    const failed = (message: string) => {
+      if (mine !== question.current) return;
+      clearTimeout(patience.current);
+      setUnreachable(message);
+      setAsking(false);
+    };
+    // An answer that comes after this still counts.
+    patience.current = setTimeout(() => failed("Can't reach the server. Check your connection."), PATIENCE_MS);
+    auth.currentUserId().then(
+      (id) => {
+        if (mine === question.current) settle(id);
+      },
+      (e: Error) => failed(e.message),
+    );
+  }, [auth, settle, stopAsking]);
 
   useEffect(() => {
-    let active = true;
-    auth.currentUserId().then((id) => active && setUserId(id));
-    const unsubscribe = auth.onChange((id) => {
-      setUserId((prev) => {
-        // A different (or no) user: drop everything cached for the previous one.
-        if (prev !== id) client.clear();
-        return id;
-      });
-    });
+    ask();
+    const unsubscribe = auth.onChange(settle);
     return () => {
-      active = false;
+      stopAsking();
       unsubscribe();
     };
-  }, [auth, client]);
+  }, [auth, ask, settle, stopAsking]);
 
   const me = useMe(Boolean(userId));
+  useRefreshWhenApproved(Boolean(userId && me.data && !me.data.closesAfter));
 
   let session: Session;
-  if (userId === undefined || (userId && me.isPending)) session = { status: 'loading' };
+  if (userId === undefined && unreachable)
+    session = {
+      status: 'error',
+      message: unreachable,
+      retry: () => {
+        setAsking(true);
+        ask();
+      },
+      retrying: asking,
+    };
+  else if (userId === undefined || (userId && me.isPending)) session = { status: 'loading' };
   else if (!userId) session = { status: 'signedOut' };
   // Only when the account never loaded: a failed background refresh (no signal on
   // coming back to the app) keeps what is on screen, drafts included (CL-1).
   else if (me.isError && me.data === undefined)
-    session = { status: 'error', message: me.error.message, retry: () => void me.refetch() };
+    session = { status: 'error', message: me.error.message, retry: () => void me.refetch(), retrying: me.isFetching };
   else if (!me.data) session = { status: 'needsOnboarding', userId };
   else if (me.data.closesAfter) session = { status: 'closing', userId, me: me.data };
   else session = { status: 'ready', userId, me: me.data };

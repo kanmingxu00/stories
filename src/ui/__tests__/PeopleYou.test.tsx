@@ -10,7 +10,7 @@ const mockProfiles: { current: ProfileSummary[] } = { current: [] };
 const mockCreate = jest.fn();
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), dismiss: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canDismiss: () => true, dismissAll: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({}),
 }));
