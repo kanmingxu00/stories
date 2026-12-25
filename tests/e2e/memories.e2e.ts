@@ -62,11 +62,13 @@ describe('MEMORY: a memory stays with its teller', () => {
   });
 
   it('US-OFFLINE-06: adding the same memory twice adds one', async () => {
-    const original = await alex.api.createStory(draft(alex.selfId, `${tok('Dad', dad)} kept bees.`, { title: 'Bees' }));
+    const bea = await alex.api.createProfile({ name: 'Bea Rivera', label: 'Aunt Bea' });
+    await addHelper(alex, bea, sam);
+    const original = await alex.api.createStory(draft(alex.selfId, `${tok('Aunt Bea', bea)} kept bees.`, { title: 'Bees' }));
     const memory = { ...draft(sam.selfId, 'I was stung twice.'), replyTo: original, saveKey: randomUUID() };
     const first = await sam.api.createStory(memory);
     expect(await sam.api.createStory(memory)).toBe(first);
     expect((await alex.api.listMemories(original)).map((m) => m.id)).toEqual([first]);
-    expect(new Set(await peopleOf(sam, first))).toEqual(new Set([sam.selfId, alex.selfId, dad]));
+    expect(new Set(await peopleOf(sam, first))).toEqual(new Set([sam.selfId, alex.selfId, bea]));
   });
 });
