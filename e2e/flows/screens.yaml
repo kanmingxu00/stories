@@ -33,10 +33,16 @@ name: Stories screens
 - tapOn: "Ask about June Rivera"
 - extendedWaitUntil:
     visible:
-      id: "send-ask"
+      id: "modal-cancel"
     timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 04-ask
 # Nothing is chosen for them (NEW-8).
+- scrollUntilVisible:
+    element: "Let me help look after them"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn: "Let me help look after them"
 - runFlow:
     file: common/focus.yaml
@@ -44,6 +50,12 @@ name: Stories screens
       ID: ask-note
 - inputText: "I'm her granddaughter"
 - runFlow: common/dismiss_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "send-ask"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "send-ask"
 - scrollUntilVisible:
@@ -195,8 +207,7 @@ name: Stories screens
 - tapOn:
     id: "person-settings"
 - extendedWaitUntil:
-    visible:
-      id: "page-label"
+    visible: "Settings for .*"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 57-person-settings
@@ -210,7 +221,7 @@ name: Stories screens
     id: "give-profile"
 - extendedWaitUntil:
     visible:
-      id: "give-email"
+      id: "modal-cancel"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 20-give
@@ -220,12 +231,17 @@ name: Stories screens
 - tapOn:
     point: "9%,9%"
 - waitForAnimationToEnd
+# To the top, then down: at large text a swipe up can go straight past the button.
+- scrollUntilVisible:
+    element: "Walter Rivera"
+    visibilityPercentage: 30
+    timeout: 60000
+    direction: UP
 - scrollUntilVisible:
     element:
       id: "make-book"
     visibilityPercentage: 30
     timeout: 60000
-    direction: UP
     centerElement: true
 - tapOn:
     id: "make-book"
@@ -299,7 +315,7 @@ name: Stories screens
       ITEM: "Edit story"
 - extendedWaitUntil:
     visible:
-      id: "story-body"
+      id: "modal-cancel"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 24-edit
@@ -335,16 +351,22 @@ name: Stories screens
     env:
       TAB: Write
 - extendedWaitUntil:
-    visible:
-      id: "about-more"
+    visible: "Write a story"
     timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 25-create
 # Who it is about, in the list that opens from "Someone else".
+- scrollUntilVisible:
+    element:
+      id: "about-more"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "about-more"
 - extendedWaitUntil:
     visible:
-      id: "picker-name"
+      id: "picker-cancel"
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 53-person-picker
@@ -424,10 +446,13 @@ name: Stories screens
 - takeScreenshot: 52-draft-list
 - tapOn:
     id: "draft-open-0"
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "draft-restored"
-    timeout: 15000
+    direction: UP
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - waitForAnimationToEnd
 - takeScreenshot: 51-draft-restored
 # T1 end: right after saving, then delete it (confirmation and deleted state).
@@ -468,6 +493,11 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: Search
+- scrollUntilVisible:
+    element: "Dad(, .*)?"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn: "Dad(, .*)?"
 - tapOn:
     id: "person-settings"
@@ -546,6 +576,12 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 31-claim-card
+- scrollUntilVisible:
+    element:
+      id: "claim-no"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "claim-no"
 - scrollUntilVisible:
@@ -630,17 +666,29 @@ name: Stories screens
     env:
       ID: story-body
 - inputText: "@Pri"
-# At large text the row of names above the keyboard goes past the edge.
-- repeat:
-    while:
+- waitForAnimationToEnd
+# At large text the row of names above the keyboard goes past the edge: swipe
+# until "Someone else" shows, then once more, as its edge alone can't be tapped.
+- runFlow:
+    when:
       notVisible:
         id: "mention-more"
-    times: 4
     commands:
+      - repeat:
+          while:
+            notVisible:
+              id: "mention-more"
+          times: 4
+          commands:
+            - swipe:
+                from:
+                  id: "mention-row"
+                direction: LEFT
       - swipe:
           from:
             id: "mention-row"
           direction: LEFT
+      - waitForAnimationToEnd
 - tapOn:
     id: "mention-more"
 - scrollUntilVisible:
@@ -658,6 +706,14 @@ name: Stories screens
     env:
       ID: story-body
 - inputText: "swam all the way across the lake."
+# At large text the title is a long way below the keyboard, and a swipe that
+# starts on a filled Story field moves its words, not the page (and brings the
+# keyboard back), so swipe from under it first.
+- runFlow: common/dismiss_composer_keyboard.yaml
+- swipe:
+    start: "50%,68%"
+    end: "50%,25%"
+- waitForAnimationToEnd
 - runFlow:
     file: common/focus.yaml
     env:
@@ -711,7 +767,9 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: Write
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       id: "about-more"
-    timeout: 15000
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true

@@ -20,9 +20,10 @@ name: Stories screens without a signal
 - tapOn:
     id: "picker-person-0"
 - extendedWaitUntil:
-    visible:
-      id: "about-selected-0"
+    notVisible:
+      id: "picker-cancel"
     timeout: 10000
+- waitForAnimationToEnd
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

@@ -4,6 +4,8 @@
 # bar, only the first step is needed.
 appId: host.exp.Exponent
 ---
+# After typing, the keyboard and its bar are still moving: a tap too soon misses.
+- waitForAnimationToEnd
 - runFlow:
     when:
       notVisible:
@@ -11,6 +13,15 @@ appId: host.exp.Exponent
     commands:
       - pressKey: Enter
       - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    commands:
+      - tapOn:
+          id: "composer-keyboard-done"
+      - waitForAnimationToEnd
+# The tap can still miss a bar that moved: once more if it is there.
 - runFlow:
     when:
       visible:
