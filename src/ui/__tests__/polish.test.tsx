@@ -27,6 +27,7 @@ const mockAsk: { current: Record<string, unknown> } = { current: {} };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), canGoBack: () => true },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => mockParams.current,
 }));
 

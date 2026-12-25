@@ -30,6 +30,7 @@ jest.mock('expo-router', () => ({
     back: jest.fn(),
     setParams: jest.fn(),
   },
+  Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams.current,
   usePreventRemove: (prevent: boolean, callback: Prevent['callback']) => {
     mockPrevent.current = { prevent, callback };
