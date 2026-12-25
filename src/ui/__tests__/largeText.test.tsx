@@ -213,3 +213,15 @@ describe('buttons at large text', () => {
     spy.mockRestore();
   });
 });
+
+describe('US-A11Y-01: sections with an action at large text', () => {
+  it('the action lines up under the title once they stack', async () => {
+    mockFontScale(3);
+    await render(
+      <SectionHeader title="Stories" action={<Button small kind="ghost" align="end" label="Sort and filter" onPress={() => {}} />} />,
+    );
+    const s = StyleSheet.flatten(screen.getByRole('button', { name: 'Sort and filter' }).props.style);
+    expect(s.marginLeft).toBe(-16);
+    expect(s.marginRight).toBeUndefined();
+  });
+});

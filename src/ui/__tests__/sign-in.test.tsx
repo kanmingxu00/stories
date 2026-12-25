@@ -11,6 +11,8 @@ const mockAuth = {
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
 jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ auth: mockAuth }) }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -27,6 +29,7 @@ async function toCodeStep() {
 
 beforeEach(async () => {
   await takePendingInvite();
+  mockPush.mockReset();
   mockAuth.sendCode.mockReset().mockResolvedValue(undefined);
   mockAuth.verifyCode.mockReset().mockResolvedValue(undefined);
 });
@@ -87,5 +90,37 @@ describe('SignInScreen with an invite waiting', () => {
     await render(<SignInScreen />);
     expect(await screen.findByText('Keep the stories of the people you love.')).toBeOnTheScreen();
     expect(screen.queryByText(WAITING)).toBeNull();
+  });
+});
+
+describe('US-INVITE-03: a code from a message has a place on the first screen (NEW-6)', () => {
+  it('"Someone sent me a code" opens the code screen and promises no story', async () => {
+    await render(<SignInScreen />);
+    const button = screen.getByTestId('have-a-code');
+    expect(button).toHaveTextContent('Someone sent me a code');
+    await fireEvent.press(button);
+    expect(mockPush).toHaveBeenCalledWith('/invite/code');
+    expect(screen.queryByText(/shared a story/)).toBeNull();
+  });
+
+  it('says "Change code" once one is waiting', async () => {
+    await rememberInviteCode('K7QM-3XTP');
+    await render(<SignInScreen />);
+    expect(await screen.findByText("Sign in and we'll check your code.")).toBeOnTheScreen();
+    expect(screen.getByTestId('have-a-code')).toHaveTextContent('Change code');
+  });
+
+  it('is not offered when a link is already waiting', async () => {
+    await rememberInvite('a'.repeat(64));
+    await render(<SignInScreen />);
+    expect(await screen.findByText(/Someone shared a story with you/)).toBeOnTheScreen();
+    expect(screen.queryByTestId('have-a-code')).toBeNull();
+  });
+
+  it('US-A11Y-04: the second step asks for the code from your email, and offers no other code', async () => {
+    await toCodeStep();
+    expect(screen.getByLabelText('Code from your email')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Code')).toBeNull();
+    expect(screen.queryByTestId('have-a-code')).toBeNull();
   });
 });

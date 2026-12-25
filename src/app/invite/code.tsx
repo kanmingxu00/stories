@@ -9,8 +9,8 @@ import { Button, Field, Screen, Text } from '@/ui/components';
 /**
  * ACT-R4-01: the short code from an invite message, typed after installing
  * (owner decision 2026-12-13). Case, dashes and spaces don't matter. Set up:
- * accept it and open the story. Before the name step: keep it on the device
- * like a link, and it opens once the account is ready. The server decides
+ * accept it and open the story. Signed out, or before the name step: keep it on
+ * the device like a link, and it opens once the account is ready. The server decides
  * everything and says one neutral sentence when a code doesn't work.
  */
 export default function InviteCodeScreen() {
@@ -27,7 +27,7 @@ export default function InviteCodeScreen() {
     setError(null);
     if (session.status !== 'ready') {
       await rememberInviteCode(typed);
-      router.dismissTo('/welcome');
+      router.dismissTo(session.status === 'signedOut' ? '/sign-in' : '/welcome');
       return;
     }
     setBusy(true);

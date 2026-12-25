@@ -99,15 +99,24 @@ describe('US-INVITE-01 the code screen', () => {
     expect(acceptLink).not.toHaveBeenCalled();
     expect(await acceptPendingInvite(acceptLink, open, jest.fn(), acceptCode)).toBe(false);
   });
+
+  it('US-INVITE-03 signed out: keeps the code on the device and goes back to sign in, asking the server nothing', async () => {
+    mockSession.current = { status: 'signedOut' };
+    await render(<InviteCodeScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Code'), 'k7qm-3xtp');
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/sign-in'));
+    expect(mockAcceptCode).not.toHaveBeenCalled();
+    expect(await takePendingInvite()).toBe('code:K7QM3XTP');
+  });
 });
 
 describe('US-INVITE-01 the share message', () => {
-  it('says how to get the app and gives the code, with no story text and no URL other than stories://', () => {
+  // The exact sentence is pinned beside inviteMessage, in src/auth/__tests__.
+  it('gives the link and the code, with no story text and no URL other than stories://', () => {
     const message = inviteMessage(TOKEN, 'K7QM-3XTP');
-    expect(message).toBe(
-      `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
-        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
-    );
+    expect(message).toContain(`open this link: stories://invite/${TOKEN}. `);
+    expect(message).toMatch(/K7QM-3XTP\.$/);
     const urls = message.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? [];
     expect(urls).toEqual([`stories://invite/${TOKEN}.`]);
     expect(message).not.toMatch(/https?:/);

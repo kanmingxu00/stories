@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -80,13 +81,23 @@ export default function SignInScreen() {
             onSubmitEditing={sendCode}
           />
           <Button testID="send-code" label={busy ? 'Sending…' : 'Email me a code'} onPress={sendCode} disabled={busy || !EMAIL.test(email.trim())} />
+          {/* The message with an invite code sends people here first (NEW-6). The code waits on
+              this phone and is only checked after sign-in, so nothing here promises a story. */}
+          {inviteWaiting === 'link' ? null : (
+            <Button
+              testID="have-a-code"
+              kind="ghost"
+              label={inviteWaiting === 'code' ? 'Change code' : 'Someone sent me a code'}
+              onPress={() => router.push('/invite/code')}
+            />
+          )}
         </View>
       ) : (
         <View style={{ gap: space.lg }}>
           <Text>We sent a 6-digit code to {email.trim()}.</Text>
           <Field
             testID="code"
-            label="Code"
+            label="Code from your email"
             autoFocus
             value={code}
             onChangeText={onCodeChange}

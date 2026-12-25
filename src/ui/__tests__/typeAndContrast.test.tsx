@@ -5,7 +5,7 @@ import { StyleSheet } from 'react-native';
 
 import { Button, Field } from '@/ui/components';
 import { TAB_BAR_FALLBACK, screenBottomPadding } from '@/ui/insets';
-import { palettes, space, type } from '@/ui/theme';
+import { maxFontScale, palettes, space, type } from '@/ui/theme';
 
 const lum = (hex: string) => {
   const [r, g, b] = [1, 3, 5]
@@ -29,6 +29,11 @@ describe('US-A11Y-01: meaningful text is at least 15 pt and not in capitals', ()
     expect(type.caption.lineHeight).toBeGreaterThanOrEqual(20);
     expect(type.overline.fontSize).toBeGreaterThanOrEqual(15);
     expect('letterSpacing' in type.overline).toBe(false);
+  });
+
+  it('a story being read is larger than the text around it and stops growing at about 53 pt', () => {
+    expect(type.reading).toMatchObject({ fontFamily: type.body.fontFamily, fontSize: 19, lineHeight: 30 });
+    expect(maxFontScale.reading).toBe(2.8);
   });
 
   it('a field label is shown as written, not in capitals', async () => {
@@ -71,6 +76,23 @@ describe('US-A11Y-03: input edges and disabled buttons', () => {
     const p = palettes[scheme];
     expect(ratio(p.inputBorder, p.background)).toBeGreaterThanOrEqual(3);
     expect(ratio(p.inputBorder, p.surface)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['light', 'dark'] as const)('a switch that is on stands out from its white thumb and the page (%s)', (scheme) => {
+    const p = palettes[scheme];
+    for (const other of ['#FFFFFF', p.background, p.surface]) expect(ratio(p.switchTrack, other)).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(['light', 'dark'] as const)('words on the page, on cards and in the option track are at least 4.5:1 (%s)', (scheme) => {
+    const p = palettes[scheme];
+    for (const [a, b] of [
+      [p.accent, p.background],
+      [p.accent, p.surface],
+      [p.danger, p.background],
+      [p.danger, p.surface],
+      [p.textMuted, p.surface],
+      [p.textMuted, p.surfaceSunken],
+    ]) expect(ratio(a, b)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('a field draws its edge with inputBorder', async () => {
