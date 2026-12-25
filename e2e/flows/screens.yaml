@@ -185,6 +185,11 @@ name: Stories screens
     file: common/focus.yaml
     env:
       ID: search-field
+# The tap can leave the cursor inside the word, so use the field's own clear
+# button; erasing is for when it has no name.
+- tapOn:
+    text: "Clear text"
+    optional: true
 - eraseText: 20
 - runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
@@ -462,6 +467,7 @@ name: Stories screens
     visible:
       id: "saved-note"
     timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 36-story-just-saved
 - runFlow:
     file: common/story_menu.yaml
