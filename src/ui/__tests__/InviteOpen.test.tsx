@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
@@ -26,6 +27,7 @@ jest.mock('@/api/hooks', () => ({ useAcceptStoryInvite: () => ({ mutateAsync: mo
 const offline = new ApiError('network', "Can't reach the server. Check your connection.");
 const JUST_NOW = "We couldn't open your story just now.";
 let comeBack: (() => void) | undefined;
+const savedOnPhone = async () => JSON.parse((await AsyncStorage.getItem('stories.pendingInvite')) ?? 'null') as unknown;
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
 beforeEach(async () => {
@@ -90,18 +92,72 @@ describe('US-INVITE-03 an invite opened while signed in, with no signal', () => 
     expect(await peekPendingInvite()).toBe('tok');
   });
 
-  it('US-INVITE-03 coming back to the app tries once, even with the root trying too, and opens one story', async () => {
+  it.each(['root first', 'screen first'])('US-INVITE-03 coming back to the app tries once, even with the root trying too (%s)', async (order) => {
     await openOffline();
-    mockAccept.mockResolvedValue('s1');
+    mockAccept.mockClear().mockResolvedValue('s1');
     const rootOpens = jest.fn();
+    // What useWaitingInvite does on the same event.
+    const root = () => void acceptPendingInvite(mockAccept, rootOpens, jest.fn());
     await act(async () => {
-      // What useWaitingInvite does on the same event.
-      void acceptPendingInvite(mockAccept, rootOpens, jest.fn());
+      if (order === 'root first') root();
       comeBack!();
+      if (order === 'screen first') root();
     });
     await settle();
+    expect(mockAccept).toHaveBeenCalledTimes(1);
     expect(rootOpens).not.toHaveBeenCalled();
     expect(mockReplace.mock.calls).toEqual([['/story/s1']]);
+    expect(await peekPendingInvite()).toBeNull();
+  });
+
+  it('US-INVITE-03 is on the phone from the first try, so leaving during it loses nothing', async () => {
+    let drop: (e: Error) => void = () => {};
+    mockAccept.mockReturnValueOnce(new Promise((_, reject) => (drop = reject)));
+    const view = await render(<InviteScreen />);
+    await settle();
+    expect(mockAccept).toHaveBeenCalledTimes(1);
+    expect(await savedOnPhone()).toMatchObject({ token: 'tok' });
+    // While it is being tried here, the root doesn't try it too.
+    expect(await acceptPendingInvite(mockAccept, jest.fn(), jest.fn())).toBe(false);
+    await view.unmount();
+    await act(async () => drop(offline));
+    await settle();
+    expect(await peekPendingInvite()).toBe('tok');
+    // And the root is free to try it when the app comes back.
+    const rootOpens = jest.fn();
+    mockAccept.mockResolvedValueOnce('s1');
+    expect(await acceptPendingInvite(mockAccept, rootOpens, jest.fn())).toBe(true);
+    await settle();
+    expect(rootOpens).toHaveBeenCalledWith('s1');
+  });
+
+  it('US-INVITE-03 a try that fails again keeps the date it was first kept, and never leaves the phone', async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const first = Date.now() - 20 * DAY;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(first);
+    await rememberInvite('tok');
+    now.mockRestore();
+    const removed = jest.spyOn(AsyncStorage, 'removeItem');
+    removed.mockClear();
+    await openOffline();
+    mockAccept.mockRejectedValueOnce(offline);
+    await act(async () => comeBack!());
+    await settle();
+    expect(mockAccept).toHaveBeenCalledTimes(2);
+    expect(removed).not.toHaveBeenCalled();
+    expect(await savedOnPhone()).toEqual({ token: 'tok', savedAt: first });
+  });
+
+  it('US-AUTH-03 signing out during a try keeps nothing for the next account, whatever the answer', async () => {
+    let drop: (e: Error) => void = () => {};
+    mockAccept.mockReturnValueOnce(new Promise((_, reject) => (drop = reject)));
+    await render(<InviteScreen />);
+    await settle();
+    // Forgotten first; the screen hears about the session a moment later.
+    await forgetPendingInvite();
+    await act(async () => drop(offline));
+    await settle();
+    expect(await peekPendingInvite()).toBeNull();
   });
 
   it('US-INVITE-07 a refusal after that ends it: nothing is kept', async () => {

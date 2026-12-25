@@ -4,7 +4,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 
 import { ApiError } from '@/api/contract';
 import { useAcceptStoryInvite } from '@/api/hooks';
-import { forgetPendingInvite, peekPendingInvite, rememberInvite } from '@/auth/pendingInvite';
+import { forgetInvite, holdInviteTry, type InviteTry, peekPendingInvite, rememberInvite } from '@/auth/pendingInvite';
 import { useSession } from '@/auth/SessionProvider';
 import { Button, EmptyState, Screen } from '@/ui/components';
 import { space } from '@/ui/theme';
@@ -12,27 +12,14 @@ import { space } from '@/ui/theme';
 /** The server's own answers. Anything else (no signal, an outage) says nothing about the invite (REL-7). */
 const isRefusal = (e: unknown) => e instanceof ApiError && ['invalid', 'forbidden', 'not_found'].includes(e.kind);
 
-const isWaiting = async (token: string) => (await peekPendingInvite()) === token;
-
-/**
- * If this invite is already waiting on the phone, the root navigator may be
- * trying it too. Forgetting drops that try, so the story opens once; it is put
- * straight back, because there is no answer yet.
- */
-async function takeOver(token: string) {
-  if (!(await isWaiting(token))) return;
-  await forgetPendingInvite();
-  await rememberInvite(token);
-}
-
 /**
  * stories://invite/<token> (ACT-02). Signed in and set up: accept it and open
  * the story. Otherwise keep the token on the device (30 days) and go to sign-in; the root
  * navigator accepts it once the account is ready. Nothing about the story is
  * shown before then: reading needs an account.
  *
- * With no answer from the server the invite is kept on the device too, and can
- * be tried again here, or later by the root navigator (REL-7).
+ * The invite is kept on the device until the server answers, so with no answer
+ * it can be tried again here, or later by the root navigator (REL-7).
  */
 export default function InviteScreen() {
   const { token } = useLocalSearchParams<{ token: string }>();
@@ -43,19 +30,22 @@ export default function InviteScreen() {
   const [noAnswer, setNoAnswer] = useState<string | null>(null);
   const started = useRef<string | null>(null);
   const wasReady = useRef(false);
-  /** The try under way. An answer to any other is ignored: they left, or signed out. */
-  const current = useRef<object | null>(null);
+  /** The latest try. Its answer is ignored once it isn't active: they left, or signed out. */
+  const current = useRef<InviteTry | null>(null);
   const userId = session.status === 'ready' ? session.userId : null;
 
   const open = useCallback(
     (link: string) => {
-      const mine = {};
+      const mine = holdInviteTry();
       current.current = mine;
       const run = async (): Promise<() => void> => {
-        await takeOver(link);
-        // Answered: nothing left to keep. Not if they chose Later: it opens when the app comes back.
+        // On the phone before the first try, in case they leave or iOS ends the app during it.
+        // One already waiting stays as it is: this one with its date, or an older one.
+        const waiting = await peekPendingInvite();
+        if (!waiting && mine.active()) await rememberInvite(link);
+        // Answered: nothing left to keep. Not if they left or chose Later: it opens when the app comes back.
         const answered = async () => {
-          if (current.current === mine && (await isWaiting(link))) await forgetPendingInvite();
+          if (mine.active()) await forgetInvite(link);
         };
         try {
           const storyId = await accept(link);
@@ -67,13 +57,13 @@ export default function InviteScreen() {
             await answered();
             return () => setRefused(message);
           }
-          if (current.current === mine) await rememberInvite(link);
+          if ((await peekPendingInvite()) !== link && mine.active()) await rememberInvite(link);
           return () => setNoAnswer(message);
         }
       };
       void run().then((show) => {
-        if (current.current !== mine) return;
-        current.current = null;
+        if (!mine.active()) return;
+        mine.release();
         show();
       });
     },
@@ -86,7 +76,7 @@ export default function InviteScreen() {
     if (started.current === visit) return;
     if (session.status === 'signedOut' || session.status === 'needsOnboarding') {
       started.current = visit;
-      current.current = null;
+      current.current?.release();
       const next = session.status === 'signedOut' ? '/sign-in' : '/welcome';
       if (wasReady.current) {
         // Signed out with this open: signing out forgets an invite, so it isn't kept for the next account.
@@ -104,7 +94,7 @@ export default function InviteScreen() {
 
   useEffect(
     () => () => {
-      current.current = null;
+      current.current?.release();
     },
     [],
   );
@@ -114,7 +104,7 @@ export default function InviteScreen() {
   useEffect(() => {
     if (!waiting || !token) return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && !current.current) open(token);
+      if (state === 'active' && !current.current?.active()) open(token);
     });
     return () => sub.remove();
   }, [waiting, token, open]);
@@ -152,7 +142,7 @@ export default function InviteScreen() {
                 kind="ghost"
                 label="Later"
                 onPress={() => {
-                  current.current = null;
+                  current.current?.release();
                   router.replace('/');
                 }}
               />

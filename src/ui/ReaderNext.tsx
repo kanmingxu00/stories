@@ -7,14 +7,13 @@ import { storyHeading } from '@/domain/book';
 import { Button, Card, Text } from './components';
 
 /**
- * The newest story shared with me that I could add my own memory to (NEW-5).
- * None once I've added one to it, so Home doesn't ask again. `stories` is the
- * feed, newest first.
+ * The newest story shared with me that I haven't added a memory to (NEW-5).
+ * One I've added to isn't asked about again. `stories` is the feed as far as
+ * it has loaded, newest first.
  */
 export function storyToAddTo(stories: Story[]): LiveStory | null {
-  const story = stories.find((s): s is LiveStory => !s.isDeleted && s.access === 'reader' && !s.isMemory);
-  if (!story) return null;
-  return stories.some((s) => s.isMemory && s.createdByMe && s.replyTo === story.id) ? null : story;
+  const added = new Set(stories.filter((s) => s.isMemory && s.createdByMe).map((s) => s.replyTo));
+  return stories.find((s): s is LiveStory => !s.isDeleted && s.access === 'reader' && !s.isMemory && !added.has(s.id)) ?? null;
 }
 
 /**

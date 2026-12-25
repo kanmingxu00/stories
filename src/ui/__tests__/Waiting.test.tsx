@@ -226,7 +226,7 @@ describe('Saying yes to someone who asked (NEW-9)', () => {
     await render(<WaitingList />);
     expect(
       screen.getByText(
-        'If you say yes, Sam can read and change every story with Dad in it, including ones you wrote. Memories can only be changed by whoever told them.',
+        'If you say yes, Sam can read and change every story with Dad in it, including ones you wrote, and memories Dad told. Other memories can only be changed by whoever told them, or by someone who looks after that person\'s page.',
       ),
     ).toBeOnTheScreen();
     // Someone else's page: one yes is enough.
@@ -238,10 +238,14 @@ describe('Saying yes to someone who asked (NEW-9)', () => {
   it('US-CONSENT-05 letting someone help with your own page is about you, and asks again', async () => {
     mockWaiting = { offers: [], requests: [request({ fromName: 'Sam', profileId: 'me', profileName: 'Walter Rivera' })], myRequests: [] };
     await render(<WaitingList />);
-    expect(screen.getByText(/^If you say yes, Sam can read and change every story with you in it, including ones you wrote\./)).toBeOnTheScreen();
+    // The server lets a helper change the memories told by the person they help (app.may_change_story).
+    const meaning =
+      "If you say yes, Sam can read and change every story with you in it, including ones you wrote and memories you told. Other memories can only be changed by whoever told them, or by someone who looks after that person's page.";
+    expect(screen.getByText(meaning)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('approve-request-Sam'));
     expect(mockRespondRequest).not.toHaveBeenCalled();
     expect(alert.mock.calls[0][0]).toBe('Let Sam look after your page?');
+    expect(alert.mock.calls[0][1]).toBe(meaning);
     expect(alert.mock.calls[0][2][0]).toMatchObject({ text: 'Cancel', style: 'cancel' });
     press('Let them help');
     expect(mockRespondRequest).toHaveBeenCalledWith({ requestId: 'r1', approve: true });
@@ -322,9 +326,34 @@ describe('A story someone is erasing (SEC-6)', () => {
     mockWaiting = { offers: [], requests: [], myRequests: [], goingStories: [going()] };
     await render(<WaitingList />);
     expect(screen.getByText('Sam is erasing “Fishing at the lake” on January 24, 2027.')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Read it in History: “Fishing at the lake”' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Read it in History: “Fishing at the lake”, Sam, January 24, 2027' }));
     expect(router.push).toHaveBeenCalledWith('/story/s1/history');
     expect(mockDismiss).not.toHaveBeenCalled();
+  });
+
+  it('US-A11Y-02 notices for untitled stories have different spoken names, by who, when, and then place', async () => {
+    const untitled = (over: Partial<GoingStory>) => going({ title: '', ...over });
+    mockWaiting = {
+      offers: [],
+      requests: [],
+      myRequests: [],
+      goingStories: [
+        untitled({}),
+        untitled({ storyId: 's2' }),
+        untitled({ storyId: 's3', byName: 'Priya' }),
+        untitled({ storyId: 's4', erasesAt: '2027-01-26T18:00:00Z' }),
+      ],
+    };
+    await render(<WaitingList />);
+    const names = screen.getAllByRole('button', { name: /^OK/ }).map((b) => b.props.accessibilityLabel as string);
+    expect(names).toEqual([
+      'OK: a story about Dad, Sam, January 24, 2027, 1 of 2',
+      'OK: a story about Dad, Sam, January 24, 2027, 2 of 2',
+      'OK: a story about Dad, Priya, January 24, 2027',
+      'OK: a story about Dad, Sam, January 26, 2027',
+    ]);
+    const all = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel as string);
+    expect(new Set(all).size).toBe(8);
   });
 
   it('US-DELETE-09 OK puts the notice away; if that fails it stays and says so', async () => {

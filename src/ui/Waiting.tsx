@@ -115,20 +115,36 @@ const requestTitle = (request: IncomingRequest) =>
 /**
  * What saying yes to someone who asked means (NEW-9): never less than the
  * server gives them. A helper reads and changes every story the person is in;
- * a memory can only be changed from its teller's side.
+ * a memory can be changed by whoever looks after its teller's page, so by this
+ * helper too when the person told it (app.may_change_story).
  */
 function requestMeaning(request: IncomingRequest, myPage: boolean): string {
   if (request.kind === 'claim') {
     return `If you say yes, this page becomes ${request.fromName}'s. They decide who else looks after it. You stay on to help, unless they change that.`;
   }
-  const who = myPage ? 'you' : request.profileName;
-  return `If you say yes, ${request.fromName} can read and change every story with ${who} in it, including ones you wrote. Memories can only be changed by whoever told them.`;
+  const what = myPage
+    ? 'every story with you in it, including ones you wrote and memories you told'
+    : `every story with ${request.profileName} in it, including ones you wrote, and memories ${request.profileName} told`;
+  return `If you say yes, ${request.fromName} can read and change ${what}. Other memories can only be changed by whoever told them, or by someone who looks after that person's page.`;
 }
 
 const goingName = (g: GoingStory) => (g.title.trim() ? `“${g.title.trim()}”` : `a story about ${g.about}`);
+const goingDate = (g: GoingStory) => spokenOccurred(occurredFromTimestamp(g.erasesAt));
 /** A story someone else is erasing (SEC-6), without its full stop. */
-const goingTitle = (g: GoingStory) =>
-  `${g.byName} is erasing ${goingName(g)} on ${spokenOccurred(occurredFromTimestamp(g.erasesAt))}`;
+const goingTitle = (g: GoingStory) => `${g.byName} is erasing ${goingName(g)} on ${goingDate(g)}`;
+
+/**
+ * Which notice a button belongs to, for VoiceOver (VIS-2). Untitled stories
+ * about one person share a name, so who and when follow, then its place among
+ * any that still match.
+ */
+function goingSpoken(going: GoingStory[]): string[] {
+  const names = going.map((g) => `${goingName(g)}, ${g.byName}, ${goingDate(g)}`);
+  return names.map((name, i) => {
+    const same = names.filter((n) => n === name).length;
+    return same === 1 ? name : `${name}, ${names.slice(0, i + 1).filter((n) => n === name).length} of ${same}`;
+  });
+}
 
 /** "Sam", "Sam and Priya", "Sam, Priya and Dev". */
 function listNames(names: string[]): string {
@@ -311,7 +327,7 @@ function RequestCard({ request }: { request: IncomingRequest }) {
  * after a person in it (SEC-6). Nothing to answer: they can read it in History
  * until then, and only the one who started it can stop it.
  */
-function GoingCard({ story }: { story: GoingStory }) {
+function GoingCard({ story, spokenName }: { story: GoingStory; spokenName: string }) {
   const dismiss = useDismissStoryNotice();
   return (
     <Card>
@@ -322,7 +338,7 @@ function GoingCard({ story }: { story: GoingStory }) {
           small
           kind="secondary"
           label="Read it in History"
-          accessibilityLabel={`Read it in History: ${goingName(story)}`}
+          accessibilityLabel={`Read it in History: ${spokenName}`}
           onPress={() => router.push(`/story/${story.storyId}/history`)}
         />
         <Button
@@ -330,7 +346,7 @@ function GoingCard({ story }: { story: GoingStory }) {
           small
           kind="ghost"
           label="OK"
-          accessibilityLabel={`OK: ${goingName(story)}`}
+          accessibilityLabel={`OK: ${spokenName}`}
           disabled={dismiss.isPending}
           onPress={() => dismiss.mutateAsync(story.storyId).catch(fail)}
         />
@@ -352,6 +368,8 @@ export function WaitingList() {
     .filter((a): a is { id: string; text: string } => a.text !== null);
   if (!w && waiting.error) return <LoadError what="what's waiting for you" onRetry={() => waiting.refetch()} />;
   if (!w || (waitingCount(w) === 0 && mine.length === 0 && answers.length === 0)) return null;
+  const going = w.goingStories ?? [];
+  const goingNames = goingSpoken(going);
   return (
     <View style={{ gap: space.sm }}>
       <SectionHeader title="Waiting for you" />
@@ -361,8 +379,8 @@ export function WaitingList() {
       {w.requests.map((r) => (
         <RequestCard key={r.id} request={r} />
       ))}
-      {(w.goingStories ?? []).map((g) => (
-        <GoingCard key={g.storyId} story={g} />
+      {going.map((g, i) => (
+        <GoingCard key={g.storyId} story={g} spokenName={goingNames[i]} />
       ))}
       {mine.map((r) => (
         <Row key={r.id} stack style={{ justifyContent: 'space-between' }}>

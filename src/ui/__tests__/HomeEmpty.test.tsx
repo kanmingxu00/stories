@@ -181,6 +181,17 @@ describe('NEW-5: a reader with nobody of their own is asked for their memory of 
     expect(screen.getByTestId('starter-question')).toBeTruthy();
   });
 
+  it('US-MEMORY-01 moves on to an older shared story they have not added to', async () => {
+    mockItems.current = [
+      shared({ id: 'mine', isMemory: true, createdByMe: true, replyTo: 's-lake', access: 'coowner' }),
+      shared(),
+      shared({ id: 's-kite', title: 'The kite' }),
+    ];
+    await render(<HomeScreen />);
+    expect(screen.getByText('Were you there too? Add your memory to “The kite”.')).toBeTruthy();
+    expect(screen.queryByTestId('starter-question')).toBeNull();
+  });
+
   it('US-HOME-05 is not shown to someone who has people of their own, or beside two other modules', async () => {
     mockItems.current = [shared()];
     mockProfiles.current = [self, dad];
