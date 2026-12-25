@@ -4,6 +4,7 @@ import type { ReactElement } from 'react';
 
 import type { ProfileDetail, SentOffer } from '@/api/contract';
 import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 import { noteArrival } from '@/ui/arrival';
 
 const DAD_ID = '00000000-0000-4000-8000-000000000002';
@@ -20,6 +21,7 @@ const render = (ui: ReactElement) =>
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000002' }),
 }));
 
@@ -117,10 +119,13 @@ beforeEach(() => {
 });
 
 describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
-  it('puts Make a book and Give above the stories', async () => {
+  it('puts Make a book above the stories, and handing over in Settings', async () => {
     mockProfile.current = dad();
-    await render(<PersonScreen />);
-    expect(order('make-book', 'give-profile', 'story-card')).toEqual(['make-book', 'give-profile', 'story-card']);
+    const page = await render(<PersonScreen />);
+    expect(order('make-book', 'give-profile', 'story-card')).toEqual(['make-book', 'story-card']);
+    await page.unmount();
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByTestId('give-profile')).toHaveTextContent("Hand over Dad's page");
   });
 
   it('names the person without an account-status label (US-GHOST-01)', async () => {
@@ -143,8 +148,8 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
 
   it('leads the pending offer with the person and says nothing was sent', async () => {
     mockProfile.current = dad({ pendingOffer: offer() });
-    await render(<PersonScreen />);
-    expect(screen.getByText('Offered to Dad')).toBeOnTheScreen();
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByRole('header', { name: 'Offered to Dad' })).toBeOnTheScreen();
     expect(screen.getByText('For walter@example.com')).toBeOnTheScreen();
     expect(screen.getByText(/We don't send them anything/)).toBeOnTheScreen();
     expect(screen.queryByText(/Offered to walter@example.com/)).toBeNull();
@@ -153,7 +158,7 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
 
   it('names the role for an offer to look after them', async () => {
     mockProfile.current = dad({ pendingOffer: offer({ kind: 'owner', email: 'sam@example.com' }) });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText('Offer to look after Dad')).toBeOnTheScreen();
     expect(screen.getByText('For sam@example.com')).toBeOnTheScreen();
   });
@@ -161,7 +166,7 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
   it('shows a cancel offer error instead of swallowing it', async () => {
     mockProfile.current = dad({ pendingOffer: offer() });
     mockCancel.mockRejectedValueOnce(new Error('No connection. Try again.'));
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     await fireEvent.press(screen.getByText('Cancel offer'));
     await waitFor(() => expect(mockCancel).toHaveBeenCalledWith({ offerId: 'offer-1', profileId: DAD_ID }));
     expect(await screen.findByText('No connection. Try again.')).toBeOnTheScreen();
@@ -170,51 +175,40 @@ describe('Person page (US-EXPORT-03, US-CLAIM-06)', () => {
   // ACT-R2-01 (US-CLAIM-06): the sender hears a refusal, once, in plain words, and can offer again.
   it('US-CLAIM-06 tells the sender when a "this is you" offer was refused', async () => {
     mockProfile.current = dad({ lastOfferAnswer: { kind: 'claim', who: 'walter@example.com', decidedAt: '2026-12-10T00:00:00Z' } });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText("walter@example.com said they're not Dad.")).toBeOnTheScreen();
     expect(screen.getByTestId('give-profile')).toBeOnTheScreen();
   });
 
   it('US-CLAIM-06 tells the sender when an offer to look after them was refused', async () => {
     mockProfile.current = dad({ lastOfferAnswer: { kind: 'owner', who: 'sam@example.com', decidedAt: '2026-12-10T00:00:00Z' } });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText('sam@example.com said no thanks to looking after Dad.')).toBeOnTheScreen();
   });
 
   it('says nothing about a refusal while a new offer is waiting', async () => {
     mockProfile.current = dad({ pendingOffer: offer(), lastOfferAnswer: null });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.queryByText(/said no thanks|said they're not/)).toBeNull();
   });
 });
 
 const helperAsk = { id: 'h1', email: 'priya@example.com', kind: 'manager' as const, keepSender: true, expiresAt: '2027-01-01T00:00:00Z' };
 
-describe('Who looks after Dad, from the header (TAP-R4-08, FN-R4-06, VC-R4-14)', () => {
-  it('US-MANAGE-01 the roles line brings the helper section up above the stories, without scrolling', async () => {
-    mockProfile.current = dad({ managers: [{ id: 'acc-sam', displayName: 'Sam Rivera' }] });
-    await render(<PersonScreen />);
-    expect(order('access-email', 'story-card')).toEqual(['story-card', 'access-email']);
-    const roles = screen.getByTestId('profile-roles');
-    expect(roles).toHaveTextContent('Looked after by you and Sam Rivera');
-    await fireEvent.press(roles);
-    expect(order('profile-roles', 'access-email', 'story-card')).toEqual(['profile-roles', 'access-email', 'story-card']);
-    expect(screen.getAllByTestId('access-email')).toHaveLength(1);
-  });
-
+describe('Who looks after Dad (FN-R4-06, VC-R4-14)', () => {
   it('US-MANAGE-08 a failed Cancel ask shows the server message and refreshes the row away', async () => {
     mockProfile.current = dad({ pendingHelpers: [helperAsk] });
     mockCancel.mockRejectedValueOnce(new Error('This offer has ended.'));
     mockRefetch.mockImplementation(async () => {
       mockProfile.current = dad({ pendingHelpers: [], managers: [{ id: 'acc-priya', displayName: 'Priya Rivera' }] });
     });
-    const view = await render(<PersonScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask' }));
+    const view = await render(<PersonSettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask, priya@example.com' }));
     expect(await screen.findByText('This offer has ended.')).toBeOnTheScreen();
     await waitFor(() => expect(mockRefetch).toHaveBeenCalled());
     await view.rerender(
       <QueryClientProvider client={new QueryClient()}>
-        <PersonScreen />
+        <PersonSettingsScreen />
       </QueryClientProvider>,
     );
     expect(screen.queryByText(/Asked priya@example.com to help/)).toBeNull();
@@ -222,8 +216,8 @@ describe('Who looks after Dad, from the header (TAP-R4-08, FN-R4-06, VC-R4-14)',
 
   it('names the helper ask Cancel ask, not a bare Cancel', async () => {
     mockProfile.current = dad({ pendingHelpers: [helperAsk] });
-    await render(<PersonScreen />);
-    expect(screen.getByRole('button', { name: 'Cancel ask' })).toBeOnTheScreen();
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByRole('button', { name: 'Cancel ask, priya@example.com' })).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 });

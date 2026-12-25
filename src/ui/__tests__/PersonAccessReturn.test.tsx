@@ -1,13 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { ProfileDetail } from '@/api/contract';
-import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 
 const mockGrant = jest.fn();
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => ({ id: 'dad' }),
 }));
 
@@ -61,7 +62,7 @@ beforeEach(() => mockGrant.mockReset());
 describe('adding a manager by email', () => {
   it('US-MANAGE-01 Return asks them to help, and the button stays', async () => {
     mockGrant.mockResolvedValue(undefined);
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     const field = screen.getByTestId('access-email');
     expect(field.props.returnKeyType).toBe('send');
     await fireEvent.changeText(field, 'sam@example.com');
@@ -71,13 +72,8 @@ describe('adding a manager by email', () => {
   });
 
   it('Return on an empty field adds nobody', async () => {
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     await fireEvent(screen.getByTestId('access-email'), 'submitEditing');
     expect(mockGrant).not.toHaveBeenCalled();
-  });
-
-  it('US-COMPOSE-01 starts a story about them with the shared label', async () => {
-    await render(<PersonScreen />);
-    expect(screen.getByRole('button', { name: 'Write a story about Dad' })).toBeTruthy();
   });
 });
