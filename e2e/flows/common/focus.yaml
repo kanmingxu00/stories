@@ -1,14 +1,30 @@
-# Focus a text field by testID. Needs ID. A first tap after a screen loads is
-# sometimes swallowed by Expo Go, so tap again if the field isn't focused yet.
+# Focus a text field by testID. Needs ID. DIR (DOWN unless given) is where to
+# look for it: UP for a field above the one just filled in. A first tap after a
+# screen loads is sometimes swallowed by Expo Go, so tap again if the field
+# isn't focused yet.
 appId: host.exp.Exponent
 ---
 # At large text sizes the field can be below the fold, and a field that is
 # only just "visible" can sit under the floating tab bar, so centre it.
-- scrollUntilVisible:
-    element:
-      id: ${ID}
-    centerElement: true
-    timeout: 10000
+- runFlow:
+    when:
+      true: ${typeof DIR !== 'undefined' && DIR === 'UP'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${ID}
+          direction: UP
+          centerElement: true
+          timeout: 10000
+- runFlow:
+    when:
+      true: ${typeof DIR === 'undefined' || DIR !== 'UP'}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: ${ID}
+          centerElement: true
+          timeout: 10000
 - tapOn:
     id: ${ID}
 - runFlow:

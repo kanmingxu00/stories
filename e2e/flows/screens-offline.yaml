@@ -1,0 +1,33 @@
+# The last picture of the evidence pack: Save with no signal (US-OFFLINE-01).
+# e2e/scripts/screens.sh runs it right after screens.yaml, with the e2e
+# server's front door stopped, so the app is open on Write as Priya.
+appId: host.exp.Exponent
+name: Stories screens without a signal
+---
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "She taught me to float before I could swim."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- tapOn:
+    id: "submit-story"
+# Nobody is chosen yet, so it asks; someone connected is there without a signal.
+- extendedWaitUntil:
+    visible:
+      id: "picker-person-0"
+    timeout: 15000
+- tapOn:
+    id: "picker-person-0"
+- extendedWaitUntil:
+    visible:
+      id: "about-selected-0"
+    timeout: 10000
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "composer-problem"
+    timeout: 40000
+- assertVisible: "Couldn't save yet\\..*"
+- takeScreenshot: 54-save-offline

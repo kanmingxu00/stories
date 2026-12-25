@@ -1,7 +1,7 @@
 # Guard for TAP-R4-02 (merged ACT-R4-05): "Add your memory" opens its own
 # sheet with a worded Cancel, and the Write tab always opens a new story,
 # never "Adding to" an old one.
-# US-MEMORY-01, US-COMPOSE-05
+# US-MEMORY-01, US-COMPOSE-05, US-OFFLINE-02
 # Needs the seeded fictional Rivera family (supabase/seed.sql: Sam helps look
 # after Dad, who tells "Saturday mornings in the kitchen"). Saves nothing.
 # Run against the e2e stack (see stories-improve O6.5):
@@ -33,6 +33,7 @@ name: Memory sheet
       id: "composer-adding-to"
     timeout: 15000
 - assertVisible: "Add your memory"
+# Nothing typed: Cancel just closes it.
 - tapOn:
     id: "modal-cancel"
 - extendedWaitUntil:
@@ -41,10 +42,48 @@ name: Memory sheet
     timeout: 10000
 - assertNotVisible:
     id: "composer-adding-to"
+
+# US-OFFLINE-02: words are kept on the phone when the sheet is closed.
+- tapOn:
+    id: "add-memory"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "She hummed while the oven warmed up."
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    visible: "Keep what you wrote?"
+    timeout: 10000
+- tapOn: "Keep for later"
+- extendedWaitUntil:
+    visible:
+      id: "add-memory"
+    timeout: 10000
+- tapOn:
+    id: "add-memory"
+- extendedWaitUntil:
+    visible: "Here's what you started."
+    timeout: 10000
+- assertVisible: "She hummed while the oven warmed up."
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    visible: "Keep what you wrote?"
+    timeout: 10000
+- tapOn: "Delete it"
+- extendedWaitUntil:
+    visible:
+      id: "add-memory"
+    timeout: 10000
 - runFlow:
     file: common/tab.yaml
     env:
       TAB: Write
 - assertVisible: "Write a story"
 - assertNotVisible: "Adding to.*"
+# The memory that was deleted isn't listed as unfinished.
+- assertNotVisible:
+    id: "draft-list"
 - runFlow: common/sign_out.yaml

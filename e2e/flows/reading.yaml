@@ -1,0 +1,79 @@
+# Reading a story and a person's page (US-HOME-04, US-AUD-07, US-MANAGE-06):
+# who can see a story is one line under its title, the same as on its card; the
+# full list, the history and the page's settings are each one tap away.
+# Needs the seeded fictional Rivera family (supabase/seed.sql). Changes nothing.
+#   ./e2e/scripts/flow.sh e2e/flows/reading.yaml
+appId: host.exp.Exponent
+name: Reading
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+
+# The card and the story say the same thing about who can see it.
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake\\..* You and Sam can see this\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Story: Fishing at the lake\\..*"
+- extendedWaitUntil:
+    visible:
+      id: "story-audience"
+    timeout: 15000
+- assertVisible: "You and Sam can see this."
+# Editing, sharing and history are not on the page itself.
+- assertNotVisible: "Edit story"
+- assertNotVisible: "History.*"
+
+# The line opens the whole list, and Done closes it.
+- tapOn:
+    id: "story-audience"
+- extendedWaitUntil:
+    visible: "Who can see this"
+    timeout: 10000
+- assertVisible: ".*Looks after Dad's page.*"
+- assertVisible: "Done"
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    notVisible: "Who can see this"
+    timeout: 10000
+
+# More has the rest.
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "History"
+- extendedWaitUntil:
+    visible: "Version 1"
+    timeout: 10000
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+- assertVisible:
+    id: "story-more"
+
+# A person's page is the person; who looks after it is in Settings.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- tapOn: "Dad(, .*)?"
+- extendedWaitUntil:
+    visible: "Write a story about Dad"
+    timeout: 15000
+- assertVisible: "Looked after by you and Sam"
+- assertNotVisible: "Who looks after this page"
+- tapOn:
+    id: "person-settings"
+- extendedWaitUntil:
+    visible: "Settings for Dad's page"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Who looks after this page"
+    visibilityPercentage: 50
+    timeout: 20000
+- assertVisible: "Sam helps look after it"

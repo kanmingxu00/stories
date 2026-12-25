@@ -1,17 +1,21 @@
-# The story body is multi-line (Return adds a newline), so move focus to the
-# single-line title and press Return there.
+# Put the keyboard away in Write, a memory or an edit with "Done" on the bar
+# that rides on it. React Native attaches that bar to one field only (Story),
+# so for now Title, Year and Day are left with Return; once each field has its
+# bar, only the first step is needed.
 appId: host.exp.Exponent
 ---
-- scrollUntilVisible:
-    element:
-      id: "story-title"
-    direction: UP
-    # At the largest text sizes the field is never 100% on screen.
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
 - runFlow:
-    file: focus.yaml
-    env:
-      ID: story-title
-- runFlow: dismiss_keyboard.yaml
+    when:
+      notVisible:
+        id: "composer-keyboard-done"
+    commands:
+      - pressKey: Enter
+      - waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    commands:
+      - tapOn:
+          id: "composer-keyboard-done"
+      - waitForAnimationToEnd

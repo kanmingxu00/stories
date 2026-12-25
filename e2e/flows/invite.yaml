@@ -60,13 +60,18 @@ name: Invite link and code
 - extendedWaitUntil:
     visible: "Fishing at the lake"
     timeout: 20000
+- assertVisible: "Alex.* shared this with you\\."
+# A reader can't share or change it, so there is nothing in the top bar.
+- assertNotVisible:
+    id: "story-more"
+- assertNotVisible:
+    id: "story-share"
 - scrollUntilVisible:
-    element: "Shared with you"
+    element:
+      id: "add-memory"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- assertVisible:
-    id: "add-memory"
 - takeScreenshot: invite-02-landed-on-story
 - runFlow:
     file: common/tab.yaml
@@ -86,27 +91,32 @@ name: Invite link and code
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "The swim"
-- runFlow:
-    file: common/focus.yaml
-    env:
       ID: story-body
+# People you're connected with are chosen in the list, which says what that lets them do.
 - inputText: "@Pri"
+- tapOn:
+    id: "mention-more"
 - extendedWaitUntil:
     visible:
       id: "mention-connections-label"
     timeout: 10000
-- tapOn: "Priya( .*)?"
-- inputText: " swam all the way across the lake."
+- assertVisible: "Priya\\. You're connected\\. They'll be able to read this story and change it\\."
+- tapOn: "Priya\\. You're connected.*"
 - extendedWaitUntil:
-    visible: "About:"
+    visible:
+      id: "about-selected-0"
     timeout: 10000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "swam all the way across the lake."
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The swim"
 - runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -195,9 +205,10 @@ name: Invite link and code
 - extendedWaitUntil:
     visible: "Fishing at the lake"
     timeout: 20000
-- scrollUntilVisible:
-    element: "Shared with you"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- assertVisible: "Alex.* shared this with you\\."
+# A reader can't share or change it, so there is nothing in the top bar.
+- assertNotVisible:
+    id: "story-more"
+- assertNotVisible:
+    id: "story-share"
 - takeScreenshot: invite-05-code-landed-on-story

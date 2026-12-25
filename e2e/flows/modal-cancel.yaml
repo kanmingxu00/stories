@@ -44,6 +44,8 @@ name: Modal sheets close with Cancel
     timeout: 60000
     centerElement: true
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -74,14 +76,10 @@ name: Modal sheets close with Cancel
     timeout: 60000
     centerElement: true
 - tapOn: "Story: Fishing at the lake\\..*"
-- scrollUntilVisible:
-    element:
-      id: "edit-story"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- tapOn:
-    id: "edit-story"
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Edit story"
 - extendedWaitUntil:
     visible:
       id: "story-body"
@@ -90,7 +88,7 @@ name: Modal sheets close with Cancel
     id: "modal-cancel"
 - extendedWaitUntil:
     visible:
-      id: "edit-story"
+      id: "story-more"
     timeout: 10000
 - assertNotVisible:
     id: "story-body"
@@ -126,7 +124,9 @@ name: Modal sheets close with Cancel
       id: "modal-cancel"
     timeout: 10000
 # Ask again and send; the confirmation must not close by itself.
+# Nothing is chosen for them, so say which it is first (NEW-8).
 - tapOn: "Ask about June Rivera"
+- tapOn: "Let me help look after them"
 - scrollUntilVisible:
     element:
       id: "send-ask"
