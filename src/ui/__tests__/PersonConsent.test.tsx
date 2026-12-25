@@ -2,11 +2,12 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import type { ProfileDetail } from '@/api/contract';
-import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => ({ id: 'dad' }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -59,20 +60,20 @@ const waitingClaim = { id: 'o1', email: 'walter@example.com', kind: 'claim' as c
 describe('consent/CR-1 a refused helper ask is told with the helpers', () => {
   it('shows it in the helpers card while a hand-over offer is waiting', async () => {
     mockPage = page({ pendingOffer: waitingClaim, lastHelperAnswer: helperNo });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText(NO_HELP)).toBeOnTheScreen();
   });
 
   it('shows it on a remembered page', async () => {
     mockPage = page({ isRemembered: true, lastHelperAnswer: helperNo });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText(NO_HELP)).toBeOnTheScreen();
   });
 
   it('shows it on my own page', async () => {
     mockPage = page({ id: 'me', name: 'Alex Rivera', label: null, isGhost: false, isSelf: true, managers: [], lastHelperAnswer: helperNo });
-    await render(<PersonScreen />);
-    expect(screen.getByText(/^priya@example\.com said no thanks to helping look after/)).toBeOnTheScreen();
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByText('priya@example.com said no thanks to helping look after your page.')).toBeOnTheScreen();
   });
 
   it('and a refused hand-over is still told in its own place', async () => {
@@ -80,14 +81,14 @@ describe('consent/CR-1 a refused helper ask is told with the helpers', () => {
       lastHelperAnswer: helperNo,
       lastOfferAnswer: { kind: 'owner', who: 'sam@example.com', decidedAt: '2026-12-09T00:00:00Z' },
     });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText(NO_HELP)).toBeOnTheScreen();
     expect(screen.getByText('sam@example.com said no thanks to looking after Dad.')).toBeOnTheScreen();
   });
 
   it('is not shown to a helper', async () => {
     mockPage = page({ role: 'manager', owner: { id: 'acc-sam', displayName: 'Sam Rivera' }, managers: [], lastHelperAnswer: helperNo });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.queryByText(NO_HELP)).toBeNull();
   });
 });
@@ -96,8 +97,8 @@ describe('ux/F7 handing over says what it replaces', () => {
   it('names the waiting "this is you" offer it replaces', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockPage = page({ pendingOffer: waitingClaim });
-    await render(<PersonScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Hand over' }));
+    await render(<PersonSettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over to Sam Rivera' }));
     const [, body] = alert.mock.calls[0];
     expect(body).toMatch(/This replaces your offer to walter@example\.com\./);
     alert.mockRestore();
@@ -106,8 +107,8 @@ describe('ux/F7 handing over says what it replaces', () => {
   it('says nothing about replacing when no offer is waiting', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockPage = page();
-    await render(<PersonScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Hand over' }));
+    await render(<PersonSettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over to Sam Rivera' }));
     const [, body] = alert.mock.calls[0];
     expect(body).not.toMatch(/replaces/);
     expect(body).toMatch(/Nothing changes until Sam Rivera says yes/);

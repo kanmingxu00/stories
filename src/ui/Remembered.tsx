@@ -18,8 +18,9 @@ export function rememberedLine(profile: Pick<ProfileSummary, 'isRemembered' | 'p
   return profile.passedYear ? `Remembered · passed away in ${profile.passedYear}` : 'Remembered';
 }
 
-/** Owner only, for a profile nobody has as their own. */
-export function RememberControl({ profile, heading }: { profile: ProfileDetail; heading: string }) {
+/** Owner only, for a page nobody has as their own; nothing on any other page. */
+export function RememberControl({ profile }: { profile: ProfileDetail }) {
+  const heading = profile.label ?? profile.name;
   const set = useSetRemembered();
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState('');
@@ -36,6 +37,8 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
     }
   };
 
+  if (profile.role !== 'owner' || !profile.isGhost || profile.isSelf) return null;
+
   if (profile.isRemembered) {
     return (
       <>
@@ -51,7 +54,11 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
             ])
           }
         />
-        {error ? <Text color="danger">{error}</Text> : null}
+        {error ? (
+          <Text color="danger" accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
       </>
     );
   }
@@ -71,7 +78,9 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
 
   return (
     <Card>
-      <Text variant="heading">Remember {heading}</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Remember {heading}
+      </Text>
       <Text>
         {`${heading}'s page will show them as remembered, and nobody will be offered it as their own. Their stories stay, and you can keep adding to them. You can undo this.`}
       </Text>
@@ -84,7 +93,11 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
         maxLength={4}
         placeholder="1999"
       />
-      {error ? <Text color="danger">{error}</Text> : null}
+      {error ? (
+        <Text color="danger" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
           testID="confirm-remembered"

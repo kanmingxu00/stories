@@ -6,6 +6,7 @@ import CreateScreen from '@/app/(tabs)/create';
 import AskScreen from '@/app/ask/[id]';
 import GiveProfileScreen from '@/app/person/[id]/give';
 import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 import StoryScreen from '@/app/story/[id]/index';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import { StoryComposer } from '@/ui/StoryComposer';
@@ -228,7 +229,7 @@ describe('VC-R2-08 / JOY-R2-03: one gentle phrasing for remembering', () => {
   it('marking and undoing say "remembered", never "marker" or "passed away"', async () => {
     mockParams.current = { id: 'dad' };
     mockProfile.current = walter();
-    const first = await render(<PersonScreen />);
+    const first = await render(<PersonSettingsScreen />);
     const mark = screen.getByTestId('mark-remembered');
     expect(mark).toHaveTextContent('Mark as remembered');
     await fireEvent.press(mark);
@@ -236,7 +237,7 @@ describe('VC-R2-08 / JOY-R2-03: one gentle phrasing for remembering', () => {
     await first.unmount();
 
     mockProfile.current = walter({ isRemembered: true });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByTestId('clear-remembered')).toHaveTextContent('Undo remembered');
     expect(screen.queryByText(/marker|Mark as passed away/i)).toBeNull();
   });

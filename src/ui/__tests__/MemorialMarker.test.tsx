@@ -5,6 +5,7 @@ import type { ProfileDetail } from '@/api/contract';
 import PeopleScreen from '@/app/(tabs)/people';
 import AskScreen from '@/app/ask/[id]';
 import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 
 /**
  * US-MEMORIAL-01 / -03 (audit 2026-12-12, JOY-03): a remembered profile is
@@ -90,6 +91,13 @@ describe('US-MEMORIAL-03: a remembered profile is not treated as someone to invi
     expect(screen.queryByText(/their profile/)).toBeNull();
   });
 
+  it('settings: no way to hand over a remembered page', async () => {
+    mockProfile.current = june({ isRemembered: true, passedYear: 1999 });
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByText('Who looks after this page')).toBeOnTheScreen();
+    expect(screen.queryByTestId('give-profile')).toBeNull();
+  });
+
   it('person page: without a year it says Remembered', async () => {
     mockProfile.current = june({ isRemembered: true });
     await render(<PersonScreen />);
@@ -121,10 +129,11 @@ describe('US-MEMORIAL-03: a remembered profile is not treated as someone to invi
 describe('US-MEMORIAL-01: the owner marks someone as passed away, after confirming', () => {
   it('opens a gentle confirmation; the year is optional', async () => {
     mockProfile.current = june();
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByTestId('give-profile')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('mark-remembered'));
     expect(mockSetRemembered).not.toHaveBeenCalled();
+    expect(screen.getByRole('header', { name: 'Remember Grandma' })).toBeOnTheScreen();
     expect(screen.getByLabelText('Year they died (optional)')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('confirm-remembered'));
     await waitFor(() => expect(mockSetRemembered).toHaveBeenCalledWith({ profileId: JUNE_ID, remembered: true, year: null }));
@@ -132,7 +141,7 @@ describe('US-MEMORIAL-01: the owner marks someone as passed away, after confirmi
 
   it('sends the year when one is given, and refuses one that is not a year', async () => {
     mockProfile.current = june();
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     await fireEvent.press(screen.getByTestId('mark-remembered'));
     await fireEvent.changeText(screen.getByLabelText('Year they died (optional)'), 'soon');
     await fireEvent.press(screen.getByTestId('confirm-remembered'));
@@ -146,7 +155,7 @@ describe('US-MEMORIAL-01: the owner marks someone as passed away, after confirmi
   it('the owner can take the marker off, after confirming', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockProfile.current = june({ isRemembered: true });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     await fireEvent.press(screen.getByTestId('clear-remembered'));
     expect(mockSetRemembered).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0][2] ?? [];
@@ -158,15 +167,18 @@ describe('US-MEMORIAL-01: the owner marks someone as passed away, after confirmi
 
   it('a manager sees the marker but cannot change it', async () => {
     mockProfile.current = june({ role: 'manager', isRemembered: true });
-    await render(<PersonScreen />);
+    const page = await render(<PersonScreen />);
     expect(screen.getByText('Remembered')).toBeOnTheScreen();
+    await page.unmount();
+    await render(<PersonSettingsScreen />);
+    expect(screen.getByText('Who looks after this page')).toBeOnTheScreen();
     expect(screen.queryByTestId('clear-remembered')).toBeNull();
     expect(screen.queryByTestId('mark-remembered')).toBeNull();
   });
 
   it('my own profile cannot be marked here', async () => {
     mockProfile.current = june({ isSelf: true, isGhost: false, id: 'p-self' });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.queryByTestId('mark-remembered')).toBeNull();
   });
 });
