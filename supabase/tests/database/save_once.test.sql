@@ -196,7 +196,7 @@ select throws_ok(format($$ select api.create_story(%L, '', 'x', null, gen_random
 select throws_ok(format($$ select api.add_memory(%L, %L, '', 'x', null, gen_random_uuid()) $$, pg_temp.id('one'), pg_temp.id('alex')),
   '42501', null, 'anon cannot add a memory');
 reset role;
-select ok(not has_function_privilege('authenticated', 'app.saved_before(uuid, uuid, uuid, uuid, text, text, jsonb)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'app.saved_before(uuid, uuid, uuid, uuid, text, text, jsonb, jsonb)', 'execute'),
   'the lookup by key is internal');
 
 select * from finish();

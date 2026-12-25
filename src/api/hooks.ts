@@ -10,7 +10,7 @@ import {
 import { useEffect, useRef } from 'react';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, MyRequest, OfferKind, RequestKind, Story, StoryDraft } from './contract';
+import type { ListStoriesParams, MyRequest, OfferKind, PhotoFiles, PhotoSize, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -26,6 +26,8 @@ export const keys = {
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
   waiting: ['waiting'] as const,
+  /** A photo's link (src/photos/usePhotoUrl.ts). With no id, every photo: pull to refresh and "Try again". */
+  photo: (id?: string, size?: PhotoSize) => (id ? (['photo', id, size] as const) : (['photo'] as const)),
   /** A person's whole book (person/[id]/book). With no id, every book. */
   book: (id?: string) => (id ? (['book', id] as const) : (['book'] as const)),
 };
@@ -208,6 +210,21 @@ export function useUpdateProfile() {
   return useInvalidating(
     ({ id, name, bio }: { id: string; name: string; bio: string }) => api.updateProfile(id, { name, bio }),
     ({ id }) => profileKeys(id),
+  );
+}
+
+/** One photo at a time, before the story or face that uses it. Changes nothing anyone sees, so nothing is refreshed. */
+export function useUploadPhoto() {
+  const { api } = useApis();
+  return useMutation({ mutationFn: (files: PhotoFiles) => api.uploadPhoto(files) });
+}
+
+/** Set, change or (null) remove a page's photo. It shows in lists and stories too. */
+export function useSetFace() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, photoId }: { profileId: string; photoId: string | null }) => api.setFace(profileId, photoId),
+    ({ profileId }) => profileKeys(profileId),
   );
 }
 
