@@ -94,6 +94,8 @@ describe('US-MEDIA-01: a photo on screen', () => {
     expect(ratio()).toBeCloseTo(4 / 3);
     await render(<Photo variant="page" photo={photo()} index={1} total={2} onPress={jest.fn()} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Try again, photo 2' }));
+    // The words under it are hidden from VoiceOver, so this says them.
+    expect(screen.getByLabelText("Photo: Dad and the boat. It didn't load.")).toBeTruthy();
     expect(hook.retry).toHaveBeenCalled();
     expect(screen.queryByTestId('story-photo-2')).toBeNull();
   });

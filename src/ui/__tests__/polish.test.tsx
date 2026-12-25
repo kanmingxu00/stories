@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
 
 import type { DeletedStory, LiveStory, ProfileDetail, ProfileSummary } from '@/api/contract';
 import AskScreen from '@/app/ask/[id]';
@@ -67,6 +66,8 @@ jest.mock('@/api/hooks', () => {
     useSetLabel: idle,
     useTransferOwnership: idle,
     useUpdateProfile: idle,
+    useUploadPhoto: idle,
+    useSetFace: idle,
     useSetRemembered: idle,
     useCreateProfile: idle,
     useConnections: () => ({ data: [] }),
@@ -100,26 +101,6 @@ const walter = (over: Partial<ProfileDetail> = {}): ProfileDetail => ({
   pendingOffer: null,
   ...over,
 });
-
-const base = {
-  id: 's1',
-  createdAt: '2026-12-01T00:00:00Z',
-  createdByName: 'Alex Rivera',
-  createdByMe: true,
-  versionCount: 2,
-  lastEditedAt: '2026-12-01T00:00:00Z',
-  lastEditorName: 'Alex Rivera',
-  lastEditedByMe: true,
-  currentVersionId: 'v2',
-  people: [
-    { id: 'me', displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true },
-    { id: 'dad', displayName: 'Dad', isTeller: false, isSelf: false, canOpen: true },
-  ],
-  access: 'coowner' as const,
-  canShare: true,
-  canPurge: true,
-  lookedAfterBy: [],
-};
 
 const summary = (over: Partial<ProfileSummary>): ProfileSummary => ({ ...walter(), ...over }) as unknown as ProfileSummary;
 

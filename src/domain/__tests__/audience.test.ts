@@ -35,6 +35,7 @@ describe('who can see a story', () => {
   });
 
   it('US-DELETE-01: the delete warning names the full reach and that it can come back', () => {
+    expect(deleteWarning).toMatch(/^Its words and photos will be hidden\. /);
     expect(deleteWarning).toMatch(/The people in it, whoever looks after them, and anyone it.s shared with/);
     expect(deleteWarning).toMatch(/bring it back from History/);
     expect(deleteWarning).not.toMatch(/Everyone/);
@@ -43,7 +44,9 @@ describe('who can see a story', () => {
   });
 
   it('US-DELETE-08: permanent deletion says what happens now, without "forever"', () => {
-    expect(purgeWarning).toBe("This erases the story and every version of it now, for everyone in Stories. It can't be undone.");
+    expect(purgeWarning).toBe(
+      "This erases the story, its photos and every version of it now, for everyone in Stories. It can't be undone.",
+    );
   });
 
   // FN-06 (G4.1): say what is built; make no promise either way about backups.
@@ -117,7 +120,7 @@ describe('US-DELETE-09: erasing waits when someone else looks after a person in 
   it('US-DELETE-09: names the day, who is told and who can stop it, and never says it goes now', () => {
     const text = purgeWaitWarning(new Date(2026, 11, 25, 12));
     expect(text).toBe(
-      'It will be erased in 30 days, on January 24, 2027, for everyone in Stories. Whoever else looks after someone in it will be told, and can read it in History until then. Only you can stop it.',
+      'The story and its photos will be erased in 30 days, on January 24, 2027, for everyone in Stories. Whoever else looks after someone in it will be told, and can read it in History until then. Only you can stop it.',
     );
     expect(text).not.toMatch(/\bnow\b/);
   });

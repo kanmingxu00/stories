@@ -18,7 +18,12 @@ jest.mock('expo-router', () => ({
 
 let mockAsk: Record<string, unknown>;
 let mockRemembered: { data?: boolean; isPending?: boolean };
-jest.mock('@/api/hooks', () => ({ useRequestProfile: () => mockAsk, useIsRemembered: () => mockRemembered }));
+let mockFace: string | undefined;
+jest.mock('@/api/hooks', () => ({
+  useRequestProfile: () => mockAsk,
+  useIsRemembered: () => mockRemembered,
+  useProfiles: () => ({ data: [{ id: 'me', isSelf: true, face: mockFace }] }),
+}));
 
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -29,6 +34,7 @@ beforeEach(() => {
   mockBack.mockClear();
   mockFrom.current = {};
   mockRemembered = { data: false };
+  mockFace = undefined;
   mockAsk = { isSuccess: false, isPending: false, error: null, mutateAsync: jest.fn(async () => 'r1') };
 });
 
@@ -149,5 +155,25 @@ describe('Ask about someone', () => {
     mockAsk = { ...mockAsk, error: new ApiError('invalid', 'That profile already belongs to someone.') };
     await rerender(<AskScreen />);
     expect(screen.getByText('That profile already belongs to someone.')).toBeTruthy();
+  });
+});
+
+describe('US-SELF-04: saying "this is me" when my own page has a photo', () => {
+  const LOST = "If they say yes, the photo on your page now won't move to this one and may be erased. You can choose a photo again once this page is yours.";
+
+  it('US-SELF-04: says before it is sent that the photo is left behind, and only then', async () => {
+    mockFace = 'my-face';
+    await render(<AskScreen />);
+    expect(screen.queryByText(LOST)).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'This is me' }));
+    expect(screen.getByText(LOST)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Let me help look after them' }));
+    expect(screen.queryByText(LOST)).toBeNull();
+  });
+
+  it('US-SELF-04: says nothing when there is none', async () => {
+    mockFrom.current = { kind: 'claim' };
+    await render(<AskScreen />);
+    expect(screen.queryByText(/photo/)).toBeNull();
   });
 });

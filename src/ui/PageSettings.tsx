@@ -13,7 +13,10 @@ import {
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 
+import { Announced } from './Announced';
+import { Avatar } from './Avatar';
 import { Button, Card, Field, Row, Text, useStacked } from './components';
+import { SAVING_FACE, useFace } from './Face';
 import { space } from './theme';
 import { useLeaveGuard } from './useLeaveGuard';
 
@@ -155,6 +158,53 @@ export function WhatYouCallThem({ profile }: { profile: ProfileDetail }) {
   );
 }
 
+/**
+ * The page's photo, above its name and note (US-SELF-04). Only when there is
+ * one: adding the first is on the page itself. Each button acts at once.
+ */
+export function ChangeFace({ profile }: { profile: ProfileDetail }) {
+  return profile.face ? <FaceControls profile={profile} face={profile.face} /> : null;
+}
+
+function FaceControls({ profile, face }: { profile: ProfileDetail; face: string }) {
+  const { busy, error, choose, remove } = useFace(profile.id);
+  useHeld('face', busy ? 'saving' : null);
+  const whose = profile.isSelf ? 'your' : `${pageHeading(profile)}'s`;
+  // The old one isn't kept anywhere, so it asks.
+  const askToRemove = () =>
+    Alert.alert(`Remove ${whose} photo?`, `${profile.isSelf ? 'Your' : 'Their'} initials will show instead.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: remove },
+    ]);
+  return (
+    <View style={{ gap: space.sm }}>
+      <Row stack style={{ gap: space.md }}>
+        <Avatar name={profile.label ?? profile.name} size={80} photo={face} />
+        <View style={{ gap: space.sm, flexShrink: 1 }}>
+          <Button
+            testID="change-face"
+            kind="secondary"
+            small
+            label={busy === 'choosing' ? SAVING_FACE : 'Change photo'}
+            disabled={!!busy}
+            onPress={choose}
+          />
+          <Button
+            testID="remove-face"
+            kind="ghost"
+            small
+            label="Remove photo"
+            accessibilityLabel={`Remove ${whose} photo`}
+            disabled={!!busy}
+            onPress={askToRemove}
+          />
+        </View>
+      </Row>
+      {error ? <Announced color="danger">{error}</Announced> : null}
+    </View>
+  );
+}
+
 export function NameAndNote({ profile }: { profile: ProfileDetail }) {
   const update = useUpdateProfile();
   const [editing, setEditing] = useState(false);
@@ -181,9 +231,7 @@ export function NameAndNote({ profile }: { profile: ProfileDetail }) {
       <Field label="Name" value={name.text} onChangeText={name.setText} editable={!update.isPending} />
       <Field label="Note" value={bio.text} onChangeText={bio.setText} editable={!update.isPending} />
       {update.error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {update.error.message}
-        </Text>
+        <Announced color="danger">{update.error.message}</Announced>
       ) : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
@@ -367,9 +415,7 @@ export function WhoLooksAfter({
         </View>
       ) : null}
       {error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <Announced color="danger">{error}</Announced>
       ) : null}
     </Card>
   );
@@ -406,9 +452,7 @@ export function HandOver({ profile }: { profile: ProfileDetail }) {
           : "We don't send them anything. Let them know, and they can accept when they sign in to Stories with this email."}
       </Text>
       {cancel.error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {cancel.error.message}
-        </Text>
+        <Announced color="danger">{cancel.error.message}</Announced>
       ) : null}
       <Row>
         <Button

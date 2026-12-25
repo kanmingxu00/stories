@@ -6,6 +6,7 @@ import { canChangeStory } from '@/domain/authorship';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { Photo } from '@/ui/Photo';
 import { MentionText } from '@/ui/story';
 import { space } from '@/ui/theme';
 
@@ -76,6 +77,13 @@ export default function HistoryScreen() {
               {v.occurred ? ` · ${formatOccurred(v.occurred)}` : ''} · Told by {v.tellerIsMe ? 'you' : (v.tellerName ?? 'someone')}
             </Text>
             {v.title ? <Text variant="heading">{v.title}</Text> : null}
+            {v.photos?.length ? (
+              <Row style={{ flexWrap: 'wrap' }}>
+                {v.photos.map((p, i, all) => (
+                  <Photo key={p.id} variant="thumb" photo={p} index={i} total={all.length} />
+                ))}
+              </Row>
+            ) : null}
             {v.body ? <MentionText body={v.body} /> : null}
             {canRestore && v.id !== currentId ? (
               <Button

@@ -105,10 +105,10 @@ export function readerNote(sharedByName: string | null): string {
  * story can be erased.
  */
 export const deleteWarning =
-  "Its words will be hidden. The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted. You, or anyone who looks after the people in it, can bring it back from History.";
+  "Its words and photos will be hidden. The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted. You, or anyone who looks after the people in it, can bring it back from History.";
 
 /** When nobody else looks after anyone in it: purge erases every version at once; backup retention is still an owner decision, so not stated. */
-export const purgeWarning = "This erases the story and every version of it now, for everyone in Stories. It can't be undone.";
+export const purgeWarning = "This erases the story, its photos and every version of it now, for everyone in Stories. It can't be undone.";
 
 /** The day a waiting permanent delete happens, in full: "January 24, 2027". */
 export const erasesOn = (erasesAt: string) =>
@@ -119,7 +119,7 @@ const ERASE_WAIT_DAYS = 30;
 /** When someone else looks after a person in it, erasing waits and they are told (SEC-6). */
 export function purgeWaitWarning(now: Date = new Date()): string {
   const day = erasesOn(new Date(now.getTime() + ERASE_WAIT_DAYS * 86_400_000).toISOString());
-  return `It will be erased in 30 days, on ${day}, for everyone in Stories. Whoever else looks after someone in it will be told, and can read it in History until then. Only you can stop it.`;
+  return `The story and its photos will be erased in 30 days, on ${day}, for everyone in Stories. Whoever else looks after someone in it will be told, and can read it in History until then. Only you can stop it.`;
 }
 
 /**

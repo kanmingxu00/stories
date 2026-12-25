@@ -18,6 +18,15 @@ import {
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
 
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+
 const DAD = '00000000-0000-4000-8000-000000000002';
 const JUNE = '00000000-0000-4000-8000-000000000004';
 
@@ -48,6 +57,11 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
 }
 
 const SEEN_BY = { people: [{ name: 'Sam', pages: ['Dad'], helpsYou: false, readOnly: false }], others: [] };
+
+const HIDDEN = { includeHiddenElements: true };
+/** The faces on screen, top to bottom, by photo id and size. */
+const faces = () => screen.queryAllByTestId('avatar-photo', HIDDEN).map((n) => n.props.source.uri);
+const photo = (id: string, caption = '') => ({ id, caption, width: 1600, height: 1200 });
 
 beforeEach(() => mockPush.mockClear());
 
@@ -254,5 +268,60 @@ describe('US-MEMORY-01: a memory card reads as a memory', () => {
 
   it('an undated memory is not told it has no date', () => {
     expect(storyByline({ ...memory(), occurred: null })).toBe('a memory of a story about Dad');
+  });
+});
+
+describe('US-MEDIA-01: a card with photos', () => {
+  const three = [photo('p1', 'Grandma and Ray on the porch'), photo('p2'), photo('p3')];
+
+  it('US-MEDIA-01: shows the first between who told it and the title, and says how many more there are', async () => {
+    await render(<StoryCard story={story({ photos: three })} />);
+    const tree = JSON.stringify(screen.toJSON());
+    const at = ['written down by you', 'p1/card', 'and 2 more photos', 'Fishing at the lake', 'We went out early'].map((x) => tree.lastIndexOf(x));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(tree).not.toContain('p2/');
+    // Its words are read by VoiceOver, not shown; and the card stays one button.
+    expect(screen.queryByText(/porch/)).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    await render(<StoryCard story={story({ photos: three.slice(0, 2) })} />);
+    expect(screen.getByText('and 1 more photo')).toBeTruthy();
+    await render(<StoryCard story={story({ photos: three.slice(0, 1) })} />);
+    expect(screen.queryByText(/more photo/)).toBeNull();
+  });
+
+  it.each([
+    [[photo('p1', 'Grandma and Ray on the porch')], 'With a photo: Grandma and Ray on the porch.'],
+    [[photo('p1', 'Is that Ray?')], 'With a photo: Is that Ray?'],
+    [[photo('p1')], 'With a photo.'],
+    [three, 'With 3 photos. First: Grandma and Ray on the porch.'],
+    [[photo('p1'), photo('p2'), photo('p3', 'The dock')], 'With 3 photos.'],
+  ])('US-MEDIA-04: VoiceOver hears it after who told it (%#)', (photos, sentence) => {
+    expect(storyCardLabel(story({ photos, seenBy: SEEN_BY }))).toBe(
+      `Story: Fishing at the lake. Around 1962, told by Dad, written down by you. ${sentence} You and Sam can see this.`,
+    );
+  });
+
+  it('US-MEDIA-01: with none, nothing is shown or said about them', async () => {
+    await render(<StoryCard story={story({ photos: [] })} />);
+    expect(JSON.stringify(screen.toJSON())).not.toContain('/card');
+    expect(storyCardLabel(story({ photos: [] }))).not.toMatch(/photo/i);
+  });
+});
+
+describe('US-SELF-04: the teller’s face', () => {
+  const withFace = (face?: string) => story({ people: [{ id: DAD, displayName: 'Dad', isTeller: true, isSelf: false, canOpen: true, face }] });
+
+  it('US-SELF-04: is on the card and at the top of the story', async () => {
+    await render(<StoryCard story={withFace('dad-face')} />);
+    expect(faces()).toEqual(['dad-face/card']);
+    await render(<StoryTeller story={withFace('dad-face')} />);
+    expect(faces()).toEqual(['dad-face/card']);
+  });
+
+  it('US-SELF-04: a viewer who was sent none sees initials', async () => {
+    await render(<StoryCard story={withFace()} />);
+    expect(faces()).toEqual([]);
+    expect(screen.getByText('D', HIDDEN)).toBeTruthy();
   });
 });

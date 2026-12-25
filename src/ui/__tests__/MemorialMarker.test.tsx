@@ -47,6 +47,8 @@ jest.mock('@/api/hooks', () => {
     useUpdateProfile: idle,
     useRequestProfile: idle,
     useCreateProfile: idle,
+    useUploadPhoto: idle,
+    useSetFace: idle,
     useIsRemembered: () => ({ data: mockRemembered.current }),
     useSetRemembered: () => ({
       mutate: jest.fn(),

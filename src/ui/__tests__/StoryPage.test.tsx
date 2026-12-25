@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ActionSheetIOS, Alert, type AlertButton } from 'react-native';
 
@@ -26,11 +27,20 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => ({ id: 's1' }),
 }));
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/auth/SessionProvider', () => ({ useMeOrThrow: () => ({ id: 'acc-me', selfProfileId: 'me' }) }));
 jest.mock('@/api/hooks', () => {
   const calls = (fn: (a: unknown) => unknown) => () => ({ mutateAsync: async (a: unknown) => fn(a), isPending: false });
   return {
+    keys: jest.requireActual('@/api/hooks').keys,
     useStory: () => ({ isPending: !mockStory.current, data: mockStory.current, error: null, refetch: () => mockReload() }),
     useStoryHistory: () => ({ isPending: false, data: mockHistory.current, error: null, refetch: jest.fn() }),
     useMemories: () => ({ data: mockMemories.current, error: null, refetch: jest.fn() }),
@@ -48,6 +58,8 @@ const DAD = { id: 'dad', displayName: 'Dad', isTeller: false, isSelf: false, can
 const WALTER = { id: 'walter', displayName: 'Walter Rivera', isTeller: false, isSelf: false, canOpen: false };
 const JUNE = { id: 'june', displayName: 'June Rivera', isTeller: false, isSelf: false, canOpen: false };
 const SAM = { id: 'sam', displayName: 'Sam Rivera', isTeller: true, isSelf: false, canOpen: false };
+
+const photo = (id: string, caption = '') => ({ id, caption, width: 1600, height: 1200 });
 
 const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   id: 's1',
@@ -105,6 +117,8 @@ const buttons = () => alert.mock.calls.at(-1)![2] as AlertButton[];
 const press = (text: string) => act(async () => buttons().find((b) => b.text === text)!.onPress?.());
 const menuItems = () => sheet.mock.calls.at(-1)![0].options as string[];
 const choose = (item: string) => act(async () => sheet.mock.calls.at(-1)![1](menuItems().indexOf(item)));
+/** What is on screen as text, without the pull-down control, which holds the whole tree. */
+const drawn = () => JSON.stringify(screen.toJSON(), (key, value) => (key === 'refreshControl' ? undefined : value));
 const show = async (s: Story) => {
   mockStory.current = s;
   return render(<StoryScreen />);
@@ -126,7 +140,7 @@ describe('the story page shows the story', () => {
   it('US-A11Y-02: in order: teller, title, who can see it, words, people, on your page, memory, memories, when it was added', async () => {
     mockMemories.current = [{ ...story({ id: 'm1', title: '', body: 'I was there.' }), isMemory: true }];
     await show(story({ createdByMe: false, tellerProfileId: 'sam', people: [{ ...SAM, canOpen: true }, { ...ME, isTeller: false }, DAD] }));
-    const tree = JSON.stringify(screen.toJSON());
+    const tree = drawn();
     const at = ['"story-teller"', 'Fishing at the lake', '"story-audience"', 'We went out early.', '"Dad"', '"keep-off-my-page"', '"add-memory"', '"memories"', '"story-provenance"'].map((x) => tree.indexOf(x));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -152,6 +166,67 @@ describe('the story page shows the story', () => {
     expect(screen.queryByText('You')).toBeNull();
     expect(screen.getByRole('button', { name: 'Dad' })).toBeTruthy();
   });
+});
+
+describe('the photos of a story', () => {
+  const photos = [photo('p1', 'Dad and the boat'), photo('p2'), photo('p3', 'The dock')];
+
+  it('US-MEDIA-01: the first is above the words, the others under them, each with its own words', async () => {
+    await show(story({ photos }));
+    const tree = drawn();
+    const at = ['"story-audience"', 'p1/card', '"Dad and the boat"', 'We went out early.', 'p2/card', 'p3/card', '"The dock"', '"story-provenance"'].map((x) => tree.lastIndexOf(x));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('US-MEDIA-04: each is a button named by its words, which are not read twice', async () => {
+    await show(story({ photos }));
+    expect(screen.getAllByRole('imagebutton').map((b) => b.props.accessibilityLabel)).toEqual([
+      'Photo: Dad and the boat', 'Photo 2 of 3, no description yet', 'Photo: The dock',
+    ]);
+    expect(screen.queryByText('Dad and the boat')).toBeNull();
+    expect(screen.getByText('Dad and the boat', { includeHiddenElements: true })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('story-photo-3'));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/story/[id]/photo', params: { id: 's1', n: '3' } });
+  });
+
+  it('US-DELETE-13: a deleted story shows none', async () => {
+    await show(deleted({ photos }));
+    expect(drawn()).not.toContain('p1/');
+  });
+
+  it('US-MEDIA-04: a memory under the story shows its first one, and says so', async () => {
+    mockMemories.current = [{ ...story({ id: 'm1', title: 'The red boat', body: 'I was there.', photos }), isMemory: true }];
+    await show(story());
+    const card = screen.getByRole('button', { name: /^Memory from you/ });
+    expect(card.props.accessibilityLabel).toBe(
+      'Memory from you: The red boat. I was there. With 3 photos. First: Dad and the boat. You and Sam can see this.',
+    );
+    const tree = JSON.stringify(card);
+    expect(tree.indexOf('p1/card')).toBeGreaterThan(-1);
+    expect(tree.indexOf('p1/card')).toBeLessThan(tree.lastIndexOf('The red boat'));
+    expect(screen.getByText('and 2 more photos')).toBeTruthy();
+  });
+
+  it('US-SELF-04: a memory shows its teller’s face', async () => {
+    mockMemories.current = [{ ...story({ id: 'm1', people: [{ ...ME, face: 'my-face' }, DAD] }), isMemory: true }];
+    await show(story());
+    expect(screen.getByTestId('avatar-photo', { includeHiddenElements: true }).props.source.uri).toBe('my-face/card');
+  });
+
+  it.each([['a story', () => story()], ['a deleted story', () => deleted()]] as const)(
+    'US-OFFLINE-01: pulling down on %s asks for it and for every photo again',
+    async (_what, make) => {
+      mockStory.current = make();
+      const client = new QueryClient();
+      const again = jest.spyOn(client, 'invalidateQueries');
+      await render(<QueryClientProvider client={client}><StoryScreen /></QueryClientProvider>);
+      await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
+      expect(mockReload).toHaveBeenCalledTimes(1);
+      expect(again).toHaveBeenCalledWith({ queryKey: ['photo'] });
+      expect(again).toHaveBeenCalledWith({ queryKey: ['story', 's1', 'memories'] });
+    },
+  );
 });
 
 describe('Share and More', () => {
@@ -257,7 +332,7 @@ describe('erasing a deleted story', () => {
     mockPurge.mockResolvedValue({ erasesAt: ERASES });
     await show(deleted({ purgeWaits: true }));
     const body = await askToErase();
-    expect(body).toMatch(/^It will be erased in 30 days, on /);
+    expect(body).toMatch(/^The story and its photos will be erased in 30 days, on /);
     expect(body).not.toMatch(/\bnow\b/);
     await press('Delete permanently');
     expect(mockPurge).toHaveBeenCalled();
@@ -377,5 +452,15 @@ describe('History', () => {
     mockStory.current = deleted({ canPurge: false, erasesAt: '2027-01-24T12:00:00Z', erasesByMe: true });
     await rerender(<HistoryScreen />);
     expect(screen.getByRole('button', { name: 'Restore this version, version 4' })).toBeTruthy();
+  });
+
+  it('US-MEDIA-03: each version shows its own photos, small, named and not buttons', async () => {
+    mockHistory.current = [version(3, { photos: [photo('p2')] }), version(2, { photos: [photo('p1', 'Dad and the boat'), photo('p2')] }), version(1)];
+    mockStory.current = story();
+    await render(<HistoryScreen />);
+    expect(screen.getAllByRole('image').map((i) => i.props.accessibilityLabel)).toEqual([
+      'Photo, no description yet', 'Photo: Dad and the boat', 'Photo 2 of 2, no description yet',
+    ]);
+    expect(screen.queryByRole('imagebutton')).toBeNull();
   });
 });

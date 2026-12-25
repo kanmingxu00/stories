@@ -62,6 +62,8 @@ jest.mock('@/api/hooks', () => {
     useSetRemembered: idle,
     useTransferOwnership: idle,
     useUpdateProfile: idle,
+    useUploadPhoto: idle,
+    useSetFace: idle,
   };
 });
 

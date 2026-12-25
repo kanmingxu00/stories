@@ -8,6 +8,15 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+
 const mockPush = jest.fn();
 const mockUseStories = jest.fn();
 const mockUseMe = jest.fn();
@@ -259,5 +268,28 @@ describe('US-CONSENT-01: About you finds a story beyond the first 20', () => {
     await render(<AboutYou />);
     await act(async () => {});
     expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('US-SELF-04: the face beside About you', () => {
+  const FACED = [
+    { id: DAD, displayName: 'Walter Rivera', isTeller: true, isSelf: false, canOpen: true, face: 'dad-face' },
+    { id: ME, displayName: 'Alex Rivera', isTeller: false, isSelf: true, canOpen: true, face: 'my-face' },
+  ];
+  const face = async () => {
+    await render(<AboutYou />);
+    await act(async () => {});
+    return screen.queryByTestId('avatar-photo', { includeHiddenElements: true })?.props.source.uri;
+  };
+
+  it('US-SELF-04: is the teller’s, whom the line names first', async () => {
+    given([story({ people: FACED })]);
+    expect(await face()).toBe('dad-face/card');
+  });
+
+  it('US-SELF-04: is nobody’s when the line names the writer first', async () => {
+    given([story({ people: FACED, writerIsTeller: false, createdByName: 'Sam Rivera' })]);
+    expect(await face()).toBeUndefined();
+    expect(screen.getByText('SR', { includeHiddenElements: true })).toBeTruthy();
   });
 });

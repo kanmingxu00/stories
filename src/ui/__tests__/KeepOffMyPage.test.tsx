@@ -124,7 +124,7 @@ describe('US-CONSENT-03 keep a story about me off my page', () => {
 
 describe('US-CONSENT-03 where keep-off sits', () => {
   const position = (needle: string) => {
-    const at = JSON.stringify(screen.toJSON()).indexOf(needle);
+    const at = JSON.stringify(screen.toJSON(), (key, value) => (key === 'refreshControl' ? undefined : value)).indexOf(needle);
     expect(at).toBeGreaterThan(-1);
     return at;
   };

@@ -408,3 +408,20 @@ describe('WaitingBanner', () => {
     expect(router.push).toHaveBeenCalledWith('/you');
   });
 });
+
+describe('US-SELF-04: a claim leaves the photo of my own page behind', () => {
+  const LOST = "The photo on your page now won't move to this one and may be erased. You can choose a photo again once this page is yours.";
+  const me = (face?: string) => ({ id: 'me', name: 'Walter Rivera', isSelf: true, face }) as unknown as ProfileSummary;
+
+  it.each([
+    ['my page has a photo', me('my-face'), {}, true],
+    ['it has none', me(), {}, false],
+    ['the page is someone else’s', me('my-face'), { kind: 'owner' as const }, false],
+    ['saying yes isn’t possible yet', me('my-face'), { selfHasStories: true }, false],
+  ])('US-SELF-04: %s', async (_what, page, over, said) => {
+    mockProfiles = [page];
+    mockWaiting = { offers: [offer({ kind: 'claim', ...over })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    expect(screen.queryByText(LOST) !== null).toBe(said);
+  });
+});
