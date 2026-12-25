@@ -84,6 +84,22 @@ describe('US-RESURF-04: what reloads', () => {
     expect(stale(['home-quiet'])).toBe(false);
   });
 
+  it.each([
+    ['this year', new Date().getFullYear(), true],
+    ['last year', new Date().getFullYear() - 1, true],
+    ['no year', undefined, true],
+    ['long ago', 1999, false],
+  ])('US-RESURF-04: someone marked as having died (%s) %s, on the quiet list before it reloads: %s', async (_what, year, quiet) => {
+    const { client, wrapper, stale } = setup({ setRemembered: jest.fn(async () => {}) });
+    const { result } = await renderHook(() => useSetRemembered(), { wrapper });
+    await act(() => result.current.mutateAsync({ profileId: 'dad', remembered: true, year }));
+    expect(client.getQueryData(['home-quiet'])).toEqual(quiet ? ['june', 'dad'] : ['june']);
+    expect(stale(['home-quiet'])).toBe(true);
+    // Taking it back waits for the server: they may have been made quiet by choice.
+    await act(() => result.current.mutateAsync({ profileId: 'dad', remembered: false }));
+    expect(client.getQueryData(['home-quiet'])).toEqual(quiet ? ['june', 'dad'] : ['june']);
+  });
+
   it('US-RESURF-04: marking someone as remembered, or accepting an offer, asks again who is quiet', async () => {
     const one = setup({ setRemembered: jest.fn(async () => {}) });
     const remembered = await renderHook(() => useSetRemembered(), { wrapper: one.wrapper });

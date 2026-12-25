@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { notifyManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { AccessibilityInfo, Alert, Share, StyleSheet, type AlertButton } from 'react-native';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError, type AuthApi, type LiveStory, type ProfileSummary, type StoriesApi } from '@/api/contract';
+import { useSetHomeQuiet, useSetRemembered } from '@/api/hooks';
 import { parseReturning, weekStart } from '@/domain/returning';
 import { ThisWeek } from '@/ui/ThisWeek';
 
@@ -65,6 +67,7 @@ const api = {
   storyFromThisMonth: jest.fn(async (_today: string): Promise<LiveStory | null> => null),
   dontBringBack: jest.fn(async (_id: string) => {}),
   setHomeQuiet: jest.fn(async (_id: string, _quiet: boolean) => {}),
+  setRemembered: jest.fn(async () => {}),
 };
 let client: QueryClient;
 let alert: jest.SpyInstance;
@@ -86,10 +89,21 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
+/** What a page's own Settings can do while Home stays mounted behind it. */
+const settings: { current: { setQuiet: ReturnType<typeof useSetHomeQuiet>; setRemembered: ReturnType<typeof useSetRemembered> } | null } = { current: null };
+function Settings() {
+  const setQuiet = useSetHomeQuiet();
+  const setRemembered = useSetRemembered();
+  useEffect(() => {
+    settings.current = { setQuiet, setRemembered };
+  });
+  return null;
+}
 const app = (busy = false) => (
   <ApiProvider value={{ api: api as unknown as StoriesApi, auth: {} as AuthApi }}>
     <QueryClientProvider client={client}>
       <ThisWeek quietWhenBusy={busy} />
+      <Settings />
     </QueryClientProvider>
   </ApiProvider>
 );
@@ -215,6 +229,33 @@ describe('US-PROMPT-03: ask this question', () => {
     expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(/^I've been thinking about Dad\./) });
   });
 
+  it('US-PROMPT-05: marked as remembered while the choice is open: no longer offered as the one to ask', async () => {
+    await show();
+    await press('Ask this question');
+    expect(screen.getByRole('button', { name: 'Ask Dad' })).toBeOnTheScreen();
+    people = [self, { ...dad, isRemembered: true, passedYear: 1999 }, june];
+    await act(() => client.invalidateQueries({ queryKey: ['profiles'] }));
+    await settle();
+    expect(question()).toHaveTextContent(/Dad/);
+    expect(screen.queryByText('Who are you asking?')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ask Dad' })).toBeNull();
+    await press('Ask this question');
+    expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(/^I've been thinking about Dad\./) });
+  });
+
+  it('US-PROMPT-05: an open choice is about that question only, not the next one', async () => {
+    people = [self, dad, { ...june, isRemembered: true, passedYear: 1999 }, person({ id: 'lou', name: 'Lou' })];
+    await show();
+    await press('Ask this question');
+    for (const quiet of [['dad'], ['dad', 'june']]) {
+      await act(async () => void client.setQueryData(['home-quiet'], quiet));
+      await settle();
+      expect(question()).not.toHaveTextContent(/Dad/);
+      expect(screen.queryByText('Who are you asking?')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Ask this question' })).toBeOnTheScreen();
+    }
+  });
+
   it('US-PROMPT-03: says so when sharing can’t open', async () => {
     share.mockRejectedValue(new Error('x'));
     await show();
@@ -320,6 +361,35 @@ describe('US-RESURF-01: a story from this month', () => {
     expect(words() ?? '').not.toMatch(/Dad/);
   });
 
+  describe('US-RESURF-04: someone in it is made quiet from their own page', () => {
+    const reloads = {
+      'is still running': () => new Promise<never>(() => {}),
+      fails: () => Promise.reject(new ApiError('network', 'x')),
+    };
+    it.each(Object.keys(reloads) as (keyof typeof reloads)[])('US-RESURF-04: it goes at once, when the reload %s', async (how) => {
+      await show();
+      expect(screen.getByText('Told by you · about Dad')).toBeOnTheScreen();
+      api.storyFromThisMonth.mockImplementation(reloads[how]);
+      api.homeQuiet.mockResolvedValue(['dad']);
+      await act(() => settings.current!.setQuiet.mutateAsync({ profileId: 'dad', quiet: true }));
+      await settle();
+      expect(screen.queryByTestId('older-story')).toBeNull();
+      expect(words() ?? '').not.toMatch(/Dad/);
+      // Nothing that may have to give way to another older story; without one, the question.
+      if (how === 'fails') expect(question()).toHaveTextContent(/Grandma/);
+      else expect(screen.toJSON()).toBeNull();
+    });
+
+    it.each(Object.keys(reloads) as (keyof typeof reloads)[])('US-RESURF-04: or marked as having died, when each reload %s: nothing names them', async (how) => {
+      await show();
+      api.storyFromThisMonth.mockImplementation(reloads[how]);
+      api.homeQuiet.mockImplementation(reloads[how]);
+      await act(async () => void settings.current!.setRemembered.mutate({ profileId: 'dad', remembered: true }));
+      await settle();
+      expect(words() ?? '').not.toMatch(/Dad/);
+    });
+  });
+
   it('US-RESURF-04: when that can’t be saved the card stays and says so', async () => {
     api.dontBringBack.mockRejectedValue(new ApiError('network', 'x'));
     await show();
@@ -353,6 +423,15 @@ describe('US-RESURF-04, US-OFFLINE-01: nothing appears that may have to go', () 
   it('US-RESURF-04: nobody is named when the quiet list can’t be had', async () => {
     api.homeQuiet.mockRejectedValue(new ApiError('network', 'x'));
     await show();
+    expect(screen.toJSON()).toBeNull();
+  });
+
+  it('US-RESURF-04: nor when it can’t be had again', async () => {
+    await show();
+    expect(screen.getByTestId('week-question')).toBeOnTheScreen();
+    api.homeQuiet.mockRejectedValue(new ApiError('network', 'x'));
+    await act(() => client.invalidateQueries({ queryKey: ['home-quiet'] }));
+    await settle();
     expect(screen.toJSON()).toBeNull();
   });
 

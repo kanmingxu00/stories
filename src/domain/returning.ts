@@ -135,15 +135,17 @@ export function anotherQuestion(state: ReturningState, people: Askable[], now: D
 }
 
 /**
- * A story answering a question was saved. `about`: the people in it. It puts
- * this week's question away only when it is one of this week's: a story begun
- * weeks ago mustn't.
+ * A story answering a question was saved. `about`: everyone in it but me, its
+ * teller too. It puts this week's question away only when it is one of this
+ * week's: a story begun weeks ago mustn't. Who else it was asked about is only
+ * ever read from the record, where it went when it was shown: the people in the
+ * story may have changed since.
  */
 export function questionAnswered(state: ReturningState, about: string[], q: QuestionId, now: Date = new Date()): ReturningState {
   const { week } = state;
   // A hand never has the same question twice, so this is who it was asked about.
   const card = week?.start === weekStart(now) ? week.hand.find((c) => c.q === q && about.includes(c.p)) : undefined;
-  const p = card?.p ?? about[0];
+  const p = card?.p ?? about.find((id) => state.asked.includes(keyOf({ p: id, q })));
   if (!p) return state;
   return { ...state, ...(week && card ? { week: { ...week, answered: true } } : {}), asked: withAsked(state.asked, { p, q }) };
 }

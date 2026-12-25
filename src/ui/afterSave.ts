@@ -7,7 +7,7 @@ import { questionAnswered } from '@/domain/returning';
 
 import { changeReturning } from './returning';
 
-/** What was just saved: who it was chosen to be about, and the key of the question it was begun from. */
+/** What was just saved: everyone in it but me, its teller too, and the key of the question it was begun from. */
 export type SavedStory = { about: string[]; prompt?: string };
 
 /** Called once after a new story is saved. If it began from one of Home's questions, that one is answered (US-PROMPT-02). */

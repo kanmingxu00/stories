@@ -52,7 +52,10 @@ function Place({ accountId, busy }: { accountId: string; busy: boolean }) {
   // No answer is coming without a signal; the older story is an extra.
   if (wantsOlder && older.isPending && older.fetchStatus !== 'paused') return null;
 
-  const story = wantsOlder ? older.data : null;
+  // The one here may be from before someone in it was made quiet, and stays when a reload fails.
+  const hushed = !!older.data?.people.some((p) => quiet.has(p.id));
+  if (wantsOlder && hushed && older.fetchStatus === 'fetching') return null;
+  const story = wantsOlder && !hushed ? older.data : null;
   const heading = story ? olderHeading(story.occurred, now) : null;
   if (story && heading) {
     return (
@@ -174,8 +177,11 @@ function WeekQuestion({
 }) {
   const key = `${card.p}:${card.q}`;
   const name = nameOf(person);
-  const [asking, setAsking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // Kept with the question it is about: another question, or someone else, starts afresh.
+  const [open, setOpen] = useState<{ card: string; what: 'asking' | 'failed' } | null>(null);
+  const isOpen = (what: 'asking' | 'failed') => open?.card === key && open.what === what;
+  // They may be marked as remembered while the choice is open (US-PROMPT-05).
+  const asking = isOpen('asking') && !person.isRemembered;
   useShown(key, onShown);
 
   // VoiceOver goes to the new question, not on to the feed.
@@ -188,20 +194,19 @@ function WeekQuestion({
 
   // The share sheet sends it, or not: the app is never told to whom.
   const share = async (message: string) => {
-    setFailed(false);
     try {
       await Share.share({ message });
+      setOpen(null);
     } catch {
-      setFailed(true);
+      setOpen({ card: key, what: 'failed' });
     }
-    setAsking(false);
   };
   const ask = () => {
-    setFailed(false);
+    setOpen(null);
     // Someone remembered is asked about, never asked (US-PROMPT-05). Whether
     // anyone else can be asked isn't known, so that is the reader's to say.
     if (person.isRemembered) void share(askSomeoneElse(card.q, name));
-    else setAsking(true);
+    else setOpen({ card: key, what: 'asking' });
   };
   return (
     <View testID="week-question">
@@ -230,7 +235,7 @@ function WeekQuestion({
                 accessibilityLabel={`Ask someone else about ${name}`}
                 onPress={() => share(askSomeoneElse(card.q, name))}
               />
-              <Button testID="week-question-ask-cancel" kind="ghost" small label="Cancel" onPress={() => setAsking(false)} />
+              <Button testID="week-question-ask-cancel" kind="ghost" small label="Cancel" onPress={() => setOpen(null)} />
             </Row>
           </>
         ) : (
@@ -253,7 +258,6 @@ function WeekQuestion({
                   label="Another question"
                   onPress={() => {
                     turned.current = true;
-                    setFailed(false);
                     onAnother();
                   }}
                 />
@@ -261,7 +265,7 @@ function WeekQuestion({
             </Row>
           </>
         )}
-        {failed ? <Announced color="danger">{"Couldn't open sharing. Try again."}</Announced> : null}
+        {isOpen('failed') ? <Announced color="danger">{"Couldn't open sharing. Try again."}</Announced> : null}
       </Card>
     </View>
   );

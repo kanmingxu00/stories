@@ -59,9 +59,11 @@ export function SavedNote({ people }: { people: StoryPerson[] }) {
  */
 export function useQuiet(): ReadonlySet<string> | 'waiting' | 'unknown' {
   const { data, isError, fetchStatus } = useHomeQuiet();
+  // A list that couldn't be had again may be missing someone who died since.
+  if (isError) return 'unknown';
   if (data) return new Set(data);
   // Paused: no signal, so no answer is coming.
-  return isError || fetchStatus === 'paused' ? 'unknown' : 'waiting';
+  return fetchStatus === 'paused' ? 'unknown' : 'waiting';
 }
 
 /** Someone you look after, to name in a starter question. */

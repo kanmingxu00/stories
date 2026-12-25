@@ -159,6 +159,24 @@ describe('US-PROMPT-02: a question from Home comes with you, and saving answers 
     expect(JSON.stringify(mockCreate.mock.calls[0][0])).not.toContain('first job');
   });
 
+  it.each([
+    ['this week’s', week(), true],
+    ['an earlier week’s', week('2020-01-06'), false],
+  ])('US-PROMPT-02: told by the person it was about is an answer too (%s)', async (_what, before, answered) => {
+    mockPeople.current = [mockSelf, mockDad, mockJune];
+    await AsyncStorage.setItem(KEY, JSON.stringify({ ...before, asked: ['p-dad:first-job', 'p-june:song'] }));
+    await openInApp({ about: 'p-dad', prompt: 'first-job' });
+    await fireEvent.press(screen.getByTestId('teller-change'));
+    await fireEvent.press(screen.getByTestId('teller-p-dad'));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Grandma' }).find((c) => c.props.testID !== 'teller-p-june')!);
+    expect(chosenNames()).toEqual(['Grandma']);
+    await write('I mended bikes.');
+    expect(mockCreate.mock.calls[0][0].tellerProfileId).toBe('p-dad');
+    // Dad was asked, and only Dad.
+    await waitFor(async () => expect((await kept()).asked).toEqual(['p-june:song', 'p-dad:first-job']));
+    expect((await kept()).week!.answered).toBe(answered);
+  });
+
   it('US-PROMPT-02: saving without a question changes nothing', async () => {
     await AsyncStorage.setItem(KEY, JSON.stringify(week()));
     await openInApp({ about: 'p-dad' });
@@ -182,10 +200,10 @@ describe('US-PROMPT-02: a question from Home comes with you, and saving answers 
   });
 
   it('US-PROMPT-02: an answer begun in an earlier week leaves this week’s question', async () => {
-    await AsyncStorage.setItem(KEY, JSON.stringify(week()));
+    await AsyncStorage.setItem(KEY, JSON.stringify({ ...week(), asked: ['p-dad:advice', 'p-dad:first-job'] }));
     await openInApp({ about: 'p-dad', prompt: 'advice' });
     await write();
-    await waitFor(async () => expect((await kept()).asked).toContain('p-dad:advice'));
+    await waitFor(async () => expect((await kept()).asked).toEqual(['p-dad:first-job', 'p-dad:advice']));
     expect((await kept()).week!.answered).toBe(false);
   });
 });

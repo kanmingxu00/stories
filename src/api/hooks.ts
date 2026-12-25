@@ -361,13 +361,22 @@ export function useRespondRequest() {
   );
 }
 
-/** Owner only: mark someone as passed away, or take the marker off. Names and lists change with it. */
+/**
+ * Owner only: mark someone as passed away, or take the marker off. Names and
+ * lists change with it. Home is quiet about a recent death unless
+ * told otherwise (US-RESURF-04), so they are on that list at once, by the
+ * server's own rule; its answer then puts right an earlier choice.
+ */
 export function useSetRemembered() {
   const { api } = useApis();
   return useInvalidating(
     ({ profileId, remembered, year }: { profileId: string; remembered: boolean; year?: number | null }) =>
       api.setRemembered(profileId, remembered, year),
-    ({ profileId }) => [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet],
+    ({ profileId, remembered, year }, client) => {
+      if (remembered && (year ?? Infinity) >= new Date().getFullYear() - 1)
+        client.setQueryData<string[]>(keys.homeQuiet, (ids) => ids && [...ids.filter((id) => id !== profileId), profileId]);
+      return [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet];
+    },
   );
 }
 

@@ -147,13 +147,20 @@ describe('US-PROMPT-02: answered', () => {
   });
 
   it('US-PROMPT-02: an old answer, saved now, doesn’t put away this week’s question', () => {
-    const other = questionAnswered(state, ['dad'], 'advice', MON);
+    const before = { ...state, asked: ['dad:advice', ...state.asked] };
+    const other = questionAnswered(before, ['june', 'dad'], 'advice', MON);
     expect(other.week).toEqual(state.week);
-    expect(other.asked).toContain('dad:advice');
+    // The latest thing asked about him now.
+    expect(other.asked).toEqual([...state.asked, 'dad:advice']);
     // The same question about somebody else isn't this one either.
     expect(questionAnswered(state, ['june'], q, MON).week!.answered).toBe(false);
     expect(questionAnswered(state, ['dad'], q, NEXT).week!.answered).toBe(false);
     expect(questionAnswered(state, [], q, MON)).toBe(state);
+  });
+
+  it('US-PROMPT-02: nobody is written down as asked a question they weren’t', () => {
+    expect(questionAnswered(state, ['june'], q, MON)).toBe(state);
+    expect(questionAnswered(EMPTY, ['june', 'dad'], q, MON)).toBe(EMPTY);
   });
 });
 
