@@ -18,6 +18,15 @@ export type Me = {
   closesAfter?: string | null;
 };
 
+/** One of a story's photos (US-MEDIA-01). `caption` is also what VoiceOver says (US-MEDIA-04). */
+export type Photo = { id: string; caption: string; width: number; height: number };
+/** card: for the feed, a page and the book. full: for full screen; a face has none. */
+export type PhotoSize = 'card' | 'full';
+/** Files ready to upload: JPEG, no metadata (src/photos/prepare.ts). full: null for a face. */
+export type PhotoFiles = { width: number; height: number; card: ArrayBuffer; full: ArrayBuffer | null };
+/** What to ask for, and with which headers, to open a photo's file. The headers are the account's own sign-in: never share or store them. */
+export type PhotoRequest = { uri: string; headers: Record<string, string> };
+
 export type ProfileSummary = {
   id: string;
   name: string;
@@ -32,6 +41,8 @@ export type ProfileSummary = {
   isRemembered?: boolean;
   /** The year they died, if the owner gave one. */
   passedYear?: number | null;
+  /** The page's photo (US-SELF-04): a photo id for photoRequest. */
+  face?: string | null;
 };
 
 export type AccountRef = { id: string; displayName: string };
@@ -126,6 +137,8 @@ export type StoryPerson = {
   isTeller: boolean;
   isSelf: boolean;
   canOpen: boolean;
+  /** Their page's photo. Missing when there is none, or the viewer can't open that page. */
+  face?: string | null;
 };
 
 /** Who can read a story now, as far as the viewer may know (spec-reading 2.1). */
@@ -151,6 +164,8 @@ type StoryBase = {
   /** Latest content version; what "Restore" brings back. */
   currentVersionId: string;
   people: StoryPerson[];
+  /** In the order they are shown. Empty while the story is deleted. */
+  photos?: Photo[];
   /** coowner: owns or manages someone in it (can change it). reader: it was shared with them. */
   access: 'coowner' | 'reader';
   /** The teller's side may share it with more people. */
@@ -222,6 +237,7 @@ export type StoryVersion = {
   tellerName: string | null;
   tellerIsMe: boolean;
   restoredFromNumber: number | null;
+  photos?: Photo[];
 };
 
 /** Someone a story is shared with (a reader). */
@@ -259,6 +275,11 @@ export type StoryDraft = {
    * the story already made instead of a second one (US-OFFLINE-06).
    */
   saveKey?: string;
+  /**
+   * At most 4, in order, from uploadPhoto or already in this story. Left out:
+   * an edit, or another try of a save, leaves the photos as they are. []: none.
+   */
+  photos?: { id: string; caption: string }[];
 };
 
 /**
@@ -374,6 +395,17 @@ export interface StoriesApi {
   cancelPurge(id: string): Promise<void>;
   /** Put away the notice that a story is going (Waiting.goingStories). Changes nothing else. */
   dismissStoryNotice(id: string): Promise<void>;
+
+  /** Uploads one photo; nobody can see it until it is saved with a story or as a face. Returns its id. */
+  uploadPhoto(files: PhotoFiles): Promise<string>;
+  /**
+   * How to open a photo's file, good for at least a minute. The server decides
+   * when the file is asked for, every time: it refuses a photo you can't open
+   * exactly like one that never existed.
+   */
+  photoRequest(id: string, size: PhotoSize): Promise<PhotoRequest>;
+  /** Owner or helper: the page's photo. null removes it. The old one is erased. */
+  setFace(profileId: string, photoId: string | null): Promise<void>;
 
   /** Share with the person who uses this email; they can read it, not change it. */
   shareStory(storyId: string, email: string): Promise<void>;

@@ -7,10 +7,12 @@ import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi, type StoryD
  * database enforces permissions, so this layer only maps names and errors.
  */
 
-type PgError = { code?: string; message?: string; hint?: string | null; status?: number };
+type PgError = { code?: string; message?: string; hint?: string | null; status?: number; name?: string };
 
 /** How long a save may take before the app says it didn't get through (W 3.5). */
 const SAVE_TIMEOUT_MS = 20_000;
+/** How long one photo may take to upload. */
+const PHOTO_TIMEOUT_MS = 60_000;
 /** How long signing out waits for the server before the phone goes ahead alone (REL-5). */
 const SIGN_OUT_TIMEOUT_MS = 5_000;
 
@@ -31,6 +33,8 @@ function kindFor(error: PgError): ApiErrorKind {
       return 'unauthenticated';
   }
   if (error.status === 401) return 'unauthenticated';
+  // Storage's name for a request that got no answer.
+  if (error.name === 'StorageUnknownError') return 'network';
   if (!error.code && /fetch|network|abort/i.test(error.message ?? '')) return 'network';
   return 'unknown';
 }
@@ -56,25 +60,21 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
   }
 
   /**
-   * A call that gives up after 20 seconds with a 'network' error. Both halves
-   * are needed: supabase-js refreshes an expired token before it sends anything
+   * Work that gives up after a while with a 'network' error. Both halves are
+   * needed: supabase-js refreshes an expired token before it sends anything
    * and ignores the signal meanwhile, so the race ends the wait, and the signal
    * keeps a request that hasn't started from going out late.
    */
-  async function callInTime<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  async function inTime<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         reject(new ApiError('network', OFFLINE));
         abort.abort();
-      }, SAVE_TIMEOUT_MS);
+      }, ms);
     });
-    const answer = (async () => {
-      const { data, error } = await db.rpc(fn, args).abortSignal(abort.signal);
-      if (error) throw toApiError(error);
-      return data as T;
-    })();
+    const answer = work(abort.signal);
     // Losing the race must not surface later as an unhandled rejection.
     answer.catch(() => {});
     try {
@@ -84,8 +84,20 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     }
   }
 
+  /** A call that gives up after 20 seconds. */
+  const callInTime = <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> =>
+    inTime(SAVE_TIMEOUT_MS, async (signal) => {
+      const { data, error } = await db.rpc(fn, args).abortSignal(signal);
+      if (error) throw toApiError(error);
+      return data as T;
+    });
+
   // Sent only when there is one, so this also works against a server without it.
   const saveKey = (d: StoryDraft) => (d.saveKey ? { p_key: d.saveKey } : {});
+  // Left out, the server keeps the photos a story has.
+  const photos = (d: StoryDraft) => (d.photos ? { p_photos: d.photos } : {});
+
+  const files = () => client.storage.from('photos');
 
   return {
     // The app can't open without it, so it must end too (REL-5).
@@ -150,6 +162,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
             p_body: d.body,
             p_occurred: d.occurred,
             ...saveKey(d),
+            ...photos(d),
           })
         : callInTime('create_story', {
             p_teller: d.tellerProfileId,
@@ -157,6 +170,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
             p_body: d.body,
             p_occurred: d.occurred,
             ...saveKey(d),
+            ...photos(d),
           }),
     editStory: (id, d) =>
       callInTime('edit_story', {
@@ -165,6 +179,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
         p_title: d.title,
         p_body: d.body,
         p_occurred: d.occurred,
+        ...photos(d),
       }),
     deleteStory: (id) => call('delete_story', { p_story: id }),
     restoreVersion: (storyId, versionId) => call('restore_version', { p_story: storyId, p_version: versionId }),
@@ -175,6 +190,32 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     },
     cancelPurge: (id) => call('cancel_purge', { p_story: id }),
     dismissStoryNotice: (id) => call('dismiss_story_notice', { p_story: id }),
+    uploadPhoto: async ({ width, height, card, full }) => {
+      const id = await callInTime<string>('start_photo', { p_width: width, p_height: height });
+      await inTime(PHOTO_TIMEOUT_MS, async (signal) => {
+        for (const [size, bytes] of [['card', card], ['full', full]] as const) {
+          if (!bytes || signal.aborted) continue;
+          const { error } = await files().upload(`${id}/${size}.jpg`, bytes, { contentType: 'image/jpeg', cacheControl: '0' });
+          if (error) throw toApiError(error);
+        }
+      });
+      return id;
+    },
+    // Not a signed link: the server refuses to make those (US-MEDIA-02).
+    photoRequest: async (id, size) => {
+      // Renews a sign-in with less than 90 seconds left.
+      const { data, error } = await inTime(SAVE_TIMEOUT_MS, () => client.auth.getSession());
+      if (!data.session) {
+        if (error && isAuthRetryableFetchError(error)) throw new ApiError('network', OFFLINE);
+        throw new ApiError('unauthenticated', 'Sign in to see this photo.');
+      }
+      const { publicUrl } = files().getPublicUrl(`${id}/${size}.jpg`).data;
+      return {
+        uri: publicUrl.replace('/object/public/', '/object/authenticated/'),
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      };
+    },
+    setFace: (profileId, photoId) => callInTime('set_face', { p_profile: profileId, p_photo: photoId }),
     shareStory: (storyId, email) => call('share_story', { p_story: storyId, p_email: email }),
     unshareStory: (storyId, profileId) => call('unshare_story', { p_story: storyId, p_profile: profileId }),
     storyAudience: (storyId) => call('story_audience', { p_story: storyId }),

@@ -13,6 +13,7 @@ sleep 1
 docker exec supabase_db_stories pg_dump -U supabase_admin -d postgres --schema-only -n auth --no-publications 2>/dev/null > "/tmp/$N-auth.sql"
 docker exec "$N" psql -U supabase_admin -d postgres -qc 'drop schema if exists auth cascade' >/dev/null 2>&1
 docker exec -i "$N" psql -U supabase_admin -d postgres -q < "/tmp/$N-auth.sql" 2>&1 | grep ERROR | head -5; rm -f "/tmp/$N-auth.sql"
+docker exec -i "$N" psql -U supabase_admin -d postgres -q < "$W/supabase/scripts/storage-standin.sql" 2>&1 | grep -E 'ERROR|FATAL' | head -5
 P=(docker exec -i "$N" psql -U postgres -d postgres -q -v ON_ERROR_STOP=1)
 for m in "$W"/supabase/migrations/*.sql; do "${P[@]}" -1 < "$m" > /tmp/$N.out 2>&1 || { echo "MIGRATION FAILED $(basename "$m")"; grep -A4 ERROR /tmp/$N.out; exit 3; }; done
 "${P[@]}" -c 'create extension if not exists pgtap with schema extensions' >/dev/null

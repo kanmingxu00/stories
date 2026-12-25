@@ -18,6 +18,7 @@ import {
   useRefreshWhenApproved,
   useRevokeManager,
   useSearchStoriesPage,
+  useSetFace,
   useShareStory,
   useStories,
   useStory,
@@ -296,5 +297,20 @@ describe('a request of mine that was approved', () => {
     await act(async () => void client.setQueryData(['waiting'], waiting('pending', 'r2')));
     await act(async () => void client.setQueryData(['waiting'], waiting('declined', 'r2')));
     expect(client.getQueryState(['profiles'])?.isInvalidated).toBe(false);
+  });
+});
+
+describe('US-SELF-04: a photo on a page', () => {
+  it('US-SELF-04: setting or removing it refreshes the page, the lists and stories that show it', async () => {
+    const setFace = jest.fn(async () => undefined);
+    const { wrapper, client, storyInvalidated } = setup({ setFace });
+    client.setQueryData(['profile', 'walter'], {});
+    client.setQueryData(['profiles'], []);
+    const { result } = await renderHook(() => useSetFace(), { wrapper });
+    await act(async () => void (await result.current.mutateAsync({ profileId: 'walter', photoId: null })));
+    expect(setFace).toHaveBeenCalledWith('walter', null);
+    expect(client.getQueryState(['profile', 'walter'])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(['profiles'])?.isInvalidated).toBe(true);
+    expect(storyInvalidated()).toBe(true);
   });
 });

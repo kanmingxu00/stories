@@ -1,11 +1,14 @@
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi, type StoryDraft } from '@/api/contract';
 import { createSupabaseApi, createSupabaseAuth } from '@/api/supabase';
 import type { OccurredDate } from '@/domain/types';
+import { stripJpegMetadata } from '@/photos/stripJpegMetadata';
 
 /**
  * Shared support for the user-story suite (docs/user-stories.md).
@@ -29,6 +32,8 @@ const status = JSON.parse(execSync('npx supabase status --workdir e2e -o json', 
 const API_URL = status.API_URL;
 const PUBLISHABLE_KEY = status.PUBLISHABLE_KEY;
 const MAILPIT_URL = status.MAILPIT_URL;
+
+const DB_CONTAINER = process.env.STORIES_E2E_DB_CONTAINER ?? 'supabase_db_stories_e2e';
 
 /** Unique per run so the suite can be re-run without resetting the database. */
 const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
@@ -136,7 +141,13 @@ export const JULY_2003: OccurredDate = { from: { year: 2003, month: 7 } };
 
 export function draft(tellerProfileId: string, body: string, rest: Partial<Omit<StoryDraft, 'tellerProfileId' | 'body'>> = {}): StoryDraft {
   // occurred: null is kept: a story with no date yet (TAP-02).
-  return { tellerProfileId, body, title: rest.title ?? '', occurred: rest.occurred === undefined ? JULY_2003 : rest.occurred };
+  return {
+    tellerProfileId,
+    body,
+    title: rest.title ?? '',
+    occurred: rest.occurred === undefined ? JULY_2003 : rest.occurred,
+    ...(rest.photos ? { photos: rest.photos } : {}),
+  };
 }
 
 export const NEWEST_FIRST = { sort: 'created', direction: 'desc' } as const;
@@ -157,7 +168,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  */
 export function auditTrail(column: 'story_id' | 'profile_id', id: string): { action: string; actorId: string; targetId: string }[] {
   if (!UUID.test(id)) throw new Error(`Not a uuid: ${id}`);
-  const container = process.env.STORIES_E2E_DB_CONTAINER ?? 'supabase_db_stories_e2e';
+  const container = DB_CONTAINER;
   const sql = `select action, coalesce(actor_id::text, ''), coalesce(target_account_id::text, '') from app.audit_events where ${column} = '${id}' order by id`;
   let out: string;
   try {
@@ -191,4 +202,63 @@ export async function acceptOffer(user: { api: StoriesApi }, profileId: string):
 export async function addHelper(owner: { api: StoriesApi }, profileId: string, helper: { api: StoriesApi; email: string }): Promise<void> {
   await owner.api.grantManager(profileId, helper.email);
   await acceptOffer(helper, profileId);
+}
+
+/** A drawn picture of a lake (1600 x 1200), as the app uploads it: with the made-up place in its file taken out. */
+export function jpeg(name: 'lake' | 'porch' | 'face' = 'lake'): ArrayBuffer {
+  const file = readFileSync(join(__dirname, '../../../e2e/fixtures', `${name}.jpg`));
+  return stripJpegMetadata(new Uint8Array(file).buffer);
+}
+
+/** Runs the clean-up of photo files now instead of waiting for its five minutes. Returns how many files it asked for. */
+export function sweep(): number {
+  return sweepAndListen().asked;
+}
+
+/** The same, with what it wrote in the database log. */
+export function sweepAndListen(): { asked: number; warning: string } {
+  const { stdout, stderr, status: code } = spawnSync(
+    'docker',
+    ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-c', 'select app.sweep_photos()'],
+    { encoding: 'utf8' },
+  );
+  if (code !== 0) throw new Error(`The sweep failed: ${stderr}`);
+  return { asked: Number(stdout.trim()), warning: stderr.trim() };
+}
+
+/** Runs `work` while the clean-up has a key Storage refuses, then puts the right one back. */
+export async function withWrongPhotoKey<T>(work: () => Promise<T>): Promise<T> {
+  const sql = (text: string) => execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-v', 'ON_ERROR_STOP=1', '-c', text]);
+  // The right key waits in Vault itself, under another name, and is never read here.
+  const rename = (from: string, to: string) => `select vault.update_secret(id, null, '${to}') from vault.secrets where name = '${from}'`;
+  sql(`begin;
+    ${rename('photos_service_key', 'photos_service_key_kept')};
+    select vault.create_secret('not-the-key', 'photos_service_key');
+    commit`);
+  try {
+    return await work();
+  } finally {
+    sql(`begin;
+      delete from vault.secrets where name = 'photos_service_key';
+      ${rename('photos_service_key_kept', 'photos_service_key')};
+      commit`);
+  }
+}
+
+/** The files Storage really has for a photo, whoever may see them (local secret key; tests only). */
+export async function storedFiles(photoId: string): Promise<string[]> {
+  const admin = createClient(API_URL, status.SECRET_KEY, { auth: { persistSession: false } });
+  const { data, error } = await admin.storage.from('photos').list(photoId);
+  if (error) throw error;
+  return data.map((f) => f.name).sort();
+}
+
+/** Let the 30 days of a waiting permanent delete, or the 14 of a closing account, be over, and finish it. */
+export function finishWaiting(what: 'purge' | 'closure', id: string): void {
+  if (!UUID.test(id)) throw new Error(`Not a uuid: ${id}`);
+  const sql =
+    what === 'purge'
+      ? `update app.stories set purge_after = now() - interval '1 minute' where id = '${id}'; select app.finish_story_purges()`
+      : `update app.accounts set closes_after = now() - interval '1 minute' where id = '${id}'; select app.finish_account_closures()`;
+  execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-v', 'ON_ERROR_STOP=1', '-c', sql]);
 }
