@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 import type { StoryDraft } from '@/api/contract';
-import { createSupabaseApi, createSupabaseAuth, toApiError } from '@/api/supabase';
+import { createSupabaseApi, createSupabaseAuth, patientFetch, toApiError } from '@/api/supabase';
 
 /**
  * US-AUTH-03, US-OFFLINE-01 (REL-5, REL-6): the installed auth library with a
@@ -52,7 +52,7 @@ function phone(stored: object | null, reply: (path: string) => Reply) {
   });
   const client = createClient('https://stories.example.com', 'key', {
     auth: { storage, storageKey: KEY, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
-    global: { fetch: fetch as unknown as typeof globalThis.fetch },
+    global: { fetch: patientFetch(fetch as unknown as typeof globalThis.fetch) },
   });
   clients.push(client);
   return { client, auth: createSupabaseAuth(client), api: createSupabaseApi(client), kept, storage, asked, net };
@@ -121,6 +121,24 @@ describe('US-OFFLINE-01 opening the app with an old session and no signal', () =
     expect(heard).toContain(null);
     expect(heard.every((id) => id === null)).toBe(true);
     expect(kept.has(KEY)).toBe(false);
+  });
+
+  it('a server too busy to refresh it does not sign them out', async () => {
+    const { auth, kept, net } = phone(session('walter', -HOUR), () => ({
+      status: 429,
+      body: { code: 429, error_code: 'over_request_rate_limit', msg: 'Request rate limit reached' },
+    }));
+    const heard: (string | null)[] = [];
+    auth.onChange((id) => heard.push(id));
+    const who = watch(auth.currentUserId());
+    await jest.advanceTimersByTimeAsync(40_000);
+    expect(who.error).toMatchObject({ kind: 'network' });
+    expect(heard).toEqual([]);
+    expect(kept.has(KEY)).toBe(true);
+    net.reply = () => ({ body: session('walter', HOUR) });
+    const again = watch(auth.currentUserId());
+    await jest.advanceTimersByTimeAsync(100);
+    expect(again.value).toBe('walter');
   });
 
   it('nobody signed in is simply null', async () => {
@@ -220,6 +238,13 @@ describe('US-OFFLINE-01 asking for a code with no signal', () => {
     expect(verify.error).toMatchObject({ kind: 'network', message: OFFLINE });
   });
 
+  it('still says when too many codes were asked for', async () => {
+    const { auth } = phone(null, () => ({ status: 429, body: { code: 429, error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' } }));
+    const send = watch(auth.sendCode('walter@example.com'));
+    await jest.advanceTimersByTimeAsync(100);
+    expect(send.error).toMatchObject({ message: 'Too many attempts. Wait a minute and try again.' });
+  });
+
   it('still says when a code is wrong', async () => {
     const { auth } = phone(null, () => ({ status: 403, body: { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' } }));
     const verify = watch(auth.verifyCode('walter@example.com', '000000'));
@@ -236,6 +261,7 @@ describe('US-OFFLINE-01 a save that gets no answer', () => {
     ['a memory', (p: ReturnType<typeof phone>) => p.api.createStory({ ...draft, replyTo: 's1' })],
     ['an edit', (p: ReturnType<typeof phone>) => p.api.editStory('s1', draft)],
     ['a person', (p: ReturnType<typeof phone>) => p.api.createProfile({ name: 'June' })],
+    ['the account', (p: ReturnType<typeof phone>) => p.api.me()],
     ['reading the story before an edit', (p: ReturnType<typeof phone>) => p.api.getStory('s1')],
   ])('gives up on %s after 20 seconds with the network error', async (_what, run) => {
     const w = watch<unknown>(run(phone(session('alex', HOUR), () => 'hang')));

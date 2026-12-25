@@ -16,7 +16,7 @@ export default function NewPersonScreen() {
     // Adding someone is almost always to write about them: open Write with them
     // in the story, keeping one already being typed. Their page is one tap away
     // from People.
-    writeAboutAdded(id);
+    writeAboutAdded({ id, name: name.trim(), label: label.trim() || null });
   };
 
   return (

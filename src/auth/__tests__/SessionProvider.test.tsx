@@ -35,14 +35,14 @@ function Probe() {
   );
 }
 
-async function setup(currentUserId: jest.Mock) {
+async function setup(currentUserId: jest.Mock, askMe: jest.Mock = jest.fn(async () => me)) {
   let tell: (id: string | null) => void = () => {};
   const auth = { currentUserId, onChange: (l: typeof tell) => ((tell = l), () => {}) } as unknown as AuthApi;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client);
   await render(
     <QueryClientProvider client={client}>
-      <ApiProvider value={{ api: { me: jest.fn(async () => me) } as unknown as StoriesApi, auth }}>
+      <ApiProvider value={{ api: { me: askMe } as unknown as StoriesApi, auth }}>
         <SessionProvider>
           <Probe />
         </SessionProvider>
@@ -108,6 +108,55 @@ describe('opening the app when the session cannot be checked', () => {
     await setup(jest.fn(async () => null));
     await pass(0);
     expect(status()).toBe('signedOut');
+  });
+});
+
+describe('opening the app when the account does not answer', () => {
+  const walter = () => jest.fn(async () => 'acc-walter');
+
+  it('US-OFFLINE-01: says so after five seconds, and a late answer still opens the app', async () => {
+    let answer: (m: typeof me) => void = () => {};
+    await setup(walter(), jest.fn(() => new Promise((resolve) => (answer = resolve))));
+    await pass(4_900);
+    expect(status()).toBe('loading');
+    await pass(200);
+    expect(status()).toBe('error');
+    expect(screen.getByTestId('message')).toHaveTextContent(OFFLINE);
+    await act(async () => answer(me));
+    await pass(0);
+    expect(status()).toBe('ready');
+  });
+
+  it('US-OFFLINE-01: Try again asks anew, keeps the page, and can be tried again', async () => {
+    let answer: (m: typeof me) => void = () => {};
+    const askMe = jest.fn(() => new Promise((resolve) => (answer = resolve as typeof answer)));
+    await setup(walter(), askMe);
+    await pass(5_100);
+    await fireEvent.press(screen.getByTestId('retry'));
+    await pass(0);
+    expect(askMe).toHaveBeenCalledTimes(2);
+    expect(status()).toBe('error');
+    expect(screen.getByText('trying')).toBeOnTheScreen();
+    await pass(5_100);
+    expect(screen.getByText('try again')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('retry'));
+    await pass(0);
+    expect(askMe).toHaveBeenCalledTimes(3);
+    await act(async () => answer(me));
+    await pass(0);
+    expect(status()).toBe('ready');
+  });
+
+  it('US-OFFLINE-01: Try again after a failed answer keeps the page too', async () => {
+    const askMe = jest.fn(() => new Promise(() => {})).mockImplementationOnce(() => Promise.reject(new ApiError('network', OFFLINE)));
+    await setup(walter(), askMe);
+    await pass(100);
+    expect(status()).toBe('error');
+    await fireEvent.press(screen.getByTestId('retry'));
+    await pass(0);
+    expect(askMe).toHaveBeenCalledTimes(2);
+    expect(status()).toBe('error');
+    expect(screen.getByText('trying')).toBeOnTheScreen();
   });
 });
 

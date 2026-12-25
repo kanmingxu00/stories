@@ -25,6 +25,8 @@ export type ComposerInitial = {
   mentions: DraftMention[];
   /** null: no date yet; the writer adds one only if they want to (TAP-02). */
   occurred: OccurredDate | null;
+  /** What went wrong with the last save, for a story carried on after it. */
+  error?: string | null;
 };
 
 const nameOf = (p: ProfileSummary) => p.label ?? p.name;
@@ -98,7 +100,7 @@ export function StoryComposer({
   const [occurred, setOccurred] = useState<OccurredDate | null>(initial.occurred);
   const [cursor, setCursor] = useState(initial.plain.length);
   const [selection, setSelection] = useState<{ start: number; end: number } | undefined>();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(initial.error ?? null);
   const [busy, setBusy] = useState(false);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
   const keyboardBarId = `composer-save-${useId()}`;
@@ -108,8 +110,8 @@ export function StoryComposer({
   const dirty = title.trim() !== initial.title.trim() || plain.trim() !== initial.plain.trim();
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   useEffect(
-    () => onDraftChange?.({ tellerProfileId: teller, title, plain, mentions, occurred }),
-    [teller, title, plain, mentions, occurred, onDraftChange],
+    () => onDraftChange?.({ tellerProfileId: teller, title, plain, mentions, occurred, error: submitError }),
+    [teller, title, plain, mentions, occurred, submitError, onDraftChange],
   );
   const errors = validateDraft({ tellerProfileId: teller, title, body, occurred });
   // A memory is already about the story's people, so it needs no mention (ACT-04).

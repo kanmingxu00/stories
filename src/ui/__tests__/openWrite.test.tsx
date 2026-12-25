@@ -72,13 +72,14 @@ it('US-COMPOSE-06: a plain push from a page opens a second set of tabs', async (
 });
 
 describe('US-GHOST-05 someone just added', () => {
+  const june = { id: 'june', name: 'June Rivera', label: 'Grandma' };
   it('US-GHOST-05: is known once, and only for that person', async () => {
     await start();
-    await act(async () => writeAboutAdded('june'));
-    expect(takeAdded('dad')).toBe(false);
-    await act(async () => writeAboutAdded('june'));
-    expect(takeAdded('june')).toBe(true);
-    expect(takeAdded('june')).toBe(false);
-    expect(takeAdded(undefined)).toBe(false);
+    await act(async () => writeAboutAdded(june));
+    expect(takeAdded('dad')).toBeNull();
+    await act(async () => writeAboutAdded(june));
+    expect(takeAdded('june')).toEqual(june);
+    expect(takeAdded('june')).toBeNull();
+    expect(takeAdded(undefined)).toBeNull();
   });
 });

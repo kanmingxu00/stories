@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 
 import { useApis } from '@/api/ApiProvider';
 import type { Me } from '@/api/contract';
-import { useMe, useRefreshWhenApproved } from '@/api/hooks';
+import { keys, useMe, useRefreshWhenApproved } from '@/api/hooks';
 
 import { forgetPendingInvite } from './pendingInvite';
 
@@ -24,6 +24,7 @@ type Session =
 
 /** How long the app stays on its opening screen before it says it can't reach the server. */
 const PATIENCE_MS = 5_000;
+const OFFLINE = "Can't reach the server. Check your connection.";
 
 const SessionContext = createContext<Session>({ status: 'loading' });
 
@@ -34,6 +35,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Set while nobody can say who is signed in: the session is here but couldn't be refreshed. */
   const [unreachable, setUnreachable] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  /** The account request: how long it has taken, and whether it is being tried again by hand. */
+  const [accountWait, setAccountWait] = useState<'patient' | 'late' | 'again'>('patient');
+  const [accountTries, setAccountTries] = useState(0);
   const known = useRef<string | null | undefined>(undefined);
   /** Counts questions, so an answer overtaken by a newer one is ignored. */
   const question = useRef(0);
@@ -52,6 +56,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // and an invite that was waiting for them.
         client.clear();
         if (known.current) void forgetPendingInvite();
+        setAccountWait('patient');
       }
       known.current = id;
       setUnreachable(null);
@@ -71,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setAsking(false);
     };
     // An answer that comes after this still counts.
-    patience.current = setTimeout(() => failed("Can't reach the server. Check your connection."), PATIENCE_MS);
+    patience.current = setTimeout(() => failed(OFFLINE), PATIENCE_MS);
     auth.currentUserId().then(
       (id) => {
         if (mine === question.current) settle(id);
@@ -90,6 +95,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [auth, ask, settle, stopAsking]);
 
   const me = useMe(Boolean(userId));
+  // The account gets the same patience as the session; an answer that comes later still opens the app.
+  const waitingForAccount = Boolean(userId) && me.isPending;
+  useEffect(() => {
+    if (!waitingForAccount) return;
+    const timer = setTimeout(() => setAccountWait('late'), PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [waitingForAccount, accountTries, userId]);
+  const retryAccount = () => {
+    setAccountWait('again');
+    setAccountTries((n) => n + 1);
+    // Drop a request that hangs, or trying again would only wait for that one.
+    void client.cancelQueries({ queryKey: keys.me }).then(() => me.refetch());
+  };
   useRefreshWhenApproved(Boolean(userId && me.data && !me.data.closesAfter));
 
   let session: Session;
@@ -103,12 +121,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       retrying: asking,
     };
-  else if (userId === undefined || (userId && me.isPending)) session = { status: 'loading' };
+  else if (waitingForAccount && accountWait !== 'patient')
+    session = { status: 'error', message: OFFLINE, retry: retryAccount, retrying: accountWait === 'again' };
+  else if (userId === undefined || waitingForAccount) session = { status: 'loading' };
   else if (!userId) session = { status: 'signedOut' };
   // Only when the account never loaded: a failed background refresh (no signal on
   // coming back to the app) keeps what is on screen, drafts included (CL-1).
   else if (me.isError && me.data === undefined)
-    session = { status: 'error', message: me.error.message, retry: () => void me.refetch(), retrying: me.isFetching };
+    session = { status: 'error', message: me.error.message, retry: retryAccount, retrying: me.isFetching };
   else if (!me.data) session = { status: 'needsOnboarding', userId };
   else if (me.data.closesAfter) session = { status: 'closing', userId, me: me.data };
   else session = { status: 'ready', userId, me: me.data };

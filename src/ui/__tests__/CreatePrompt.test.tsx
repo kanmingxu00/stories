@@ -10,7 +10,7 @@ const mockCreate = jest.fn();
 const mockParams: { current: Record<string, string> } = { current: {} };
 
 jest.mock('expo-router', () => ({
-  router: { push: (...args: unknown[]) => mockPush(...args), setParams: jest.fn(), canDismiss: () => false, dismissAll: jest.fn() },
+  router: { push: (...args: unknown[]) => mockPush(...args), setParams: jest.fn() },
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -32,6 +32,8 @@ const person = (over: Partial<ProfileSummary>): ProfileSummary => ({
 const mockSelf = person({ id: 'p-self', name: 'Alex Rivera', isGhost: false, isSelf: true });
 const mockDad = person({ id: 'p-dad', name: 'Walter Rivera', label: 'Dad' });
 const mockJune = person({ id: 'p-june', name: 'June Rivera', label: 'Grandma' });
+/** What "Add a person" passes on. */
+const added = ({ id, name, label }: ProfileSummary) => ({ id, name, label });
 const mockPeople: { current: ProfileSummary[] } = { current: [] };
 
 beforeEach(() => {
@@ -147,7 +149,7 @@ describe('US-OFFLINE-02: a link that arrives while a story is being typed', () =
     const { show } = await setup();
     await fireEvent.changeText(screen.getByTestId('story-title'), 'The kite');
     mockPeople.current = [mockSelf, mockDad, mockJune];
-    writeAboutAdded('p-june');
+    writeAboutAdded(added(mockJune));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'p-june' } });
     await show({ about: 'p-june' });
     expect(alert).not.toHaveBeenCalled();
@@ -161,7 +163,7 @@ describe('US-OFFLINE-02: a link that arrives while a story is being typed', () =
 
   it('US-GHOST-05: the story carried on is still protected from the next link', async () => {
     const { show } = await setup();
-    writeAboutAdded('p-dad');
+    writeAboutAdded(added(mockDad));
     await show({ about: 'p-dad' });
     expect(body()).toBe(`${WORDS} @Dad `);
     await show({ about: 'p-dad' });
@@ -182,7 +184,7 @@ describe('US-OFFLINE-02: a link that arrives while a story is being typed', () =
 
   it('US-OFFLINE-02: a link during a save waits for it, and what was saved is not offered again', async () => {
     const { show } = await setup('@Dad flew it.');
-    writeAboutAdded('p-dad');
+    writeAboutAdded(added(mockDad));
     await show({ about: 'p-dad' });
     let saved: (id: string) => void = () => {};
     mockCreate.mockImplementation(() => new Promise((resolve) => (saved = resolve)));
@@ -199,7 +201,7 @@ describe('US-OFFLINE-02: a link that arrives while a story is being typed', () =
 
   it('US-OFFLINE-02: if that save fails, the words stay and the question is asked then', async () => {
     const { show } = await setup('@Dad flew it.');
-    writeAboutAdded('p-dad');
+    writeAboutAdded(added(mockDad));
     await show({ about: 'p-dad' });
     const text = body();
     let fail: (e: Error) => void = () => {};
@@ -211,9 +213,93 @@ describe('US-OFFLINE-02: a link that arrives while a story is being typed', () =
     expect(alert).toHaveBeenCalledTimes(1);
   });
 
+  it('US-OFFLINE-02: if that save fails and someone was added meanwhile, the failure is still shown', async () => {
+    const { show } = await setup('@Dad flew it.');
+    writeAboutAdded(added(mockDad));
+    await show({ about: 'p-dad' });
+    let fail: (e: Error) => void = () => {};
+    mockCreate.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await tapSave();
+    writeAboutAdded(added(mockJune));
+    await show({ about: 'p-june' });
+    await act(async () => fail(new Error("Can't reach the server.")));
+    expect(body()).toBe('@Dad flew it. @Dad @Grandma ');
+    expect(screen.getByText("Can't reach the server.")).toBeOnTheScreen();
+    // Also through one more person; gone once they go on writing, as always.
+    writeAboutAdded({ id: 'p-ray', name: 'Ray', label: null });
+    await show({ about: 'p-ray' });
+    expect(screen.getByText("Can't reach the server.")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('story-body'), `${body()}and`);
+    expect(screen.queryByText("Can't reach the server.")).toBeNull();
+  });
+
+  // The new person is saved, but the list of people couldn't be loaded again.
+  it('US-GHOST-05: someone just added goes in even when the list does not have them yet', async () => {
+    const { show, reload } = await setup();
+    writeAboutAdded(added(mockJune));
+    await show({ about: 'p-june' });
+    expect(body()).toBe(`${WORDS} @Grandma `);
+    mockPeople.current = [mockSelf, mockDad, mockJune];
+    await reload();
+    expect(body()).toBe(`${WORDS} @Grandma `);
+  });
+
+  it.each(['open already', 'opened by it'])('US-GHOST-05: the same for an empty Write that was %s', async (how) => {
+    if (how === 'open already') {
+      const { show } = await setup('');
+      writeAboutAdded(added(mockJune));
+      await show({ about: 'p-june' });
+    } else {
+      mockParams.current = { about: 'p-june' };
+      writeAboutAdded(added(mockJune));
+      await render(<CreateScreen />);
+    }
+    expect(body()).toBe('@Grandma ');
+    await fireEvent.changeText(screen.getByTestId('story-body'), '@Grandma sang.');
+    mockCreate.mockResolvedValue('s1');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ body: '@[Grandma](p:p-june) sang.' }));
+  });
+
+  it('US-GHOST-05: two people with exactly the same name are both in the story', async () => {
+    const { show } = await setup('We flew it.');
+    for (const id of ['d1', 'd2', 'd3']) {
+      writeAboutAdded({ id, name: 'Dad', label: null });
+      await show({ about: id });
+    }
+    expect(body()).toBe('We flew it. @Dad @Dad 2 @Dad 3 ');
+    mockCreate.mockResolvedValue('s1');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'We flew it. @[Dad](p:d1) @[Dad 2](p:d2) @[Dad 3](p:d3) ' }),
+    );
+  });
+
+  it('US-GHOST-05: words already written never turn into the new person', async () => {
+    const { show } = await setup('It began');
+    writeAboutAdded({ id: 'd1', name: 'Dad', label: null });
+    await show({ about: 'd1' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), '@Dad 2 years later.');
+    writeAboutAdded({ id: 'd2', name: 'Dad', label: null });
+    await show({ about: 'd2' });
+    expect(body()).toBe('@Dad 2 years later. @Dad 3 ');
+  });
+
+  it('US-GHOST-05: a name that was deleted from the story again is free for the next person', async () => {
+    const { show } = await setup('It began');
+    writeAboutAdded({ id: 'd1', name: 'Dad', label: null });
+    await show({ about: 'd1' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'It began.');
+    writeAboutAdded({ id: 'd2', name: 'Dad', label: null });
+    await show({ about: 'd2' });
+    mockCreate.mockResolvedValue('s1');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ body: 'It began. @[Dad](p:d2) ' }));
+  });
+
   it('US-COMPOSE-01: after a save the composer is empty and the story opens', async () => {
     const { show } = await setup('@Dad flew it.');
-    writeAboutAdded('p-dad');
+    writeAboutAdded(added(mockDad));
     await show({ about: 'p-dad' });
     mockCreate.mockResolvedValue('s1');
     await fireEvent.press(screen.getByTestId('submit-story'));

@@ -88,7 +88,8 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
   const saveKey = (d: StoryDraft) => (d.saveKey ? { p_key: d.saveKey } : {});
 
   return {
-    me: () => call('me'),
+    // The app can't open without it, so it must end too (REL-5).
+    me: () => callInTime('me'),
     completeOnboarding: (displayName, fullName, claimOfferId) =>
       call('complete_onboarding', {
         p_display_name: displayName,
@@ -196,6 +197,20 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     requestAccountClosure: (eraseOwnPage) => call('request_account_closure', { p_erase_own_page: eraseOwnPage ?? false }),
     cancelAccountClosure: () => call('cancel_account_closure'),
     erasePage: (profileId) => call('erase_page', { p_profile: profileId }),
+  };
+}
+
+/**
+ * A refresh the server turns down only because it is busy (429) is not a
+ * refusal, but auth-js signs the person out for it. Told 503 instead, it keeps
+ * the session and tries again later (REL-5).
+ */
+export function patientFetch(send: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const answer = await send(input, init);
+    const url = typeof input === 'string' ? input : 'url' in input ? input.url : input.href;
+    if (answer.status !== 429 || !url.includes('grant_type=refresh_token')) return answer;
+    return new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
   };
 }
 
