@@ -1,3 +1,4 @@
+import { canChangeStory } from '@/domain/authorship';
 import type { OccurredDate } from '@/domain/types';
 
 import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
@@ -354,11 +355,17 @@ describe('US-MEMORY: adding your memory to a story', () => {
     expect((await dev.api.getStory(mine)).body).toBe('I painted the chains green.');
 
     await dev.api.restoreVersion(mine, v1.id);
+    // The others read it as it is now, not how it was (SEC-5).
+    expect((await dev.api.storyHistory(mine)).map((v) => v.number)).toEqual([3, 2, 1]);
+    expect((await priya.api.storyHistory(mine)).map((v) => [v.number, v.restoredFromNumber])).toEqual([[3, null]]);
     await dev.api.deleteStory(mine);
     expect(await refusal(priya.api.purgeStory(mine))).toEqual(notYours);
     expect((await priya.api.getStory(mine)).canPurge).toBe(false);
+    // What the app decides from the server's answer: Dev is offered Restore, History and Delete permanently, Priya isn't.
+    expect(canChangeStory(await dev.api.getStory(mine))).toBe(true);
+    expect(canChangeStory(await priya.api.getStory(mine))).toBe(false);
     // The original has three people, but the memory is only Dev's: he can erase it.
-    expect((await dev.api.getStory(mine)).canPurge).toBe(true);
+    expect(await dev.api.getStory(mine)).toMatchObject({ canPurge: true, purgeBlocked: null, purgeWaits: false });
     expect(await kind(dev.api.purgeStory(mine))).toBe('ok');
     expect(await kind(dev.api.getStory(mine))).toBe('not_found');
   });

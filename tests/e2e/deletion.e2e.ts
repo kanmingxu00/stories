@@ -2,7 +2,8 @@ import { addHelper, draft, kind, refusal, signUp, tok, visibleTitles, type User 
 
 /**
  * Area DEL / REM: delete (a restorable tombstone), permanent delete for
- * two-person stories, and the three-or-more-people rule.
+ * two-person stories, the 30 days it waits when someone else looks after a
+ * person in it, and the three-or-more-people rule.
  * Hart manages Dad only. What outsiders can do is covered in isolation.e2e.ts.
  */
 describe('DEL, REM: deleting stories', () => {
@@ -70,38 +71,78 @@ describe('DEL, REM: deleting stories', () => {
     expect(await kind(dana.api.editStory(id, same('Canoe')))).toBe('ok');
   });
 
-  it('US-DELETE-03: permanent delete is a second step after delete, and erases every version (was DEL-04)', async () => {
-    const id = await newStory('Letter');
-    await dana.api.editStory(id, same('Letter'));
-    const count = (await dana.api.getProfile(dad)).storyCount;
+  it('US-DELETE-03: permanent delete is a second step after delete; with nobody else looking after anyone in it, it erases every version at once (was DEL-04)', async () => {
+    // Only Dana looks after Gran.
+    const about = (more = '') => draft(dana.selfId, `${tok('Gran', gran)} wrote a letter.${more}`, { title: 'Letter' });
+    const id = await dana.api.createStory(about());
+    await dana.api.editStory(id, about(' In ink.'));
+    const count = (await dana.api.getProfile(gran)).storyCount;
 
     expect(await refusal(dana.api.purgeStory(id))).toEqual({ kind: 'invalid', message: 'Delete the story first.' });
-    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: false, versionCount: 2 });
+    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: false, versionCount: 2, purgeWaits: false, purgeBlocked: null });
 
     await dana.api.deleteStory(id);
+    expect(await dana.api.getStory(id)).toMatchObject({ canPurge: true, purgeWaits: false, erasesAt: null, erasesByMe: false });
     await dana.api.purgeStory(id);
-    for (const viewer of [dana, hart]) {
-      expect(await kind(viewer.api.getStory(id))).toBe('not_found');
-      expect(await kind(viewer.api.storyHistory(id))).toBe('not_found');
-      expect(await visibleTitles(viewer.api)).not.toContain('Letter');
-    }
+    expect(await kind(dana.api.getStory(id))).toBe('not_found');
+    expect(await kind(dana.api.storyHistory(id))).toBe('not_found');
+    expect(await visibleTitles(dana.api)).not.toContain('Letter');
     expect(await kind(dana.api.purgeStory(id))).toBe('not_found');
     expect(await kind(dana.api.restoreVersion(id, id))).toBe('not_found');
-    expect((await dana.api.getProfile(dad)).storyCount).toBe(count - 1);
+    expect((await dana.api.getProfile(gran)).storyCount).toBe(count - 1);
   });
 
-  it('US-DELETE-03: with two people in a story, either side can delete it and erase it (was DEL-05)', async () => {
+  // Decision item 8 (2026-11-25), built 2026-12-25. The 30-day job itself is tested in
+  // supabase/tests/database/story_life.test.sql, where the date can be moved.
+  it('US-DELETE-09: either side can erase a two-person story, but it waits 30 days, the other side is told, and only whoever started it can stop it (was DEL-05, DEL-06)', async () => {
     const id = await newStory('Diary');
+    const [first] = await dana.api.storyHistory(id);
     await hart.api.deleteStory(id);
     expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, lastEditorName: 'Hart', lastEditedByMe: false });
+    expect(await hart.api.getStory(id)).toMatchObject({ canPurge: true, purgeWaits: true, erasesAt: null });
     await hart.api.purgeStory(id);
-    expect(await kind(dana.api.getStory(id))).toBe('not_found');
+
+    expect(await hart.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: true, erasesAt: expect.any(String) });
+    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: false, erasesByName: 'Hart', erasesAt: expect.any(String) });
+    const { erasesAt } = (await dana.api.getStory(id)) as { erasesAt?: string | null };
+    const days = (Date.parse(erasesAt ?? '') - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+
+    // Dana is told once, can still read it, and can't stop it.
+    expect(await dana.api.waiting()).toMatchObject({ goingStories: [{ storyId: id, title: 'Diary', about: 'Dad', byName: 'Hart' }] });
+    expect(await hart.api.waiting()).toMatchObject({ goingStories: [] });
+    expect((await dana.api.storyHistory(id))[1]).toMatchObject({ body: bodyOf('Diary') });
+    for (const attempt of [dana.api.restoreVersion(id, first.id), dana.api.purgeStory(id)]) {
+      const refused = await refusal(attempt);
+      expect(refused?.kind).toBe('forbidden');
+      expect(refused?.message).toMatch(/^Hart is erasing this story on \w+ \d+, \d{4}\. Only they can stop it\.$/);
+    }
+
+    // Hart changes his mind by restoring it.
+    await hart.api.restoreVersion(id, first.id);
+    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: false, title: 'Diary', erasesAt: null });
+    expect(await dana.api.waiting()).toMatchObject({ goingStories: [] });
+  });
+
+  it('US-MEMORIAL-06: a helper alone cannot erase a story about someone who has died; someone who looks after everyone in it can', async () => {
+    const pop = await dana.api.createProfile({ name: 'Ray Marsh', label: 'Pop' });
+    await addHelper(dana, pop, hart);
+    await dana.api.setRemembered(pop, true, 2020);
+    const id = await dana.api.createStory(draft(dana.selfId, `${tok('Pop', pop)} whistled.`, { title: 'Whistle' }));
+    await hart.api.deleteStory(id);
+    expect(await hart.api.getStory(id)).toMatchObject({ canPurge: false, purgeBlocked: 'remembered', purgeWaits: false });
+    expect(await refusal(hart.api.purgeStory(id))).toEqual({
+      kind: 'invalid',
+      message: "This story is about someone who has died, so one person can't erase it. It stays deleted.",
+    });
+    expect(await dana.api.getStory(id)).toMatchObject({ canPurge: true, purgeBlocked: null, purgeWaits: true });
   });
 
   it('US-DELETE-04: a story with three or more people can be deleted and restored, but not erased by one side (was REM-01)', async () => {
     const id = await dana.api.createStory(draft(dana.selfId, `${tok('Dad', dad)} and ${tok('Gran', gran)} danced.`, { title: 'Dance' }));
     await dana.api.deleteStory(id);
-    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false });
+    expect(await dana.api.getStory(id)).toMatchObject({ isDeleted: true, canPurge: false, purgeBlocked: 'people' });
 
     // Counted as profiles, not accounts: Dana owns all three and still cannot erase it.
     const refused = await refusal(dana.api.purgeStory(id));
@@ -125,7 +166,6 @@ describe('DEL, REM: deleting stories', () => {
       expect(await dana.api.storyHistory(id)).toHaveLength(3);
   });
   it.todo('US-DELETE-05 (gap): a deleted three-person story stays as a tombstone indefinitely; the removal-request flow that would resolve it is not built (was REM-03)');
-  it.todo('US-DELETE-09 (gap): permanent delete needs no agreement from the other side, who is not told (decisions.md open question a) (was DEL-06)');
   it('US-DELETE-14: the server withholds a deleted story’s content; only history has it (decision 8) (was DEL-07)', async () => {
       const id = await newStory('Locket');
       await dana.api.deleteStory(id);
@@ -133,6 +173,9 @@ describe('DEL, REM: deleting stories', () => {
         const story = await viewer.api.getStory(id);
         expect(story).toMatchObject({ isDeleted: true, title: null, body: null, occurred: null, tellerProfileId: null });
         expect(story.people.map((p) => p.id).sort()).toEqual([dad, dana.selfId].sort());
+        // Who was in it, not who told it (SEC-8).
+        expect(story.people.some((p) => p.isTeller)).toBe(false);
+        expect(story.writerIsTeller).toBeNull();
         const listed = (await viewer.api.listStories({ sort: 'created', direction: 'desc', limit: 50 })).items.find((s) => s.id === id);
         expect(listed).toMatchObject({ isDeleted: true, title: null, body: null });
       }

@@ -116,13 +116,24 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     await hedy.api.restoreVersion(id, history[history.length - 1].id);
     await iris.api.deleteStory(id);
     await sten.api.deleteStory(id).catch(() => undefined); // refused: leaves no trace
-    await iris.api.purgeStory(id);
+    await iris.api.purgeStory(id); // Hedy looks after Dad too, so this only starts the 30 days.
 
     expect(auditTrail('story_id', id).map((e) => [e.action, e.actorId])).toEqual([
       ['story.created', iris.accountId],
       ['story.edited', hedy.accountId],
       ['story.deleted', iris.accountId],
       ['story.restored', hedy.accountId],
+      ['story.deleted', iris.accountId],
+      ['story.purge_started', iris.accountId],
+    ]);
+
+    // Nobody but Iris looks after Gran: erased at once, and the record stays.
+    const gone = await iris.api.createStory(draft(iris.selfId, `${tok('Gran', gran)} kept a ledger.`, { title: 'Ledger' }));
+    await iris.api.deleteStory(gone);
+    await iris.api.purgeStory(gone);
+    expect(await kind(iris.api.getStory(gone))).toBe('not_found');
+    expect(auditTrail('story_id', gone).map((e) => [e.action, e.actorId])).toEqual([
+      ['story.created', iris.accountId],
       ['story.deleted', iris.accountId],
       ['story.purged', iris.accountId],
     ]);

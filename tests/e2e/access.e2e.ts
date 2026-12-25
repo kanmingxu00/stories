@@ -108,9 +108,10 @@ describe('MGR, OWN: managers and handing a profile over', () => {
       // Stepping down doesn't bring the old ask back to life.
       await stig.api.revokeManager(aunt, stig.accountId);
       expect((await stig.api.waiting()).offers).toEqual([]);
-      // Leave Oona's feed as the later hand-over tests expect it.
+      // Leave Oona's feed as the later hand-over tests expect it. Nobody else looks after him now, so it goes at once.
       await oona.api.deleteStory(id);
       await oona.api.purgeStory(id);
+      expect(await kind(oona.api.getStory(id))).toBe('not_found');
     });
 
     it('US-MANAGE-02: a manager can tell stories as the profile and work on its stories, within the people they manage (was MGR-04)', async () => {
