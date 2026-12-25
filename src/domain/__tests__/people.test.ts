@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { mentionedIds } from '../mentions';
-import { composeBody, hasWord, openBody, type AboutPerson } from '../people';
+import { composeBody, hasWord, openBody, saysRelation, type AboutPerson } from '../people';
 
 const DAD: AboutPerson = { profileId: 'd', display: 'Dad' };
 const GRAN: AboutPerson = { profileId: 'g', display: 'Grandma', names: ['June Rivera'] };
@@ -66,6 +66,54 @@ describe('composeBody: everyone chosen ends up in the text', () => {
   });
 });
 
+describe('US-MENTION-01: whose name is whose', () => {
+  const WALTER: AboutPerson = { profileId: 'jr', display: 'Walter', names: ['Walter'] };
+  it('US-MENTION-01: a shorter name never takes part of someone else\'s longer one', () => {
+    const body = '@[Walter Rivera](p:d) was stern. @[Walter](p:jr) laughed.';
+    expect(compose('Walter Rivera was stern. Walter laughed.', MINE, WALTER)).toBe(body);
+    expect(compose('Walter Rivera was stern. Walter laughed.', WALTER, MINE)).toBe(body);
+    expect(compose('@Walter Rivera was stern. @Walter laughed.', WALTER, MINE)).toBe(body);
+    expect(compose('Walter Rivera was stern.', WALTER, MINE)).toBe('@[Walter Rivera](p:d) was stern.\n\nAbout @[Walter](p:jr).');
+    // Alone, he may be called by his first name before his last.
+    expect(compose('Walter Rivera sang.', WALTER)).toBe('@[Walter](p:jr) Rivera sang.');
+  });
+
+  it('US-MENTION-01: two people called the same are linked in the order they were picked', () => {
+    const [june, rosa] = [{ profileId: 'j', display: 'Grandma' }, { profileId: 'o', display: 'Grandma' }];
+    expect(compose('Grandma met Grandma', rosa, june)).toBe('@[Grandma](p:o) met @[Grandma](p:j)');
+  });
+
+  const O = (name: string): AboutPerson => ({ profileId: 'o', display: name, names: [name] });
+  it.each([
+    ['O’Brien sang.', "O'Brien", '@[O’Brien](p:o) sang.'],
+    ["O'Brien sang.", 'O’Brien', "@[O'Brien](p:o) sang."],
+    ['Jose\u0301 sang.', 'Jos\u00e9', '@[Jose\u0301](p:o) sang.'],
+    ['Jos\u00e9 sang.', 'Jose\u0301', '@[Jos\u00e9](p:o) sang.'],
+    ['Jose\u0301 sang.', 'Jose', 'Jose\u0301 sang.\n\nAbout @[Jose](p:o).'],
+    ['❤️Dad sang.', 'Dad', '❤️@[Dad](p:o) sang.'],
+    ['Bob (Uncle) sang.', 'Bob (Uncle)', '@[Bob (Uncle)](p:o) sang.'],
+  ])('US-A11Y-05: however it was typed, the words stay as written: %s for %s', (plain, name, body) => {
+    expect(compose(plain, O(name))).toBe(body);
+    expect(again(body)).toBe(body);
+  });
+
+  it('US-A11Y-05: a typed "@dad" in any case is him, and leaves no "@" behind', () => {
+    expect(compose('@dad taught me. @dad!', MINE)).toBe('@[dad](p:d) taught me. @[dad](p:d)!');
+  });
+
+  it('US-A11Y-05: the last line never ends in two full stops, and opens again', () => {
+    const body = 'He sang.\n\nAbout @[Walter Rivera Jr.](p:o)';
+    expect(compose('He sang.', O('Walter Rivera Jr.'))).toBe(body);
+    expect(openBody(body).plain).toBe('He sang.');
+    expect(again(body)).toBe(body);
+  });
+
+  it('US-GHOST-03: tells what someone is to the writer from a name', () => {
+    for (const name of ['Dad', 'Aunt Lou', 'grandma June', "Sam's mom", 'Tía Rosa']) expect(saysRelation(name)).toBe(true);
+    for (const name of ['Walter Rivera', 'Will', 'Joy', 'Dadier Popov']) expect(saysRelation(name)).toBe(false);
+  });
+});
+
 describe('openBody: the reverse, never lossy', () => {
   it.each([
     '@[Dad](p:d) woke me',
@@ -94,7 +142,7 @@ describe('openBody: the reverse, never lossy', () => {
   });
 
   it('US-VERSION-01: shows plain words when it can, and "@Dad" when it must', () => {
-    expect(openBody('@[Dad](p:d) woke me')).toEqual({ plain: 'Dad woke me', mentions: [], about: [DAD] });
+    expect(openBody('@[Dad](p:d) woke me')).toEqual({ plain: 'Dad woke me', mentions: [], about: [{ ...DAD, inText: true }] });
     expect(openBody('He.\n\nAbout @[Dad](p:d).')).toEqual({ plain: 'He.', mentions: [], about: [DAD] });
     expect(openBody('Dad and @[Dad](p:d)').plain).toBe('Dad and @Dad');
   });
@@ -111,6 +159,8 @@ describe('hasWord', () => {
     expect(hasWord('my dad and I', 'Dad')).toBe(true);
     expect(hasWord('with @Dad', 'Dad')).toBe(true);
     expect(hasWord('Daddy', 'Dad')).toBe(false);
+    expect(hasWord('Tim O’Brien sang', "Tim O'Brien")).toBe(true);
+    expect(hasWord('Jose\u0301', 'Jose')).toBe(false);
     expect(hasWord('a (b', '')).toBe(false);
   });
 });

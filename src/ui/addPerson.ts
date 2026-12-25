@@ -1,43 +1,72 @@
-import { ApiError } from '@/api/contract';
+import { ApiError, type ProfileSummary } from '@/api/contract';
 import { useCreateProfile, useProfiles } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { LIMITS } from '@/domain/draft';
 
-/**
- * Names whose add got no clear answer, by account, with the people who already
- * had that name. The person may have been added all the same.
- */
-const unsure = new Map<string, Set<string>>();
+type NewPerson = { name: string; label?: string; bio?: string };
+/** As the server keeps it. */
+const kept = ({ name, label = '', bio = '' }: NewPerson) => ({ name: name.trim(), label: label.trim(), bio: bio.trim() });
+type Kept = ReturnType<typeof kept>;
+
+/** An add that got no clear answer: the person may have been added all the same. */
+type Unsure = {
+  at: number;
+  /** Who already had that name before the first try. */
+  before: Set<string>;
+  /** What was sent, each time: only a page that says exactly this can be the one. */
+  sent: Kept[];
+  /** Found since; what was changed after that try is still being saved. */
+  found?: string;
+};
+const unsure = new Map<string, Unsure>();
+/** After this, the same name is somebody else. */
+const RETRY_MS = 10 * 60_000;
+
+const isWhatWasSent = (p: ProfileSummary, u: Unsure) =>
+  p.id === u.found ||
+  (!u.before.has(p.id) &&
+    p.role === 'owner' &&
+    p.isGhost &&
+    !p.isSelf &&
+    p.storyCount === 0 &&
+    u.sent.some((s) => s.name === p.name && s.label === (p.label ?? '') && s.bio === p.bio));
 
 /**
  * Add someone once (W 3.3): after a lost answer, trying the same name again
  * first looks whether they are there by now, so a bad connection never makes
- * two Aunt Lous.
+ * two Aunt Lous. `onFound` saves what was typed since the try that got through.
  */
-export function useAddPerson(): (input: { name: string; label?: string; bio?: string }) => Promise<string> {
+export function useAddPerson(onFound?: (found: ProfileSummary, now: Kept) => Promise<void>): (input: NewPerson) => Promise<string> {
   const me = useMeOrThrow();
   const profiles = useProfiles();
   const create = useCreateProfile();
   return async (input) => {
-    const name = input.name.trim();
-    const key = `${me.id}/${name}`;
-    const before = unsure.get(key);
-    if (before) {
-      const now = await profiles.refetch();
-      if (now.error) throw now.error;
-      const found = now.data?.find((p) => p.name === name && !before.has(p.id));
-      if (found) {
-        unsure.delete(key);
-        return found.id;
-      }
+    const now = kept(input);
+    const key = `${me.id}/${now.name}`;
+    const last = unsure.get(key);
+    const again = last && Date.now() - last.at < RETRY_MS ? last : undefined;
+    let people = profiles.data;
+    // Without the list there is no telling who had this name before.
+    if (again || !people) {
+      const fresh = await profiles.refetch();
+      if (fresh.error) throw fresh.error;
+      people = fresh.data ?? [];
     }
-    const same = before ?? new Set((profiles.data ?? []).filter((p) => p.name === name).map((p) => p.id));
+    const found = again && people.find((p) => isWhatWasSent(p, again));
+    if (again && found) {
+      again.found = found.id;
+      await onFound?.(found, now);
+      unsure.delete(key);
+      return found.id;
+    }
+    const before = again?.before ?? new Set(people.filter((p) => p.name === now.name).map((p) => p.id));
     try {
       const id = await create.mutateAsync(input);
       unsure.delete(key);
       return id;
     } catch (e) {
-      if (!(e instanceof ApiError) || e.kind === 'network' || e.kind === 'unknown') unsure.set(key, same);
+      if (!(e instanceof ApiError) || e.kind === 'network' || e.kind === 'unknown')
+        unsure.set(key, { at: Date.now(), before, sent: [...(again?.sent ?? []), now] });
       throw e;
     }
   };

@@ -11,10 +11,10 @@ import type { OccurredDate } from '@/domain/types';
  */
 export type Draft = {
   v: 1;
-  /** `new:<saveKey>`, `memory:<original story>` or `edit:<story>`. */
+  /** `new:<the save key it began with>`, `memory:<original story>` or `edit:<story>`. */
   id: string;
   savedAt: number;
-  /** One per draft, the same for every try at saving it (US-OFFLINE-06). Unused for an edit. */
+  /** The same for every try at saving it, and a new one if it is emptied and begun again (US-OFFLINE-06). Unused for an edit. */
   saveKey: string;
   tellerProfileId: string | null;
   title: string;
@@ -93,13 +93,17 @@ export function begin(userId: string): Promise<void> {
   return quietly(() => removeWhere((k) => (k.startsWith(DRAFTS) && !k.startsWith(mine)) || k.startsWith(CLOSING)));
 }
 
-/** App start: delete the drafts of accounts whose closing date has passed. Never rejects. */
-export function sweep(): Promise<void> {
+/**
+ * Delete the drafts of accounts whose closing date has passed. `except`:
+ * whoever is signed in. Their account may have been kept on another phone,
+ * which only the server knows (US-SELF-07). Never rejects.
+ */
+export function sweep(except: string | null = null): Promise<void> {
   return quietly(async () => {
     const s = await storage();
     const dates = await s.multiGet((await s.getAllKeys()).filter((k) => k.startsWith(CLOSING)));
     for (const [key, date] of dates) {
-      if (!date || !(Date.parse(date) <= Date.now())) continue;
+      if (!date || !(Date.parse(date) <= Date.now()) || key === CLOSING + except) continue;
       const theirs = keyOf(key.slice(CLOSING.length), '');
       await removeWhere((k) => k === key || k.startsWith(theirs));
     }
@@ -177,7 +181,16 @@ export function wipe(userId: string): Promise<void> {
   });
 }
 
-/** Told after any draft is written or removed. */
+/** Being saved right now: it is gone if that works, so nobody should open it meanwhile (REL-4). */
+const sending = new Set<string>();
+export const isSending = (id: string): boolean => sending.has(id);
+export function setSending(id: string, is: boolean): void {
+  if (is) sending.add(id);
+  else sending.delete(id);
+  notify();
+}
+
+/** Told after any draft is written or removed, or a save begins or ends. */
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);

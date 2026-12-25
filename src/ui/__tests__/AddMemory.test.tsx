@@ -6,7 +6,7 @@ import { ApiError, type LiveStory, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import AddMemoryScreen from '@/app/story/[id]/memory';
 import StoryScreen from '@/app/story/[id]/index';
-import { begin, list } from '@/drafts/store';
+import { begin, list, put } from '@/drafts/store';
 import { Memories } from '@/ui/Memories';
 import { StoryComposer } from '@/ui/StoryComposer';
 
@@ -300,6 +300,26 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     expect(mockCreate.mock.calls[1][0].saveKey).toBe(mockCreate.mock.calls[0][0].saveKey);
     expect(await list('acc-sam')).toEqual([]);
     alert.mockRestore();
+  });
+
+  it('US-OFFLINE-06: opened again after the app was closed, it saves with the key it had; emptied first, with another', async () => {
+    mockParams.current = { id: 's1' };
+    mockCreate.mockRejectedValue(new ApiError('network', 'x'));
+    await put('acc-sam', {
+      v: 1, id: 'memory:s1', savedAt: 1, saveKey: 'k-old', tellerProfileId: 'p-sam', title: '', plain: 'I sat on it.', mentions: [], about: [], occurred: null,
+    });
+    await render(<AddMemoryScreen />);
+    const box = await screen.findByTestId('story-body');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0].saveKey).toBe('k-old');
+    await fireEvent.changeText(box, '');
+    await fireEvent.changeText(box, 'It creaked like a boat.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    const { saveKey } = mockCreate.mock.calls[1][0];
+    expect(saveKey).not.toBe('k-old');
+    expect(await list('acc-sam')).toMatchObject([{ id: 'memory:s1', saveKey }]);
   });
 
   it('US-OFFLINE-02: a story that is gone while a memory is written keeps the sheet; opened later, the words are still there', async () => {

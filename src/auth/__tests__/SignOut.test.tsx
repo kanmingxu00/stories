@@ -120,9 +120,9 @@ describe('US-OFFLINE-02: opening the app with drafts on the phone', () => {
   }
   const me = (id: string, closesAfter: string | null = null) => ({ id: `acc-${id}`, displayName: id, selfProfileId: 'p', email: 'a@example.com', closesAfter });
 
-  async function app(first: string) {
+  async function app(first: string, theirs: ReturnType<typeof me> | null = me(first)) {
     let tell: (id: string | null) => void = () => {};
-    const account: { current: ReturnType<typeof me> } = { current: me(first) };
+    const account = { current: theirs };
     const auth = { currentUserId: async () => first, onChange: (l: typeof tell) => ((tell = l), () => {}) } as unknown as AuthApi;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
     await render(
@@ -168,6 +168,24 @@ describe('US-OFFLINE-02: opening the app with drafts on the phone', () => {
     const it = await app('alex');
     await it.account({ ...me('alex'), displayName: 'Alexandra' });
     expect(mounts).toHaveBeenCalledTimes(1);
+    it.done();
+  });
+
+  it('US-SELF-07: an account kept on another phone keeps them, though this one still has the old date', async () => {
+    await put('alex', draft);
+    await closing('alex', '2020-01-01T00:00:00Z');
+    const it = await app('alex');
+    expect(status()).toBe('ready');
+    expect(await words()).toEqual(['Dad built a kite.']);
+    it.done();
+  });
+
+  it('US-SELF-07: once the server has no such account, they are deleted', async () => {
+    await put('alex', draft);
+    await closing('alex', '2020-01-01T00:00:00Z');
+    const it = await app('alex', null);
+    expect(status()).toBe('needsOnboarding');
+    expect(await words()).toEqual([]);
     it.done();
   });
 

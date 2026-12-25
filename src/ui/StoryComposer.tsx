@@ -17,16 +17,19 @@ import { LIMITS, validateDraft } from '@/domain/draft';
 import {
   activeMentionQuery,
   followEdit,
+  foldName,
+  nameAtStart,
   replaceQuery,
   sanitizeDisplay,
   serialize,
   unlink,
   type DraftMention,
 } from '@/domain/mentions';
-import { cleanName, composeBody, type AboutPerson } from '@/domain/people';
+import { cleanName, composeBody, saysRelation, type AboutPerson } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
 
 import { addPersonError } from './addPerson';
+import { Announced } from './Announced';
 import { ActionFooter, Button, Chip, Field, Row, Screen, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
 import { OccurredPicker } from './OccurredPicker';
@@ -70,7 +73,15 @@ export type ComposerReplyTo = {
 const OFFERED = 5;
 const WHO = 'Who is this story about?';
 
-type ChipState = { person: AboutPerson; on: boolean };
+/** `order`: when they were chosen, so two people called the same are linked in the order they were picked (REL-2). */
+type ChipState = { person: AboutPerson; on: boolean; order: number };
+const nextOrder = (all: ChipState[]) => Math.max(0, ...all.map((c) => c.order)) + 1;
+/** Who is chosen, first picked first. */
+const picked = (all: ChipState[]) =>
+  all
+    .filter((c) => c.on)
+    .sort((a, b) => a.order - b.order)
+    .map((c) => c.person);
 
 /** Someone chosen here. What they are called in the text is worked out on Save, from who is telling it. */
 export const chosen = (p: Choice): AboutPerson => ({ profileId: p.id, display: calls(p), names: [calls(p), p.name] });
@@ -195,7 +206,9 @@ export function StoryComposer({
   const problem = trouble && typeof trouble !== 'string' ? saveProblem(trouble.failed, kept, submitLabel) : trouble;
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [picker, setPicker] = useState<{ n: number; open: boolean; title: string; typed: string } | null>(null);
+  /** A save failed: they may want to write something else instead. */
+  const [failed, setFailed] = useState(false);
+  const [picker, setPicker] = useState<{ n: number; open: boolean; typed: string } | null>(null);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
   const keyboardBarId = `composer-save-${useId()}`;
 
@@ -206,7 +219,7 @@ export function StoryComposer({
     const people = [...(initial.about ?? []), ...initial.mentions.map(({ profileId, display }) => ({ profileId, display }))];
     return people
       .filter((p, i) => people.findIndex((o) => o.profileId === p.profileId) === i)
-      .map((person) => ({ person, on: true }));
+      .map((person) => ({ person, on: true, order: 0 }));
   });
   const [offered, setOffered] = useState(false);
   if (profiles && !offered && !replyTo) {
@@ -218,7 +231,7 @@ export function StoryComposer({
         if (chips.some((c) => c.person.profileId === p.id)) continue;
         // Whoever tells it is only shown once someone else does.
         if (p.id !== teller && room-- <= 0) break;
-        more.push({ person: chosen(p), on: false });
+        more.push({ person: chosen(p), on: false, order: 0 });
       }
       setChips([...chips, ...more]);
     }
@@ -227,8 +240,8 @@ export function StoryComposer({
   const choose = (p: Choice) =>
     setChips((all) =>
       all.some((c) => c.person.profileId === p.id)
-        ? all.map((c) => (c.person.profileId === p.id ? { person: c.on ? c.person : chosen(p), on: true } : c))
-        : [...all, { person: chosen(p), on: true }],
+        ? all.map((c) => (c.person.profileId === p.id && !c.on ? { person: chosen(p), on: true, order: nextOrder(all) } : c))
+        : [...all, { person: chosen(p), on: true, order: nextOrder(all) }],
     );
 
   const [joined, setJoined] = useState<Choice | null>(null);
@@ -266,18 +279,24 @@ export function StoryComposer({
     const full = fullNameOf(id);
     return twice && full && full !== name ? `${name} · ${full}` : name;
   };
-  const about = visible.filter((c) => c.on).map((c) => c.person);
+  const about = picked(visible);
 
   /** The people chosen, called what whoever tells it would have them called: "Dad", or "Walter Rivera" in Grandma's words. */
   const named = (): AboutPerson[] =>
     about.map((p) => {
       const known = people.find((x) => x.id === p.profileId);
-      const name = cleanName(known?.name ?? p.names?.at(-1) ?? knownNames[p.profileId] ?? p.display);
-      const own = known ? cleanName(calls(known)) : p.names ? cleanName(p.names[0]) : name;
+      const fullName = known?.name ?? p.names?.at(-1) ?? knownNames[p.profileId] ?? p.display;
+      const called = known ? calls(known) : (p.names?.[0] ?? fullName);
+      const [name, own] = [cleanName(fullName), cleanName(called)];
       const display = tellerIsSelf ? own : name;
-      // From a saved story: its own word for them stays, so opening and saving it adds no links.
-      if (!p.names) return { ...p, tailName: display };
-      return { profileId: p.profileId, display, names: [own, name], ...(tellerIsSelf ? { mine: own } : {}) };
+      // As they are written too: "Bob (Uncle)" is in the text with its brackets.
+      const names = [own, name, ...[called, fullName].filter((n) => n.trim() && !/[[\]\n@]/.test(n)).map((n) => n.trim())];
+      // "my dad" is him; "my will" is only a word, when Will is just his name.
+      const mine = tellerIsSelf && (foldName(own) !== foldName(name) || saysRelation(own)) ? { mine: own } : {};
+      if (p.names) return { profileId: p.profileId, display, names, ...mine };
+      // From a saved story: its own word for them comes first, so opening and saving it adds no links.
+      // Their other names count once that word is gone from the text.
+      return { ...p, tailName: display, ...(p.inText ? { names, ...mine } : {}) };
     });
 
   // Told after every change. `chips` rather than `about`: whoever tells it now stays chosen in case that changes back.
@@ -286,7 +305,7 @@ export function StoryComposer({
     content.current = onContentChange;
   }, [onContentChange]);
   useEffect(() => {
-    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: chips.filter((c) => c.on).map((c) => c.person), occurred });
+    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: picked(chips), occurred });
   }, [teller, title, plain, mentions, chips, occurred]);
 
   // The latest text, for answers that come later.
@@ -303,7 +322,17 @@ export function StoryComposer({
       .map((p) => p.id);
     return teller && !ids.includes(teller) ? [...ids, teller] : ids;
   })();
-  const tellerName = teller == null ? null : tellerIsSelf ? 'you' : nameOf(teller) === 'Someone' ? 'someone' : nameOf(teller);
+  /** Two people called the same can't be told apart by that: then it is their full name (REL-2). */
+  const toldApart = (id: string) => {
+    const full = fullNameOf(id);
+    const twice = [...people.map((p) => p.id), ...tellers].some((o) => o !== id && nameOf(o) === nameOf(id));
+    return twice && full ? full : nameOf(id);
+  };
+  const tellerLabel = (id: string) => {
+    const [name, full] = [nameOf(id), toldApart(id)];
+    return full !== name ? `${name} · ${full}` : name;
+  };
+  const tellerName = teller == null ? null : tellerIsSelf ? 'you' : nameOf(teller) === 'Someone' ? 'someone' : toldApart(teller);
 
   // --- "@" while typing (W 3.4) --------------------------------------------------
   const hidden = [...about.map((p) => p.profileId), ...(teller ? [teller] : [])];
@@ -331,31 +360,46 @@ export function StoryComposer({
     setMentions((all) => followEdit(text.plain, next.plain, all));
     // Only for someone who hasn't typed since: setting it at any other time ends dictation.
     if (text.cursor !== at.cursor) return;
-    setCursor(next.end);
-    setSelection({ start: next.end, end: next.end });
+    // After the name, or where they had got to beyond it ("@Dad went").
+    const beyond = text.cursor > at.start + 1 + at.query.length;
+    const place = beyond ? text.cursor + next.plain.length - text.plain.length : next.end;
+    setCursor(place);
+    setSelection({ start: place, end: place });
   };
   const pick = (p: Choice) => {
     setProblem(null);
     choose(p);
     answer(p);
   };
-  const ask = () => {
-    query.current = active && { start: active.start, query: active.query, cursor };
+  const ask = (typed = active?.query ?? '') => {
+    query.current = active && { start: active.start, query: typed, cursor };
+  };
+
+  // One thing at a time: a save, or adding someone who should be in it. State
+  // alone would let two presses in one frame through (two Save buttons exist).
+  const lock = useRef(false);
+  const hold = (sentence: string | { failed: unknown }) => {
+    // It is said above Save, which the keyboard covers.
+    Keyboard.dismiss();
+    setProblem(sentence);
   };
 
   const addTyped = async (name: string) => {
-    if (adding || busy) return;
+    if (lock.current) return;
     ask();
     const mine = query.current;
+    lock.current = true;
     setAdding(true);
+    setProblem(null);
     try {
       const id = await onCreatePerson(name);
       choose({ id, name, label: name });
       query.current = mine;
       answer({ id, name, label: name });
     } catch (e) {
-      setProblem(addPersonError(e));
+      hold(addPersonError(e));
     } finally {
+      lock.current = false;
       setAdding(false);
     }
   };
@@ -365,11 +409,13 @@ export function StoryComposer({
   const afterPicker = useRef<(() => void) | null>(null);
   const focusOn = useRef<string | null>(null);
   const chipRefs = useRef(new Map<string, ComponentRef<typeof View>>());
-  const openPicker = (heading: string) => {
-    ask();
+  /** `typed`: opened from "@Pri", so the name chosen goes there. */
+  const openPicker = (typed?: string) => {
+    if (typed) ask(typed);
+    else query.current = null;
     Keyboard.dismiss();
     pickerOpen.current = true;
-    setPicker((was) => ({ n: (was?.n ?? 0) + 1, open: true, title: heading, typed: active ? sanitizeDisplay(active.query) : '' }));
+    setPicker((was) => ({ n: (was?.n ?? 0) + 1, open: true, typed: sanitizeDisplay(typed ?? '') }));
   };
   const closePicker = () => {
     pickerOpen.current = false;
@@ -394,22 +440,15 @@ export function StoryComposer({
       setPlain(next.plain);
       setMentions(next.mentions);
     }
-    setChips(chips.map((c) => (c === chip ? { ...c, on: !c.on } : c)));
+    setChips(chips.map((c) => (c === chip ? { ...c, on: !c.on, order: nextOrder(chips) } : c)));
   };
 
   // --- saving ----------------------------------------------------------------------
-  // Two Save buttons exist: state alone would let two presses in one frame through.
-  const lock = useRef(false);
-  const hold = (sentence: string | { failed: unknown }) => {
-    // It is said above Save, which the keyboard covers.
-    Keyboard.dismiss();
-    setProblem(sentence);
-  };
   const submit = async () => {
     if (lock.current || !plain.trim()) return;
     if (!replyTo && about.length === 0) {
       // Choosing decides who can read it, so it never saves by itself afterwards.
-      if (mayAdd) openPicker(WHO);
+      if (mayAdd) openPicker();
       else hold('Choose who this story is about.');
       return;
     }
@@ -425,6 +464,7 @@ export function StoryComposer({
       await onSubmit({ tellerProfileId: teller, title: title.trim(), body, occurred });
     } catch (e) {
       hold({ failed: e });
+      setFailed(true);
     } finally {
       lock.current = false;
       setBusy(false);
@@ -440,8 +480,10 @@ export function StoryComposer({
   const onIncomplete = useCallback((is: boolean, message?: string) => setUnfinishedDate(is ? (message ?? null) : null), []);
 
   const empty = !plain.trim() && !title.trim();
-  const canSave = plain.trim() !== '' && !busy;
-  const saveLabel = busy ? 'Saving…' : submitLabel;
+  const canSave = plain.trim() !== '' && !busy && !adding;
+  const saveLabel = busy ? 'Saving…' : adding ? 'Adding…' : submitLabel;
+  // Only once the words are safe: starting another story leaves this one to the phone.
+  const elseInstead = !restored && failed && kept && !empty && !!onStartNew;
   const audienceLine = <Text testID="composer-audience">{audience ?? audienceSentence([])}</Text>;
   const numberOf = (chip: ChipState) => visible.filter((c) => c.on === chip.on).indexOf(chip);
 
@@ -455,9 +497,9 @@ export function StoryComposer({
             {/* At large text it would fill the screen: it is the last thing before Save instead (G2.3). */}
             {stacked ? null : audienceLine}
             {problem ? (
-              <Text testID="composer-problem" color="danger" accessibilityLiveRegion="polite">
+              <Announced testID="composer-problem" color="danger">
                 {problem}
-              </Text>
+              </Announced>
             ) : null}
             <Button testID="submit-story" label={saveLabel} maxFontSizeMultiplier={1.5} onPress={submit} disabled={!canSave} />
           </ActionFooter>
@@ -466,8 +508,9 @@ export function StoryComposer({
             <View testID="composer-keyboard-bar" style={{ backgroundColor: t.surface, borderTopColor: t.border, borderTopWidth: 1 }}>
               {active ? (
                 <MentionRow
-                  query={sanitizeDisplay(active.query)}
+                  typed={active.query}
                   picked={!!active.picked}
+                  adding={adding}
                   people={people}
                   hidden={teller ? [teller] : []}
                   disabled={adding || busy}
@@ -476,7 +519,7 @@ export function StoryComposer({
                     pick(p);
                   }}
                   onAdd={addTyped}
-                  onMore={() => openPicker(WHO)}
+                  onMore={openPicker}
                 />
               ) : null}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingVertical: space.sm }}>
@@ -492,12 +535,18 @@ export function StoryComposer({
           {replyTo.heading ?? 'Adding to'}: {replyTo.title || 'this story'}
         </Text>
       ) : null}
-      {restored ? (
-        <Row stack testID="draft-restored" style={{ justifyContent: 'space-between' }}>
-          <Text muted accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
-            {restored}
-          </Text>
-          {onStartNew ? <Button testID="draft-start-new" kind="ghost" small align="end" label="Start a new one" disabled={busy} onPress={onStartNew} /> : null}
+      {restored || elseInstead ? (
+        <Row stack testID={restored ? 'draft-restored' : 'draft-not-saved'} style={{ justifyContent: 'space-between' }}>
+          {restored ? (
+            <Announced muted style={{ flexShrink: 1 }}>
+              {restored}
+            </Announced>
+          ) : (
+            <Text muted style={{ flexShrink: 1 }}>
+              Not saved yet. It stays on this phone if you start another.
+            </Text>
+          )}
+          {onStartNew && !keepFailed ? <Button testID="draft-start-new" kind="ghost" small align="end" label="Start a new one" disabled={busy || adding} onPress={onStartNew} /> : null}
         </Row>
       ) : null}
       {!tellerIsSelf && teller && writtenByMe ? (
@@ -536,7 +585,7 @@ export function StoryComposer({
                 testID="about-more"
                 label={visible.length > 0 ? 'Someone else' : 'Choose someone'}
                 onPress={() => {
-                  if (!busy) openPicker(WHO);
+                  if (!busy && !adding) openPicker();
                 }}
               />
             ) : null}
@@ -628,7 +677,7 @@ export function StoryComposer({
               <Chip
                 key={id}
                 testID={`teller-${id}`}
-                label={id === self ? 'Me' : nameOf(id)}
+                label={id === self ? 'Me' : tellerLabel(id)}
                 selected={teller === id}
                 onPress={() => {
                   if (busy) return;
@@ -675,7 +724,7 @@ export function StoryComposer({
         <PersonPicker
           key={picker.n}
           visible={picker.open}
-          title={picker.title}
+          title={WHO}
           typed={picker.typed}
           story={plain}
           people={profiles ? people : undefined}
@@ -708,8 +757,9 @@ export function StoryComposer({
  * one allows, so "Someone else" opens the picker, which does.
  */
 function MentionRow({
-  query,
+  typed,
   picked,
+  adding,
   people,
   hidden,
   disabled,
@@ -717,16 +767,21 @@ function MentionRow({
   onAdd,
   onMore,
 }: {
-  query: string;
+  typed: string;
   picked: boolean;
+  adding: boolean;
   people: Candidate[];
   hidden: string[];
   disabled: boolean;
   onPick: (p: Choice) => void;
   onAdd: (name: string) => void;
-  onMore: () => void;
+  onMore: (typed: string) => void;
 }) {
   const elsewhere = usePeopleInMyStories();
+  // "@Dad went", with a Dad only in a story they can read: his name ends there too.
+  const theirs = nameAtStart(typed, (elsewhere.data ?? []).flatMap((k) => k.names));
+  const name = picked || !theirs ? typed : typed.slice(0, theirs);
+  const query = sanitizeDisplay(name);
   const found = people.filter((p) => !p.connected && !hidden.includes(p.id) && matches(p, query)).slice(0, OFFERED);
   const canAdd =
     query !== '' && !picked && !people.some((p) => isCalled(p, query)) && !knownElsewhere(query, elsewhere.data ?? [], people);
@@ -740,8 +795,8 @@ function MentionRow({
       {found.map((p) => (
         <Chip key={p.id} label={calls(p) !== p.name ? `${calls(p)} · ${p.name}` : p.name} onPress={disabled ? undefined : () => onPick(p)} />
       ))}
-      {canAdd ? <Chip testID="mention-add" label={`+ Add “${query}” as a new person`} onPress={disabled ? undefined : () => onAdd(query)} /> : null}
-      <Chip testID="mention-more" label="Someone else" onPress={disabled ? undefined : onMore} />
+      {canAdd ? <Chip testID="mention-add" label={adding ? 'Adding…' : `+ Add “${query}” as a new person`} onPress={disabled ? undefined : () => onAdd(query)} /> : null}
+      <Chip testID="mention-more" label="Someone else" onPress={disabled ? undefined : () => onMore(name)} />
     </ScrollView>
   );
 }

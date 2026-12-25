@@ -70,6 +70,25 @@ describe('mentions', () => {
     expect(at('@Dad and @Gr')).toEqual({ query: 'Gr', start: 9 });
   });
 
+  it('US-MENTION-01: a known name typed in full is that person, whatever comes after it', () => {
+    const at = (text: string, known = ['Dad', 'Walter Rivera', "Tim O'Brien"]) => activeMentionQuery(text, text.length, [], known);
+    for (const text of ['@Dad', '@Dad w', '@Dad went', '@Dad’s', "@Dad's hat", '@Dad.', '@Dad!'])
+      expect(at(text)).toEqual({ query: 'Dad', start: 0, picked: true });
+    expect(at('Hello @Dad, hi')).toEqual({ query: 'Dad', start: 6, picked: true });
+    expect(at('@Tim O’Brien')).toMatchObject({ query: 'Tim O’Brien', picked: true });
+    expect(at('@Daddy')).toEqual({ query: 'Daddy', start: 0 });
+    expect(at('@Walter R')).toMatchObject({ query: 'Walter R' });
+  });
+
+  it('US-GHOST-05: a new name ends where its sentence does', () => {
+    const at = (text: string) => activeMentionQuery(text, text.length)?.query;
+    for (const text of ['@Ray', '@Ray.', '@Ray, and', '@Ray!', '@Ray’s', "@Ray's old hat", '@Ray’']) expect(at(text)).toBe('Ray');
+    expect(at('@Dr. Smith')).toBe('Dr. Smith');
+    expect(at('@J. R.')).toBe('J. R.');
+    expect(at('@Tim O’Shea')).toBe('Tim O’Shea');
+    expect(at('@!')).toBeUndefined();
+  });
+
   it('US-MENTION-01: choosing someone writes their name without the @', () => {
     expect(replaceQuery('Hi @Da and', { start: 3, query: 'Da' }, 'Dad')).toEqual({ plain: 'Hi Dad and', end: 7 });
     expect(replaceQuery('Hi @Da', { start: 3, query: 'Da' }, 'Dad')).toEqual({ plain: 'Hi Dad ', end: 7 });

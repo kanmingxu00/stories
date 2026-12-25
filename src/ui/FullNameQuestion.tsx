@@ -5,7 +5,10 @@ import type { ProfileSummary, StoryPerson } from '@/api/contract';
 import { useProfiles, useUpdateProfile } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { LIMITS } from '@/domain/draft';
+import { foldName } from '@/domain/mentions';
+import { saysRelation } from '@/domain/people';
 
+import { Announced } from './Announced';
 import { Button, Field, Row, Text } from './components';
 import { space } from './theme';
 
@@ -22,14 +25,24 @@ const readLater = async (accountId: string): Promise<string[]> => {
   return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
 };
 
-/** The page's name is still only what the writer calls them. */
+const plainly = (name: string) => foldName(name).trim().toLowerCase();
+/**
+ * The page's name is still only what the writer calls them. Never someone with
+ * an account: their name is their own. "Walter Rivera" is a full name already,
+ * whoever typed it; "Aunt Lou" isn't.
+ */
 const onlyANickname = (p: ProfileSummary) =>
-  !p.isSelf && p.label !== null && p.label.trim().toLowerCase() === p.name.trim().toLowerCase();
+  p.isGhost &&
+  !p.isSelf &&
+  p.label !== null &&
+  plainly(p.label) === plainly(p.name) &&
+  (!/\S\s+\S/.test(p.name.trim()) || saysRelation(p.name));
 
 /**
  * Someone added while writing is called what the writer calls them, and so
  * does everyone else see them: ask once for their name (NEW-3). Optional; "Not
- * now" is remembered on this phone for that person.
+ * now" is remembered on this phone for that person. At most one person per
+ * saved story: whatever they answer, that was the question.
  */
 export function FullNameQuestion({ people }: { people: StoryPerson[] }) {
   const me = useMeOrThrow();
@@ -57,7 +70,9 @@ export function FullNameQuestion({ people }: { people: StoryPerson[] }) {
 
 function Question({ ids, onLater }: { ids: string[]; onLater: (id: string) => void }) {
   const profiles = useProfiles();
-  const person = profiles.data?.find((p) => ids.includes(p.id) && onlyANickname(p));
+  const [asked, setAsked] = useState<string | null>(null);
+  const person = profiles.data?.find((p) => (asked === null || p.id === asked) && ids.includes(p.id) && onlyANickname(p));
+  if (person && asked === null) setAsked(person.id);
   return person ? <Ask key={person.id} person={person} onLater={() => onLater(person.id)} /> : null;
 }
 
@@ -93,9 +108,7 @@ function Ask({ person, onLater }: { person: ProfileSummary; onLater: () => void 
         hint={`Others in Stories see "${person.label}" until you add it.`}
       />
       {error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <Announced color="danger">{error}</Announced>
       ) : null}
       <Row stack>
         <Button testID="full-name-save" kind="secondary" small label={busy ? 'Saving…' : 'Save'} disabled={busy || !name.trim()} onPress={save} />

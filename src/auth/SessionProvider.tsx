@@ -117,7 +117,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Unfinished stories on this phone (US-OFFLINE-02): only this account's, and
   // none that a closed account left. The app waits for it once per account, and
   // never again: that would unmount a story being typed.
-  useEffect(() => void sweep(), []);
+  // Whoever is signed in is left to the server's answer about their account:
+  // null when it is gone for good.
+  const spared = me.data === null ? null : userId;
+  useEffect(() => {
+    if (spared !== undefined) void sweep(spared);
+  }, [spared]);
   const readyId = userId && me.data && !me.data.closesAfter ? userId : null;
   const closesAfter = (userId && me.data?.closesAfter) || null;
   useEffect(() => {

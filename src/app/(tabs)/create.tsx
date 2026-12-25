@@ -1,13 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 
+import { ApiError } from '@/api/contract';
 import { useConnections, useCreateStory, useProfiles } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { mentionedIds } from '@/domain/mentions';
 import { newKey } from '@/drafts/newKey';
-import { list, remove, type Draft } from '@/drafts/store';
+import { isSending, list, remove, setSending, type Draft } from '@/drafts/store';
 import { useDraft, useDrafts } from '@/drafts/useDraft';
+import { useSaveKey } from '@/drafts/useSaveKey';
 import { calledPerson, useAddPerson } from '@/ui/addPerson';
 import { useAfterSave } from '@/ui/afterSave';
 import { Screen } from '@/ui/components';
@@ -20,7 +22,7 @@ type Link = { about?: string; teller?: string; prompt?: string };
 /** One story being written. A new `n` is a new composer; the one before stays on the phone. */
 type Seed = Link & {
   n: number;
-  /** One per story, the same for every try at saving it (US-OFFLINE-06). */
+  /** What it is saved with, until the page is emptied (US-OFFLINE-06). */
   saveKey: string;
   /** Just added, so the list of people may not have them yet. */
   added?: AddedPerson | null;
@@ -31,6 +33,9 @@ type Seed = Link & {
   /** Something unfinished is in the list below: the keyboard mustn't hide it. */
   quiet?: boolean;
 };
+
+/** Where it is kept: the same for as long as it is being written, whatever becomes of its key. */
+const draftIdOf = (seed: Seed) => seed.draft?.id ?? `new:${seed.saveKey}`;
 
 const TITLE = 'Write a story';
 const RESTORED = "Here's the story you started.";
@@ -86,7 +91,7 @@ export default function CreateScreen() {
       return;
     }
     const open = (all: Draft[]) => {
-      const newest = linked ? undefined : all.find((d) => d.id.startsWith('new:'));
+      const newest = linked ? undefined : all.find((d) => d.id.startsWith('new:') && !isSending(d.id));
       const next = newest ? { saveKey: newest.saveKey, draft: newest } : { ...link, added, quiet: all.length > 0 };
       setSeed((s) => s ?? { n: 0, saveKey: newKey(), ...next });
     };
@@ -109,7 +114,7 @@ export default function CreateScreen() {
   }
 
   const mine = seed.n;
-  const others = drafts.filter((d) => d.id !== `new:${seed.saveKey}`);
+  const others = drafts.filter((d) => d.id !== draftIdOf(seed));
   return (
     <Writing
       key={seed.n}
@@ -121,6 +126,14 @@ export default function CreateScreen() {
       onSaving={(is) => {
         saving.current = is;
         if (is) heldAdded.current = null;
+      }}
+      onFailed={(e, kept) => {
+        // Still on screen: it says so itself, above Save.
+        if (current.current === mine || (e instanceof ApiError && e.kind === 'closing')) return;
+        Alert.alert(
+          "Your last story isn't saved yet",
+          kept ? "It's kept on this phone. To try again, open an empty Write and look under “Not finished yet”." : undefined,
+        );
       }}
       onStartNew={() => start({ quiet: true })}
       onOpen={(d) => {
@@ -146,6 +159,7 @@ function Writing({
   others,
   onWords,
   onSaving,
+  onFailed,
   onStartNew,
   onOpen,
   onSaved,
@@ -154,6 +168,7 @@ function Writing({
   others: Draft[];
   onWords: (has: boolean) => void;
   onSaving: (is: boolean) => void;
+  onFailed: (e: unknown, kept: boolean) => void;
   onStartNew: () => void;
   onOpen: (draft: Draft) => void;
   onSaved: (id: string) => void;
@@ -165,7 +180,10 @@ function Writing({
   const createStory = useCreateStory();
   const addPerson = useAddPerson();
   const afterSave = useAfterSave();
-  const draft = useDraft(me.id, `new:${seed.saveKey}`, seed.draft ?? null);
+  const draftId = draftIdOf(seed);
+  const draft = useDraft(me.id, draftId, seed.draft ?? null);
+  const keyFor = useSaveKey(seed.saveKey);
+  const saveKey = useRef(seed.saveKey);
   const { change, flush, finish } = draft;
 
   // Leaving the tab, or opening something over it.
@@ -197,7 +215,8 @@ function Writing({
   const onContentChange = (now: ComposerContent) => {
     const has = !!(now.title.trim() || now.plain.trim());
     onWords(has);
-    change(has ? { ...now, saveKey: seed.saveKey, prompt: promptKey } : null);
+    saveKey.current = keyFor(now);
+    change(has ? { ...now, saveKey: saveKey.current, prompt: promptKey } : null);
   };
 
   return (
@@ -223,13 +242,19 @@ function Writing({
       onAddMemoryTo={(id) => router.push({ pathname: '/story/[id]/memory', params: { id } })}
       onSubmit={async (story) => {
         onSaving(true);
+        setSending(draftId, true);
+        let kept = false;
         try {
-          await flush();
-          const id = await createStory.mutateAsync({ ...story, saveKey: seed.saveKey });
+          kept = await flush();
+          const id = await createStory.mutateAsync({ ...story, saveKey: saveKey.current });
           await finish();
           afterSave({ about: mentionedIds(story.body).filter((p) => p !== story.tellerProfileId), prompt: promptKey });
           onSaved(id);
+        } catch (e) {
+          onFailed(e, kept);
+          throw e;
         } finally {
+          setSending(draftId, false);
           onSaving(false);
         }
       }}>

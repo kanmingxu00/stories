@@ -32,14 +32,20 @@ const person = (over: Partial<ProfileSummary>): ProfileSummary => ({
   id: 'x', name: 'Someone Rivera', bio: '', label: null, role: 'owner', isGhost: true, isSelf: false, storyCount: 0, ...over,
 });
 const mockPeople: ProfileSummary[] = [];
+const mockLoaded = { current: true };
+const mockLabel = jest.fn();
+const mockUpdate = jest.fn();
 jest.mock('@/api/hooks', () => ({
-  useProfiles: () => ({ data: mockPeople, refetch: () => mockRefetch() }),
+  useProfiles: () => ({ data: mockLoaded.current ? mockPeople : undefined, refetch: () => mockRefetch() }),
+  useSetLabel: () => ({ mutateAsync: (args: unknown) => mockLabel(args) }),
+  useUpdateProfile: () => ({ mutateAsync: (args: unknown) => mockUpdate(args) }),
   useCreateProfile: () => ({ mutateAsync: (args: unknown) => mockCreate(args) }),
 }));
 
 let alert: jest.SpyInstance;
 beforeEach(async () => {
-  [mockPush, mockCreate, mockRefetch, mockDisable].forEach((m) => m.mockReset());
+  [mockPush, mockCreate, mockRefetch, mockDisable, mockLabel, mockUpdate].forEach((m) => m.mockReset());
+  mockLoaded.current = true;
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   await AsyncStorage.clear();
 });
@@ -109,6 +115,63 @@ describe('US-GHOST-01: adding a person', () => {
     await fireEvent.press(screen.getByTestId('save-person'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'lou' } }));
     expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-GHOST-05: someone who was there before is never taken for the one just added', async () => {
+    mockLoaded.current = false;
+    const old = person({ id: 'old-john', name: 'John Diaz', storyCount: 4 });
+    mockRefetch.mockResolvedValue({ data: [old], error: null });
+    mockCreate.mockRejectedValueOnce(new ApiError('network', 'x'));
+    await render(<NewPersonScreen />);
+    await type('person-name', 'John Diaz');
+    await fireEvent.press(screen.getByTestId('save-person'));
+    await type('person-note', 'The younger one.');
+    mockCreate.mockResolvedValue('young-john');
+    await fireEvent.press(screen.getByTestId('save-person'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'young-john' } }));
+    expect(mockCreate).toHaveBeenLastCalledWith({ name: 'John Diaz', label: '', bio: 'The younger one.' });
+  });
+
+  it('US-GHOST-05: a page that says something else than what was sent is somebody else', async () => {
+    mockCreate.mockRejectedValueOnce(new ApiError('network', 'x')).mockResolvedValue('mine');
+    await render(<NewPersonScreen />);
+    await type('person-name', 'Pat Diaz');
+    await fireEvent.press(screen.getByTestId('save-person'));
+    mockRefetch.mockResolvedValue({ data: [person({ id: 'shared', name: 'Pat Diaz', role: 'manager' })], error: null });
+    await fireEvent.press(screen.getByTestId('save-person'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'mine' } }));
+  });
+
+  it('US-GHOST-05: what was typed after the try that got through is saved too', async () => {
+    mockCreate.mockRejectedValueOnce(new ApiError('network', 'x'));
+    await render(<NewPersonScreen />);
+    await type('person-name', 'Lou Diaz');
+    await fireEvent.press(screen.getByTestId('save-person'));
+    await type('person-label', 'Aunt Lou');
+    await type('person-note', 'Born in Ohio.');
+    mockRefetch.mockResolvedValue({ data: [person({ id: 'lou2', name: 'Lou Diaz' })], error: null });
+    // Half of it fails: the next try finds the same page and finishes.
+    mockLabel.mockRejectedValueOnce(new ApiError('network', 'x'));
+    await fireEvent.press(screen.getByTestId('save-person'));
+    expect(mockPush).not.toHaveBeenCalled();
+    mockRefetch.mockResolvedValue({ data: [person({ id: 'lou2', name: 'Lou Diaz', bio: 'Born in Ohio.' })], error: null });
+    await fireEvent.press(screen.getByTestId('save-person'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'lou2' } }));
+    expect(mockUpdate.mock.calls).toEqual([[{ id: 'lou2', name: 'Lou Diaz', bio: 'Born in Ohio.' }]]);
+    expect(mockLabel).toHaveBeenLastCalledWith({ id: 'lou2', label: 'Aunt Lou' });
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-GHOST-01: cannot be left while adding, and if it is gone, nobody is taken anywhere', async () => {
+    let answer: (id: string) => void = () => {};
+    mockCreate.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await render(<NewPersonScreen />);
+    await type('person-name', 'Ray');
+    await act(async () => void fireEvent.press(screen.getByTestId('save-person')));
+    expect(ask()).toEqual(['Still adding them', 'One moment.', 'OK']);
+    await screen.unmount();
+    await act(async () => answer('ray'));
+    expect(mockPush).not.toHaveBeenCalled();
   });
 
   it('US-GHOST-05: if they were not added after all, they are added then', async () => {

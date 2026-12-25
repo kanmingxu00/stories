@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { get, list, put, remove, subscribe, type Draft } from './store';
+import { get, isSending, list, put, remove, subscribe, type Draft } from './store';
 
 /** What a screen keeps; the store adds the id and the time. */
 export type DraftContent = Omit<Draft, 'v' | 'id' | 'savedAt'>;
@@ -118,14 +118,14 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
 
 export type KeptDraft = ReturnType<typeof useDraft>;
 
-/** Every unfinished story of this account except one, newest first; empty until read. */
+/** Every unfinished story of this account except one, and none that is being saved, newest first; empty until read. */
 export function useDrafts(userId: string, except?: string): Draft[] {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   useEffect(() => {
     let live = true;
     const read = () =>
       void list(userId).then(
-        (all) => live && setDrafts(all),
+        (all) => live && setDrafts(all.filter((d) => !isSending(d.id))),
         () => {},
       );
     read();

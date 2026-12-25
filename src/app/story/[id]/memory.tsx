@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
@@ -7,7 +7,8 @@ import { useCreateStory, useProfiles, useStory } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { sameOccurred } from '@/domain/draft';
 import { newKey } from '@/drafts/newKey';
-import { useDraft } from '@/drafts/useDraft';
+import { useDraft, type KeptDraft } from '@/drafts/useDraft';
+import { useSaveKey } from '@/drafts/useSaveKey';
 import { Screen, Text } from '@/ui/components';
 import { KeptWords } from '@/ui/DraftList';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
@@ -91,15 +92,29 @@ function CantAdd({ storyId, children }: { storyId: string; children: React.React
   );
 }
 
-/** The composer with the story's people fixed. */
+/** Waits for anything written for it before. */
 function MemorySheet({ story }: { story: LiveStory }) {
+  const me = useMeOrThrow();
+  const draft = useDraft(me.id, `memory:${story.id}`);
+  if (draft.loading) {
+    return (
+      <Screen title={TITLE}>
+        <ActivityIndicator />
+      </Screen>
+    );
+  }
+  return <MemoryForm story={story} draft={draft} />;
+}
+
+/** The composer with the story's people fixed. */
+function MemoryForm({ story, draft }: { story: LiveStory; draft: KeptDraft }) {
   const me = useMeOrThrow();
   const profiles = useProfiles();
   const createStory = useCreateStory();
-  const draft = useDraft(me.id, `memory:${story.id}`);
   const { change, flush, finish } = draft;
-  const [newSaveKey] = useState(newKey);
-  const saveKey = draft.initial?.saveKey ?? newSaveKey;
+  const [firstKey] = useState(() => draft.initial?.saveKey ?? newKey());
+  const keyFor = useSaveKey(firstKey);
+  const saveKey = useRef(firstKey);
 
   const empty: ComposerInitial = { tellerProfileId: me.selfProfileId, title: '', plain: '', mentions: [], occurred: story.occurred };
   const [now, setNow] = useState<ComposerContent | null>(null);
@@ -108,13 +123,6 @@ function MemorySheet({ story }: { story: LiveStory }) {
   const other = !!now && (now.tellerProfileId !== empty.tellerProfileId || !sameOccurred(now.occurred, empty.occurred));
   const leaveNow = useComposerGuard({ busy, words, other, kept: !draft.failed, onDelete: () => void finish() });
 
-  if (draft.loading) {
-    return (
-      <Screen title={TITLE}>
-        <ActivityIndicator />
-      </Screen>
-    );
-  }
   return (
     <StoryComposer
       screen={{ title: TITLE }}
@@ -136,13 +144,14 @@ function MemorySheet({ story }: { story: LiveStory }) {
       onCreatePerson={() => Promise.reject(new Error('A memory adds nobody'))}
       onContentChange={(next) => {
         setNow(next);
-        change(next.title.trim() || next.plain.trim() ? { ...next, saveKey, storyTitle: story.title } : null);
+        saveKey.current = keyFor(next);
+        change(next.title.trim() || next.plain.trim() ? { ...next, saveKey: saveKey.current, storyTitle: story.title } : null);
       }}
       onSubmit={async (memory) => {
         setBusy(true);
         try {
           await flush();
-          await createStory.mutateAsync({ ...memory, replyTo: story.id, saveKey });
+          await createStory.mutateAsync({ ...memory, replyTo: story.id, saveKey: saveKey.current });
           await finish();
           // Saved: nothing to lose, so leave without asking.
           leaveNow();

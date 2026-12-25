@@ -4,10 +4,11 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 
 import type { KnownPerson, ProfileSummary } from '@/api/contract';
 import { usePeopleInMyStories } from '@/api/hooks';
-import { sanitizeDisplay } from '@/domain/mentions';
+import { foldName, sanitizeDisplay } from '@/domain/mentions';
 import { hasWord, namesPerson } from '@/domain/people';
 
 import { addPersonError } from './addPerson';
+import { Announced } from './Announced';
 import { Button, Field, Text } from './components';
 import { LoadError } from './ErrorState';
 import { space, useTheme } from './theme';
@@ -32,11 +33,12 @@ export function candidatesFrom(profiles: ProfileSummary[], connections: Composer
   return [...own, ...others];
 }
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const plainly = (name: string) => foldName(name).trim().toLowerCase();
+const same = (a: string, b: string) => plainly(a) === plainly(b);
 export const isCalled = (p: Choice, name: string) => same(p.name, name) || (p.label !== null && same(p.label, name));
 export const matches = (p: Choice, query: string) => {
-  const q = query.trim().toLowerCase();
-  return !q || p.name.toLowerCase().includes(q) || (p.label ?? '').toLowerCase().includes(q);
+  const q = plainly(query);
+  return !q || plainly(p.name).includes(q) || plainly(p.label ?? '').includes(q);
 };
 
 /** Someone called this in a story the writer can only read (NEW-5), unless they have a person of their own by that name. */
@@ -153,10 +155,10 @@ function Sheet({ title, typed, story, people, hidden, onRetry, onChoose, onCreat
           {title}
         </Text>
         {explain ? (
-          <View testID="picker-explain" style={{ gap: space.md }} accessibilityLiveRegion="polite">
-            <Text>
+          <View testID="picker-explain" style={{ gap: space.md }}>
+            <Announced>
               {`${explain.name} is already in a story you can read. To add to it, add your memory. Or make your own page for ${explain.name}. For now, only you will see that page.`}
-            </Text>
+            </Announced>
             <Button testID="picker-memory" label="Add your memory" disabled={adding} onPress={() => onAddMemory(explain.storyId)} />
             <Button
               testID="picker-own-page"
@@ -215,9 +217,9 @@ function Sheet({ title, typed, story, people, hidden, onRetry, onChoose, onCreat
           </>
         )}
         {error ? (
-          <Text testID="picker-error" color="danger" accessibilityLiveRegion="polite">
+          <Announced testID="picker-error" color="danger">
             {error}
-          </Text>
+          </Announced>
         ) : null}
       </ScrollView>
     </View>

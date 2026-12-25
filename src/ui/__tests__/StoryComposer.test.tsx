@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { useState, type ComponentProps } from 'react';
-import { Keyboard } from 'react-native';
+import { AccessibilityInfo, Keyboard } from 'react-native';
 
 import { ApiError, type KnownPerson, type ProfileSummary, type StoryDraft } from '@/api/contract';
 import { audienceSentence } from '@/domain/audience';
@@ -163,6 +163,51 @@ describe('StoryComposer: choosing who it is about', () => {
     expect((await saved(onSubmit, 2)).body).toBe('Dad and Dad\n\nAbout @[Grandma](p:gran).');
   });
 
+  it('US-MENTION-01: they are linked in the order they were picked, whatever order the chips are in', async () => {
+    const rosa = profile({ id: 'rosa', name: 'Rosa Diaz', label: 'Grandma' });
+    const { onSubmit } = await setup({ profiles: [ME, GRAN, rosa] });
+    await fireEvent.press(chip('Grandma · Rosa Diaz'));
+    await fireEvent.press(chip('Grandma · June Rivera'));
+    await type('Grandma met Grandma');
+    await save();
+    expect((await saved(onSubmit)).body).toBe('@[Grandma](p:rosa) met @[Grandma](p:gran)');
+  });
+
+  it('US-COMPOSE-03: two tellers called the same are told apart, before and after choosing', async () => {
+    const rosa = profile({ id: 'rosa', name: 'Rosa Diaz', label: 'Grandma' });
+    await setup({ profiles: [ME, GRAN, rosa] });
+    await tap('teller-change');
+    expect(screen.getByTestId('teller-gran')).toHaveProp('accessibilityLabel', 'Grandma · June Rivera');
+    await tap('teller-rosa');
+    expect(screen.getByTestId('composer-voice')).toHaveTextContent("In Rosa Diaz's words, written down by you.");
+  });
+
+  it.each([
+    [profile({ id: 'p', name: 'Will', label: 'Will' }), 'He left it in my will.', 'He left it in my will.\n\nAbout @[Will](p:p).'],
+    [profile({ id: 'p', name: 'Joy' }), 'You are my joy.', 'You are my joy.\n\nAbout @[Joy](p:p).'],
+    // Added while writing, so only "Dad" is known of him.
+    [profile({ id: 'p', name: 'Dad', label: 'Dad' }), 'My dad sang.', 'My @[dad](p:p) sang.'],
+    [profile({ id: 'p', name: 'Bob (Uncle)' }), 'Bob (Uncle) sang.', '@[Bob (Uncle)](p:p) sang.'],
+  ])('US-A11Y-05: "my dad" is him, but "my will" is only a word: %#', async (p, text, body) => {
+    const { onSubmit } = await setup({ profiles: [ME, p] });
+    await fireEvent.press(chip(p.name));
+    await type(text);
+    await save();
+    expect((await saved(onSubmit)).body).toBe(body);
+  });
+
+  it('US-A11Y-05: a saved story that called him "dad" links "Dad" once it says that instead', async () => {
+    const about = [{ profileId: 'dad', display: 'dad', inText: true }];
+    const { onSubmit } = await setup({ initial: { ...empty, plain: 'My dad taught me.', about } });
+    await type('Dad taught me.');
+    await save();
+    expect((await saved(onSubmit)).body).toBe('@[Dad](p:dad) taught me.');
+    // Named only in its last line: the text gains no links by itself.
+    const { onSubmit: again } = await setup({ initial: { ...empty, plain: 'Walter Rivera sang.', about: [{ profileId: 'dad', display: 'Dad' }] } });
+    await fireEvent.press(screen.getAllByTestId('submit-story').at(-1)!);
+    expect((await saved(again)).body).toBe('Walter Rivera sang.\n\nAbout @[Dad](p:dad).');
+  });
+
   it("US-COMPOSE-03: in someone else's words the person goes by their own name", async () => {
     const { onSubmit } = await setup({ profiles: [ME, DAD, GRAN] });
     await fireEvent.press(chip('Dad'));
@@ -288,6 +333,67 @@ describe('StoryComposer: "@" for those who know it', () => {
     }
   });
 
+  it('US-MENTION-01: "@Dad" typed in full without tapping is still Dad, never a new person', async () => {
+    const { onSubmit } = await setup();
+    for (const text of ['@Dad', '@Dad w', '@Dad went', '@Dad’s', '@Dad.', '@Dad!', 'Hello @Dad, hi']) {
+      await type(text);
+      expect(row().getByText('Dad · Walter Rivera')).toBeOnTheScreen();
+      expect(screen.queryByTestId('mention-add')).toBeNull();
+    }
+    await type('@Dad went');
+    await fireEvent.press(row().getByText('Dad · Walter Rivera'));
+    expect(story()).toBe('Dad went');
+    expect(input().props.selection).toEqual({ start: 8, end: 8 });
+    await save();
+    expect((await saved(onSubmit)).body).toBe('@[Dad](p:dad) went');
+  });
+
+  it.each(['I miss you @Dad.', '@Dad went fishing', '@Dad went'])('US-COMPOSE-02: Save with "%s" and nobody chosen offers Dad, first', async (text) => {
+    const { onSubmit, onCreatePerson } = await setup({ profiles: [ME, GRAN, DAD] });
+    await type(text);
+    await save();
+    expect(screen.getByTestId('picker-name').props.value).toBe('');
+    expect(screen.queryByTestId('picker-add')).toBeNull();
+    await tap('picker-person-0');
+    await save();
+    expect((await saved(onSubmit)).body).toBe(text.replace('@Dad', '@[Dad](p:dad)'));
+    expect(onCreatePerson).not.toHaveBeenCalled();
+  });
+
+  it('US-PEOPLE-02: the same for a Dad only in a story they can read', async () => {
+    mockKnown.current = [{ names: ['Dad'], storyId: 's9', toldBy: 'Alex' }];
+    await setup({ profiles: [ME] });
+    await type('@Dad went');
+    expect(screen.queryByTestId('mention-add')).toBeNull();
+    await tap('mention-more');
+    expect(screen.getByTestId('picker-name').props.value).toBe('Dad');
+    await tap('picker-elsewhere');
+    await tap('picker-own-page');
+    expect(story()).toBe('Dad went');
+  });
+
+  // REL-2
+  it('US-GHOST-05: Save waits for someone being added, so they are in the story', async () => {
+    let answer: (id: string) => void = () => {};
+    const { onSubmit } = await setup({ onCreatePerson: jest.fn(() => new Promise<string>((resolve) => (answer = resolve))) });
+    await fireEvent.press(chip('Dad'));
+    await type('Dad met @June');
+    await act(async () => {
+      void fireEvent.press(row().getByText('+ Add “June” as a new person'));
+      void fireEvent.press(screen.getByTestId('submit-story-keyboard'));
+    });
+    for (const id of ['submit-story', 'submit-story-keyboard']) {
+      expect(screen.getByTestId(id)).toBeDisabled();
+      expect(screen.getByTestId(id)).toHaveTextContent('Adding…');
+    }
+    expect(screen.getByTestId('mention-add')).toHaveTextContent('Adding…');
+    await save();
+    expect(onSubmit).not.toHaveBeenCalled();
+    await act(async () => answer('june'));
+    await save();
+    expect((await saved(onSubmit)).body).toBe('@[Dad](p:dad) met @[June](p:june)');
+  });
+
   it('US-GHOST-05: adds a new name from the bar', async () => {
     const { onCreatePerson, onSubmit } = await setup();
     await type('A day with @Aunt Lou');
@@ -314,7 +420,11 @@ describe('StoryComposer: "@" for those who know it', () => {
   it('US-GHOST-05: if adding fails, it says so and the text stays', async () => {
     await setup({ onCreatePerson: jest.fn(async () => Promise.reject(new ApiError('network', 'x'))) });
     await type('@Ray');
+    const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     await fireEvent.press(row().getByText('+ Add “Ray” as a new person'));
+    // The keyboard would cover it.
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
     expect(screen.getByTestId('composer-problem')).toHaveTextContent("Couldn't add them. Check your connection and try again.");
     expect(story()).toBe('@Ray');
   });
@@ -373,6 +483,13 @@ describe('PersonPicker', () => {
     await tap('picker-add');
     expect(onCreatePerson).toHaveBeenCalledWith('Aunt Lou');
     expect(chips()).toEqual(['Dad', 'Grandma', '*Aunt Lou']);
+  });
+
+  it('US-GHOST-05: finds a name however its apostrophe was typed', async () => {
+    await open({ profiles: [ME, profile({ id: 'tim', name: "Tim O'Brien" })] });
+    await fireEvent.changeText(screen.getByTestId('picker-name'), 'Tim O’Brien');
+    expect(rows()).toEqual(["Tim O'Brien"]);
+    expect(screen.queryByTestId('picker-add')).toBeNull();
   });
 
   it('US-GHOST-05: a failed add says so in the sheet, which stays open', async () => {
@@ -503,6 +620,15 @@ describe('StoryComposer: Save', () => {
     expect(story()).toBe('Dad sang.');
     await type('Dad sang. And');
     expect(screen.queryByTestId('composer-problem')).toBeNull();
+  });
+
+  it('US-A11Y-02: VoiceOver on iPhone is told, each time', async () => {
+    const say = AccessibilityInfo.announceForAccessibilityWithOptions as jest.Mock;
+    say.mockClear();
+    await setup({ ...ready, kept: true, onSubmit: jest.fn(async () => Promise.reject(new ApiError('network', 'x'))) });
+    await save();
+    await save();
+    expect(say.mock.calls.map(([line]) => line)).toEqual([expect.stringMatching(/^Couldn't save yet\./), expect.stringMatching(/^Couldn't save yet\./)]);
   });
 
   it('US-SELF-07: says nothing when the account is closing: the app moves on by itself', async () => {

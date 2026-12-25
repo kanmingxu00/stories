@@ -3,8 +3,9 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 import { newKey } from '../newKey';
-import { begin, closing, get, list, pause, put, remove, sweep, wipe, type Draft } from '../store';
-import { useDraft, type DraftContent } from '../useDraft';
+import { begin, closing, get, list, pause, put, remove, setSending, sweep, wipe, type Draft } from '../store';
+import { useDraft, useDrafts, type DraftContent } from '../useDraft';
+import { useSaveKey } from '../useSaveKey';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -91,6 +92,41 @@ describe('US-OFFLINE-02: drafts on this phone', () => {
     await closing('alex', '2020-01-01T00:00:00Z');
     await sweep();
     expect(await raw()).toEqual([]);
+  });
+
+  it('US-SELF-07: whoever is signed in is left alone: their account may have been kept on another phone', async () => {
+    await put('alex', draft('new:k1'));
+    await closing('alex', '2020-01-01T00:00:00Z');
+    await sweep('alex');
+    await begin('alex');
+    expect((await list('alex')).map((d) => d.id)).toEqual(['new:k1']);
+  });
+
+  it('US-OFFLINE-02: one being saved is not offered as unfinished until that ends', async () => {
+    await put('alex', draft('new:k1'));
+    const { result } = await renderHook(() => useDrafts('alex'));
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 5))));
+    await settle();
+    expect(result.current).toHaveLength(1);
+    await act(async () => setSending('new:k1', true));
+    await settle();
+    expect(result.current).toEqual([]);
+    await act(async () => setSending('new:k1', false));
+    await settle();
+    expect(result.current).toHaveLength(1);
+  });
+
+  it('US-OFFLINE-06: another story gets another key: once emptied, or written over in one go', async () => {
+    const { result } = await renderHook(() => useSaveKey('k1'));
+    const key = (plain: string, title = '') => result.current({ title, plain });
+    expect(key('')).toBe('k1');
+    expect(key('Dad built a kite for me.')).toBe('k1');
+    expect(key('Dad built a kite for me. Twice.')).toBe('k1');
+    expect(key('', 'The kite')).toBe('k1');
+    const second = key('  ');
+    expect(second).not.toBe('k1');
+    expect(key('Grandma sang in the kitchen.')).toBe(second);
+    expect(key('We moved to Ohio')).not.toBe(second);
   });
 
   it('never stops the app when the phone refuses', async () => {

@@ -237,6 +237,59 @@ describe('US-OFFLINE-06: saving', () => {
     expect(keys[2]).not.toBe(keys[0]);
   });
 
+  it('US-OFFLINE-06: cleared after a lost answer, what is written next is another story', async () => {
+    await open({ about: 'p-dad' });
+    const box = screen.getByTestId('story-body');
+    await fireEvent.changeText(box, 'He flew it.');
+    mockCreate.mockRejectedValue(new ApiError('network', 'x'));
+    await tapSave();
+    await screen.findByTestId('composer-problem');
+    await fireEvent.changeText(box, '');
+    await fireEvent.changeText(box, 'Grandma sang.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    const [first, second] = mockCreate.mock.calls.map(([d]) => d.saveKey);
+    expect(second).not.toBe(first);
+    // What is kept goes with the key it was sent with, and opens again as one draft.
+    const kept = await list('acc-alex');
+    expect(kept).toMatchObject([{ plain: 'Grandma sang.', saveKey: second }]);
+    await screen.unmount();
+    await open();
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'Grandma sang all day.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(3));
+    expect(mockCreate.mock.calls[2][0].saveKey).toBe(second);
+    expect(await list('acc-alex')).toHaveLength(1);
+  });
+
+  it('US-OFFLINE-06: after a failed save, "Start a new one" is there, and keeps the first', async () => {
+    await open({ about: 'p-dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    expect(screen.queryByTestId('draft-start-new')).toBeNull();
+    mockCreate.mockRejectedValue(new ApiError('network', 'x'));
+    await tapSave();
+    await screen.findByTestId('composer-problem');
+    // Still there while they go on writing.
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it far.');
+    await fireEvent.press(screen.getByTestId('draft-start-new'));
+    expect(body()).toBe('');
+    expect(await screen.findByRole('button', { name: 'He flew it far. About Dad' })).toBeOnTheScreen();
+  });
+
+  it('US-OFFLINE-02: a story being saved cannot be opened meanwhile; if that fails, it says so', async () => {
+    const { show } = await open({ about: 'p-dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    let fail: (e: Error) => void = () => {};
+    mockCreate.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await tapSave();
+    await show({ prompt: 'starter' });
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(screen.queryByTestId('draft-list')).toBeNull();
+    await act(async () => fail(new ApiError('network', 'x')));
+    expect(await screen.findByRole('button', { name: 'He flew it. About Dad' })).toBeOnTheScreen();
+    expect(alert).toHaveBeenCalledWith("Your last story isn't saved yet", expect.stringMatching(/^It's kept on this phone\./));
+  });
+
   it('US-OFFLINE-02: a link during a save opens at once, and the save never takes them away from it', async () => {
     const { show } = await open({ about: 'p-dad' });
     await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');

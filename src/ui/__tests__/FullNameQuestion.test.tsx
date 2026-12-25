@@ -62,6 +62,30 @@ describe('US-GHOST-03: the full name of someone added while writing', () => {
     expect(screen.queryByTestId('full-name-question')).toBeNull();
   });
 
+  it('US-GHOST-03: a relation and a name is still only what the writer calls them', async () => {
+    mockPeople.current = [dad({ name: 'Aunt Lou', label: 'Aunt Lou' })];
+    await open();
+    expect(screen.getByText("What's Aunt Lou's full name? Others will see it.")).toBeOnTheScreen();
+  });
+
+  it('US-GHOST-03: asks about one person, whatever the answer', async () => {
+    const mom = { id: 'mom', displayName: 'Mom', isTeller: false, isSelf: false, canOpen: true };
+    mockPeople.current = [dad(), person({ id: 'mom', name: 'Mom', label: 'Mom' })];
+    const { rerender } = await render(<SavedNote people={[...people, mom]} />);
+    await act(async () => {});
+    mockUpdate.mockImplementation(async () => void (mockPeople.current = [dad({ name: 'Walter Rivera' }), mockPeople.current[1]]));
+    await fireEvent.changeText(screen.getByTestId('full-name'), 'Walter Rivera');
+    await fireEvent.press(screen.getByTestId('full-name-save'));
+    await rerender(<SavedNote people={[...people, mom]} />);
+    expect(screen.queryByTestId('full-name-question')).toBeNull();
+    await screen.unmount();
+    mockPeople.current = [dad(), mockPeople.current[1]];
+    await render(<SavedNote people={[...people, mom]} />);
+    await act(async () => {});
+    await fireEvent.press(screen.getByTestId('full-name-later'));
+    expect(screen.queryByTestId('full-name-question')).toBeNull();
+  });
+
   it('US-GHOST-03: a failure says so and keeps what was typed', async () => {
     mockUpdate.mockRejectedValue(new Error("Can't reach the server."));
     await open();
@@ -75,6 +99,8 @@ describe('US-GHOST-03: the full name of someone added while writing', () => {
     ['has a name already', dad({ name: 'Walter Rivera' })],
     ['is called nothing in particular', dad({ label: null })],
     ['is the writer', dad({ isSelf: true })],
+    ['was added by their full name', dad({ name: 'Walter Rivera', label: 'Walter Rivera' })],
+    ['has an account of their own', dad({ role: 'manager', isGhost: false })],
   ])('US-GHOST-03: is not asked when the person %s', async (_what, p) => {
     mockPeople.current = [p];
     await open();

@@ -48,6 +48,21 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const APOSTROPHES = /['‘’ʼ]/g;
+/** A name for comparing: iPhones type ’ where someone else typed ', and "é" can be one character or two. */
+export const foldName = (name: string) => name.normalize('NFC').replace(APOSTROPHES, "'");
+/** Matches a name however its apostrophes and accents were typed. */
+export const namePattern = (name: string): string =>
+  [...foldName(name)]
+    .map((c) => {
+      if (c === "'") return "['‘’ʼ]";
+      const apart = c.normalize('NFD');
+      return apart === c ? escapeRegExp(c) : `(?:${c}|${apart})`;
+    })
+    .join('');
+/** After a name: not in the middle of a longer word. */
+export const NAME_END = '(?![\\p{L}\\p{N}\\p{M}])';
+
 /** Strip characters that would break the token format. */
 export function sanitizeDisplay(display: string): string {
   return display.replace(/[[\]()\n@]/g, '').trim();
@@ -57,7 +72,7 @@ export function sanitizeDisplay(display: string): string {
 function occurrences(plain: string, mentions: DraftMention[]): { start: number; display: string }[] {
   const displays = [...new Set(mentions.map((m) => m.display))].sort((a, b) => b.length - a.length);
   if (displays.length === 0) return [];
-  const pattern = new RegExp(`@(${displays.map(escapeRegExp).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
+  const pattern = new RegExp(`@(${displays.map(escapeRegExp).join('|')})${NAME_END}`, 'gu');
   return [...plain.matchAll(pattern)].map((m) => ({ start: m.index ?? 0, display: m[1] }));
 }
 
@@ -158,12 +173,28 @@ export function deserialize(body: string): { plain: string; mentions: DraftMenti
   return { plain, mentions };
 }
 
+/** Where a name being typed is over: at the end of a sentence, a comma, or the "’s" of "Ray’s hat". */
+function nameEnd(query: string): number {
+  for (const m of query.matchAll(/[.,!?;:…"”]|['‘’ʼ](?=s(?![\p{L}\p{N}])|\s|$)/gu)) {
+    // "Dr. Smith", "J. R." and "Ray Jr." go on.
+    if (m[0] === '.' && /(?:^|\s)(?:\p{L}|dr|mr|mrs|ms|st|jr|sr|rev|fr)$/iu.test(query.slice(0, m.index))) continue;
+    return m.index;
+  }
+  return query.length;
+}
+
+/** How much of `text`, from its start, is one of these names, whole; 0 if none of it. The longest counts. */
+export const nameAtStart = (text: string, names: string[]): number =>
+  Math.max(0, ...names.map((name) => (name ? (new RegExp(`^${namePattern(name)}${NAME_END}`, 'iu').exec(text)?.[0].length ?? 0) : 0)));
+
 /**
  * If the cursor is inside an `@query` being typed, return the query and where
- * the `@` sits. `@` must start the text or follow whitespace. A `chosen` name
- * followed by anything but a letter is finished, so the words after "@Dad" are
- * the story, not a longer name (REL-8, NEW-2); unless a `known` name goes on
- * matching, and then it is `picked`: never offer to add it as a new person.
+ * the `@` sits. `@` must start the text or follow whitespace. A name somebody
+ * already has, followed by anything but a letter, is finished: the words after
+ * "@Dad" are the story, not a longer name (REL-8, NEW-2). If they are `chosen`
+ * there is nothing left to ask; if only `known`, the query is just their name,
+ * and `picked`: never offer to add it as a new person. A longer known name that
+ * goes on matching is `picked` too.
  */
 export function activeMentionQuery(
   plain: string,
@@ -179,11 +210,16 @@ export function activeMentionQuery(
   if (query.length > 30 || /[\n@[\]()]/.test(query) || /\s{2}/.test(query)) return null;
   // Allow up to three words so "@Uncle Ray" can be typed before picking.
   if (query.split(' ').length > 3) return null;
-  const typed = query.toLowerCase();
-  const picked = chosen.some((name) => name && typed.startsWith(name.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(query.slice(name.length)));
-  if (!picked) return { query, start: at };
-  const goesOn = known.some((name) => name.length > typed.trimEnd().length && name.toLowerCase().startsWith(typed));
-  return goesOn ? { query, start: at, picked } : null;
+  const typed = foldName(query).toLowerCase();
+  const theirs = nameAtStart(query, known);
+  const done = nameAtStart(query, chosen);
+  if (!theirs && !done) {
+    const end = nameEnd(query);
+    return end === 0 && query !== '' ? null : { query: query.slice(0, end), start: at };
+  }
+  if (known.some((name) => foldName(name).length > typed.trimEnd().length && foldName(name).toLowerCase().startsWith(typed)))
+    return { query, start: at, picked: true };
+  return theirs > done ? { query: query.slice(0, theirs), start: at, picked: true } : null;
 }
 
 /**
