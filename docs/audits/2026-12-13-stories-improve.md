@@ -143,7 +143,7 @@ All batches merged into `improve/2026-12-13-features` (one PR into `main`). Each
 Features built this round (owner decisions 2026-12-13): see and cancel invite links (US-INVITE-06), mention connected people (US-CONNECT), close an account with 14 days to change your mind (US-SELF-07).
 
 ### Final review (integrated branch)
-Three reviewers (dropped behaviour across replaced functions, privacy and access, client), each finding checked by two independent verifiers. 9 raised; 7 confirmed by both (MD-1, CL-1 to CL-6, fixed in R1/R2); 2 refuted by both (AUTH-1, AUTH-2: claimed a mentioned connection could widen or purge someone else's story; the authorship rules already refuse both).
+Three reviewers (dropped behaviour across replaced functions, privacy and access, client), each finding checked by two independent verifiers. 9 raised; 7 confirmed by both (MD-1, CL-1 to CL-6, fixed in R1/R2); 2 refuted by both (AUTH-1, AUTH-2: claimed a mentioned connection could widen or purge someone else's story). *Corrected 2026-12-25: refuting them was wrong, both were true. The authorship rules stop a connection from taking over the teller or sharing, but they could still widen a story by adding their own connections or pages to it (SEC-2), and delete and at once erase a two-person story (SEC-6). Round 5 fixes both; see docs/decisions.md "2026-12-25 — Round 5, access and erasing".*
 
 ## Deferred, and why
 - ACT-R4-01 (real fix): an https link that opens the app or a page about getting it needs a domain and hosting; waits for owner approval at TestFlight.

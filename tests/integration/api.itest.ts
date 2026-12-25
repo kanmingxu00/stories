@@ -141,8 +141,17 @@ describe('Stories API end to end', () => {
     await owner.api.restoreVersion(storyId, history[2].id);
     expect(await owner.api.getStory(storyId)).toMatchObject({ isDeleted: false, title: 'Fishing', versionCount: 4 });
     await owner.api.deleteStory(storyId);
+    // The helper looks after Dad too, so erasing waits 30 days (decision item 8).
     await owner.api.purgeStory(storyId);
-    expect(await kind(owner.api.getStory(storyId))).toBe('not_found');
+    expect(await owner.api.getStory(storyId)).toMatchObject({ isDeleted: true, canPurge: false, erasesByMe: true, erasesAt: expect.any(String) });
+    expect(await kind(helper.api.restoreVersion(storyId, history[2].id))).toBe('forbidden');
+
+    // With nobody else looking after anyone in it, it goes at once.
+    const cat = await owner.api.createProfile({ name: 'June' });
+    const mine = await owner.api.createStory({ tellerProfileId: owner.selfId, title: 'Mine', body: `${tok('June', cat)} slept.`, occurred });
+    await owner.api.deleteStory(mine);
+    await owner.api.purgeStory(mine);
+    expect(await kind(owner.api.getStory(mine))).toBe('not_found');
   });
 
   it('hands a profile over; the former owner keeps nothing', async () => {

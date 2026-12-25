@@ -15,7 +15,9 @@ Roles are per profile. "Involved" = the teller or anyone mentioned in the story'
 | Remove a manager | ✅ | only themselves | ❌ | ❌ | ❌ |
 | Transfer ownership | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-**Readers.** A story can be shared with profiles; whoever owns or manages one of those profiles is a *reader* of that story. Readers can read the current version and leave. Every other story action below is refused to them (`forbidden`).
+**Readers.** A story can be shared with profiles; whoever owns or manages one of those profiles is a *reader* of that story. Readers can read the current version and leave. Every other story action below is refused to them (`forbidden`). A share can also belong to one account (`app.story_audience.account_id`): then only that person reads through it, not the others who help with their page. That happens when someone claims a page: what was shared with them follows them, not the page's helpers.
+
+**Teller's side** = whoever owns or manages the page that tells the story now. **Writer** = the account that wrote the story down.
 
 Story actions apply when the actor holds the role on **any** involved profile:
 
@@ -23,18 +25,27 @@ Story actions apply when the actor holds the role on **any** involved profile:
 |---|---|---|
 | View story (incl. deleted placeholder) | ✅ | ❌ |
 | Edit (appends a version) | ✅ (not while deleted) | ❌ |
-| Change teller / add mentions while editing | only to profiles they own/manage | ❌ |
+| Change who tells it | teller's side only, to profiles they own/manage | ❌ |
+| Add a person while editing or restoring | teller's side or the writer only: profiles they own/manage, and the own page of someone they're connected with | ❌ |
+| Remove a mention while editing | ✅ | ❌ |
 | Delete (tombstone version) | ✅ | ❌ |
-| View history, restore a version | ✅ | ❌ |
-| Permanent delete | ✅ after delete, 2 involved profiles only | ❌ |
+| View history, restore a version | ✅ the versions they may see (below) | ❌ |
+| Permanent delete | ✅ after delete, 2 involved profiles only; at once or after 30 days (below) | ❌ |
+| Stop a permanent delete that is waiting | only whoever started it | ❌ |
 | Share with a reader | ✅ teller's side only | ❌ |
 | Stop sharing with a reader | ✅ | ❌ (a reader may remove only themselves) |
 
 Invariants:
 - A profile someone has as their own ("this is me") can't be handed over.
-- Permanent delete counts everyone who has ever been in the story, across all versions.
+- Only the teller's side, or the account that wrote the story, may add a person to it, by editing or restoring. This includes pages the editor looks after and the editor's own page. Everyone else in the story can still change its words and remove mentions.
+- History shows a version to whoever has a role on that version's teller, on someone mentioned in it, or on the story's current teller. What a live story says now is shown to all its people. Someone added later isn't sent the versions from before, and restoring one of those answers like a version that doesn't exist. A deletion entry carries no words and is shown to all the story's people. For a memory, "mentioned" means in the memory itself.
+- Only a memory's teller's side may edit, delete, restore or erase it.
+- Permanent delete counts everyone who has ever been in the story, across all versions. For a memory: its teller and the people mentioned in the memory itself.
+- Permanent delete happens at once only when no other account looks after a counted page. Otherwise the story stays deleted for 30 days, those accounts are told in "Waiting for you", and then a daily job erases it. Only whoever started it can stop it, by keeping or restoring the story; nobody else can stop or extend it.
+- A story about someone marked as remembered can't be erased by one person, unless they look after every counted page that anyone looks after. If someone is marked while a permanent delete is waiting, the job stops it and the story stays deleted. Erasing a whole page (`erase_page`) and closing an account keep their own rules.
 - Restoring a version is checked like an edit: its teller and mentions must be ones you could choose, or already in the current version.
-- Deleted stories come back without content; only history has it.
+- Deleted stories come back without content; only history has it. They say who was in them to their people, never who told them, and give readers none of its people.
+- `seenBy` tells a story's people who can read it now. It names accounts only through pages the viewer can open; a page they can't open never says whether anyone has an account.
 - Labels end with the access they were set under. Viewers never see the full name of a profile they can't open.
 - Exactly one owner per profile.
 - A story mentions at least one profile other than its teller.

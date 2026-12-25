@@ -2,16 +2,16 @@
 -- Each test acts as a real client role (anon / authenticated) with JWT claims.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(166);
+select plan(168);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email, aud, role) values
-  ('aaaaaaaa-0000-4000-8000-000000000001', 'owner@test.local', 'authenticated', 'authenticated'),
-  ('aaaaaaaa-0000-4000-8000-000000000002', 'manager@test.local', 'authenticated', 'authenticated'),
-  ('aaaaaaaa-0000-4000-8000-000000000003', 'stranger@test.local', 'authenticated', 'authenticated'),
-  ('aaaaaaaa-0000-4000-8000-000000000004', 'newbie@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'owner@test.local', 'authenticated', 'authenticated', now()),
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'manager@test.local', 'authenticated', 'authenticated', now()),
+  ('aaaaaaaa-0000-4000-8000-000000000003', 'stranger@test.local', 'authenticated', 'authenticated', now()),
+  ('aaaaaaaa-0000-4000-8000-000000000004', 'newbie@test.local', 'authenticated', 'authenticated', now());
 
 create function pg_temp.as_user(who text) returns void language plpgsql as $$
 begin
@@ -143,8 +143,15 @@ select is((api.get_story(pg_temp.id('story')) ->> 'title'), 'Fishing', 'restore 
 select api.delete_story(pg_temp.id('story'));
 reset role;
 select pg_temp.as_user('manager');
-select lives_ok($$ select api.purge_story(pg_temp.id('story')) $$, 'co-owner can permanently delete after delete');
+select isnt(api.purge_story(pg_temp.id('story')) -> 'erasesAt', 'null'::jsonb, 'co-owner can permanently delete after delete; with another account in it, that waits');
 reset role;
+select is((select count(*)::int from app.story_versions where story_id = pg_temp.id('story')), 5, 'nothing is erased while it waits');
+select pg_temp.as_user('owner');
+select throws_ok($$ select api.restore_version(pg_temp.id('story'), (api.story_history(pg_temp.id('story')) -> -1 ->> 'id')::uuid) $$, '42501', null,
+  'the other side can''t stop it by restoring');
+reset role;
+update app.stories set purge_after = now() where id = pg_temp.id('story');
+select app.finish_story_purges();
 select is((select count(*)::int from app.story_versions where story_id = pg_temp.id('story')), 0, 'purge erases every version');
 select is((select count(*)::int from app.audit_events where story_id = pg_temp.id('story') and action = 'story.purged'), 1, 'purge is audited');
 
@@ -534,9 +541,9 @@ reset role;
 
 -- Single-story invite links (ACT-01, ACT-02, ACT-10; decision B1/B2/B3)
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email, aud, role) values
-  ('aaaaaaaa-0000-4000-8000-000000000011', 'priya@test.local', 'authenticated', 'authenticated'),
-  ('aaaaaaaa-0000-4000-8000-000000000012', 'dev@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('aaaaaaaa-0000-4000-8000-000000000011', 'priya@test.local', 'authenticated', 'authenticated', now()),
+  ('aaaaaaaa-0000-4000-8000-000000000012', 'dev@test.local', 'authenticated', 'authenticated', now());
 create function pg_temp.as_sub(sub text) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', sub, 'role', 'authenticated')::text, true);
