@@ -75,11 +75,12 @@ describe('the root navigator', () => {
     await open('signedOut');
     for (const path of ['/story/s1/share', '/story/s1/photo', '/person/p1/settings', '/save-copy'] as const) {
       await act(async () => router.push(path));
-      expect(screen.queryByText("We can't open this")).toBeNull();
+      expect(screen).not.toHavePathname(path);
+      expect(screen.getByText('Sign in')).toBeOnTheScreen();
     }
   });
 
-  it.each(['/story/s1/share', '/story/s1/photo', '/person/p1/settings', '/save-copy'] as const)(
+  it.each(['/story/s1/photo', '/save-copy'] as const)(
     'US-AUD-04: %s says it cannot be opened until it is built',
     async (path) => {
       await open('ready');

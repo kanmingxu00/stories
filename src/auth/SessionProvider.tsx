@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useApis } from '@/api/ApiProvider';
@@ -58,6 +59,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // A different (or no) user: drop everything cached for the previous one,
         // and an invite that was waiting for them.
         client.clear();
+        // Pictures too: they are kept in memory apart from the cache above.
+        void Image.clearMemoryCache();
         if (known.current) void forgetPendingInvite();
         setAccountWait('patient');
       }

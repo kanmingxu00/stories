@@ -9,6 +9,12 @@ import { space } from '@/ui/theme';
 import { DAY_NEEDS_MONTH, INCOMPLETE_YEAR, OccurredPicker } from '../OccurredPicker';
 import { StoryComposer } from '../StoryComposer';
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock('@/api/hooks', () => ({ usePeopleInMyStories: () => ({ data: [] }) }));
+jest.mock('@/auth/SessionProvider', () => ({}));
+
 function Harness({
   onChange,
   initial = null,

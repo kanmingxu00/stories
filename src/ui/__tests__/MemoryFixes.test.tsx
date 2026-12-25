@@ -63,7 +63,7 @@ jest.mock('@/api/hooks', () => {
   return {
     useStory: (id: string) => {
       const data = mockStories.current[id];
-      return { isPending: false, data, error: data ? null : new Error("This story isn't available."), refetch: jest.fn() };
+      return { isPending: false, data, error: data ? null : new Error("This story isn't available."), refetch: jest.fn(async () => ({ data, error: null })) };
     },
     useCreateStoryInvite: () => ({ mutateAsync: jest.fn(() => Promise.resolve('tok')), isPending: false }),
     useStoryInvites: () => ({ data: { open: [], joined: [] }, refetch: jest.fn() }),
@@ -380,7 +380,9 @@ describe("MC-1 only the teller's side changes who tells a story", () => {
     };
     mockParams.current = { id: 's-priya' };
     await render(<EditStoryScreen />);
-    expect(screen.queryByRole('button', { name: 'Me' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Priya Rivera' })).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'Priya and Alex at the lake, late.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 's-priya' })));
+    expect(JSON.stringify(mockEdit.mock.lastCall)).toContain('"tellerProfileId":"p-priya"');
   });
 });

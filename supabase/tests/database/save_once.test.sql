@@ -6,7 +6,7 @@
 -- Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(44);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures: Alex looks after Dad and Gran; Sam helps with both.
@@ -198,6 +198,25 @@ select throws_ok(format($$ select api.add_memory(%L, %L, '', 'x', null, gen_rand
 reset role;
 select ok(not has_function_privilege('authenticated', 'app.saved_before(uuid, uuid, uuid, uuid, text, text, jsonb, jsonb)', 'execute'),
   'the lookup by key is internal');
+
+-- ---------------------------------------------------------------------------
+-- 10. An old draft never puts its words over newer ones
+-- ---------------------------------------------------------------------------
+create function pg_temp.w(t text) returns text language sql as $$ select '@[Dad](p:' || pg_temp.id('dad') || ') ' || t $$;
+grant execute on function pg_temp.w(text) to authenticated;
+select pg_temp.as_user('alex');
+select set_config('t.kept', api.create_story(pg_temp.id('alex'), '', pg_temp.w('Walked to school.'), null, '00000000-0000-4000-8000-0000000000e1')::text, true);
+select is(api.create_story(pg_temp.id('alex'), '', pg_temp.w('Walked to school, uphill.'), null, '00000000-0000-4000-8000-0000000000e1'), pg_temp.id('kept'),
+  'words changed between two tries are saved');
+select is(api.create_story(pg_temp.id('alex'), '', pg_temp.w('Walked to school, uphill both ways.'), null, '00000000-0000-4000-8000-0000000000e1'), pg_temp.id('kept'),
+  'and again on a third try');
+-- The answer was lost; Alex finds the story on Home and adds to it there.
+select api.edit_story(pg_temp.id('kept'), pg_temp.id('alex'), '', pg_temp.w('Walked to school, uphill both ways. In snow.'), null);
+select throws_ok(format($$ select api.create_story(%L, '', %L, null, '00000000-0000-4000-8000-0000000000e1') $$, pg_temp.id('alex'), pg_temp.w('Walked to school with Tom.')),
+  '22023', 'This story was changed somewhere else since. Open it to change it, or start a new one.', 'the old draft does not replace the newer words');
+reset role;
+select is((app.latest_content(pg_temp.id('kept'))).body, pg_temp.w('Walked to school, uphill both ways. In snow.'), 'the newer words stay');
+select is(pg_temp.versions('kept')::text, '4', 'and no version is added');
 
 select * from finish();
 rollback;

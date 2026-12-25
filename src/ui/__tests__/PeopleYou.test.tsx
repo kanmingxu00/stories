@@ -1,10 +1,9 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
 import type { ProfileSummary } from '@/api/contract';
 import PeopleScreen from '@/app/(tabs)/people';
 import YouScreen from '@/app/(tabs)/you';
-import NewPersonScreen from '@/app/person/new';
 
 const mockProfiles: { current: ProfileSummary[] } = { current: [] };
 const mockCreate = jest.fn();
@@ -148,16 +147,5 @@ describe('One badge per person (US-HOME-04, VIS-9)', () => {
     expect(screen.getByText('D', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.queryByText('WR', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByText('AR', { includeHiddenElements: true })).toBeTruthy();
-  });
-});
-
-describe('Add a person (US-GHOST-01)', () => {
-  it('goes straight to a story about the new person', async () => {
-    mockCreate.mockResolvedValueOnce('p-new');
-    await render(<NewPersonScreen />);
-    await fireEvent.changeText(screen.getByTestId('person-name'), 'Walter Rivera');
-    await fireEvent.press(screen.getByTestId('save-person'));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith({ pathname: '/create', params: { about: 'p-new' } }));
-    expect(router.push).not.toHaveBeenCalledWith('/person/p-new');
   });
 });

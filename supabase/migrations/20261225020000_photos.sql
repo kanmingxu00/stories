@@ -358,6 +358,8 @@ end $$;
 -- nothing about the photos: a draft reopened after a restart has lost its
 -- photos, but the first try may have saved them. Compared as sent, without
 -- asking whether they may be used: those of a first try already belong to the story.
+-- The version last saved with save_key. A story is created as version 1.
+alter table app.stories add column save_version int not null default 1;
 create function app.saved_before(
   p_actor uuid, p_key uuid, p_story uuid, p_teller uuid, p_title text, p_body text, p_occurred jsonb,
   p_photos jsonb
@@ -395,7 +397,13 @@ begin
       and v.body = app.clean(p_body) and v.occurred is not distinct from p_occurred
       and (photos is null or photos = app.photo_list(v.id))
   ) then return sid; end if;
+  -- Changed since by an ordinary edit or a restore, by anyone: a draft kept from
+  -- before that must not put its older words over the newer ones.
+  if (app.latest_content(sid)).number <> saved.save_version then
+    perform app.invalid('This story was changed somewhere else since. Open it to change it, or start a new one.');
+  end if;
   perform api.edit_story(sid, p_teller, p_title, p_body, p_occurred, p_photos);
+  update app.stories set save_version = current_version where id = sid;
   return sid;
 end $$;
 

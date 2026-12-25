@@ -167,8 +167,8 @@ describe('US-MEMORY-02: memories are listed under the story', () => {
     expect(screen.getByRole('header', { name: 'Memories' })).toBeTruthy();
     const cards = screen.getAllByRole('button');
     expect(cards.map((c) => c.props.accessibilityLabel)).toEqual([
-      'Memory from you: I sat on it every summer.',
-      'Memory from June Rivera: It creaked like a boat.',
+      "Memory from you: I sat on it every summer. The people in it, whoever looks after them, and anyone it's shared with can see this.",
+      "Memory from June Rivera: It creaked like a boat. The people in it, whoever looks after them, and anyone it's shared with can see this.",
     ]);
     expect(screen.queryByText(/\d/)).toBeNull();
     await fireEvent.press(cards[1]);

@@ -11,7 +11,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 |---|---|---|---|
 | `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 15 | 3 |
 | `profiles.e2e.ts` | GHOST, MANAGE, MEMORIAL, PEOPLE, PRIVACY, SELF | 16 | 4 |
-| `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MEMORY, MENTION, VERSION | 32 | 0 |
+| `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MEMORY, MENTION, VERSION | 33 | 0 |
 | `timelines.e2e.ts` | BIO, CONSENT, DATE, DELETE, HOME, MENTION, SEARCH | 15 | 2 |
 | `history.e2e.ts` | COMPOSE, MENTION, OFFLINE, VERSION | 11 | 3 |
 | `deletion.e2e.ts` | DELETE, MEMORIAL | 9 | 1 |
@@ -19,9 +19,10 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | `handover.e2e.ts` | CLAIM, INVITE, MANAGE, NOTIF, PRIVACY | 17 | 0 |
 | `memories.e2e.ts` | MEMORY, OFFLINE | 4 | 0 |
 | `isolation.e2e.ts` | AUD, DELETE, GHOST, MENTION, OPS, PRIVACY | 10 | 2 |
-| `sharing.e2e.ts` | AUD, CLAIM, DELETE, GHOST, HOME, INVITE, MENTION, VERSION | 21 | 0 |
+| `sharing.e2e.ts` | AUD, CLAIM, DELETE, GHOST, HOME, INVITE, MENTION, VERSION | 23 | 0 |
+| `photos.e2e.ts` | AUTH, DELETE, MEDIA, OFFLINE, PRIVACY, SELF, VERSION | 20 | 0 |
 | `saving.e2e.ts` | DELETE, OFFLINE, PEOPLE, SEARCH | 6 | 0 |
-| **Total** | | **176** | **17** |
+| **Total** | | **199** | **17** |
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
@@ -70,6 +71,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-COMPOSE-02 | a story must mention at least one person other than its teller | `composing.e2e.ts` | real | MENTION-01 |
 | US-MENTION-02 | I can only mention people I own or manage, and a refusal reveals nothing | `composing.e2e.ts` | real | MENTION-02 |
 | US-MENTION-01 | a story can mention several people; repeats count once | `composing.e2e.ts` | real | MENTION-03 |
+| US-A11Y-05 | a story with no name in it, saved with someone chosen, reads 'About Dad.' and is on Dad's page | `composing.e2e.ts` | real | — |
 | US-MENTION-01 | text that only looks like a mention is just text | `composing.e2e.ts` | real | MENTION-04 |
 | US-A11Y-09 | refusals arrive as plain sentences a person can act on | `composing.e2e.ts` | real | A11Y-01 |
 | US-DATE-01 | a date can be exact to the day, the month or just the year | `composing.e2e.ts` | real | DATE-01 |
@@ -205,6 +207,8 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUD-04 | sharing one story opens nothing else: not the people in it, not their other stories | `sharing.e2e.ts` | real | SHARE-07 |
 | US-AUD-07 | a manager of Dad is named in the audience of a story about Dad, and can read it | `sharing.e2e.ts` | real | — |
 | US-HOME-04 | the reader note names who actually shared it, not who wrote it | `sharing.e2e.ts` | real | AUD-04 |
+| US-AUD-07 | everyone named in seenBy can read the story, and everyone who can read it is named or covered | `sharing.e2e.ts` | real | — |
+| US-HOME-04 | the feed card carries the same audience as the story | `sharing.e2e.ts` | real | — |
 | US-DELETE-01 | the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back | `sharing.e2e.ts` | real | — |
 | US-CLAIM-07 | saying "That’s me" shows none of the page’s helpers what was shared with me before | `sharing.e2e.ts` | real | SEC-3 |
 | US-CLAIM-07 | a page called only what its keeper calls them takes the person’s own name | `sharing.e2e.ts` | real | NEW-3 |
@@ -218,6 +222,31 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-INVITE-02 | only the teller’s side can make a link, and a deleted story cannot be joined | `sharing.e2e.ts` | real | — |
 | US-INVITE-06 | Alex sees the links that still work, cancels one; it no longer works, the other does | `sharing.e2e.ts` | real | — |
 | US-INVITE-01 | without the app, Priya types the short code after signing up; it works once, and spends the link too | `sharing.e2e.ts` | real | ACT-R4-01 |
+| US-MEDIA-01 | come back in order with their words, and open as pictures (with US-MEDIA-04) | `photos.e2e.ts` | real | — |
+| US-MEDIA-04 | come back in order with their words, and open as pictures (with US-MEDIA-01) | `photos.e2e.ts` | real | — |
+| US-MEDIA-01 | a fifth photo is refused, and so is one that never finished | `photos.e2e.ts` | real | — |
+| US-MEDIA-01 | Storage itself refuses a PNG and a file over 3 MB | `photos.e2e.ts` | real | — |
+| US-MEDIA-01 | trying Save again keeps one story with its photos (with US-OFFLINE-06) | `photos.e2e.ts` | real | — |
+| US-OFFLINE-06 | trying Save again keeps one story with its photos (with US-MEDIA-01) | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | a hidden photo answers exactly like one that never existed (with US-PRIVACY-01) | `photos.e2e.ts` | real | — |
+| US-PRIVACY-01 | a hidden photo answers exactly like one that never existed (with US-MEDIA-02) | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | there is no public address, and nothing for someone signed out | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | a reader can open it while it is shared, and no longer after | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | nobody who can open it can make a link that would outlast that | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | nobody can change or remove a file, whoever uploaded it included | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | an upload prepared before saving can’t swap the picture after | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | Sam can open it, but not put it in his own story or use a photo Alex hasn’t saved | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | Storage too accepts only a session opened with an emailed code (with US-AUTH-01) | `photos.e2e.ts` | real | — |
+| US-AUTH-01 | Storage too accepts only a session opened with an emailed code (with US-MEDIA-02) | `photos.e2e.ts` | real | — |
+| US-MEDIA-02 | a memory’s photo follows the memory’s people, not the story’s readers | `photos.e2e.ts` | real | — |
+| US-MEDIA-03 | a replaced photo is in History only, and restoring brings it back (with US-VERSION-05) | `photos.e2e.ts` | real | — |
+| US-VERSION-05 | a replaced photo is in History only, and restoring brings it back (with US-MEDIA-03) | `photos.e2e.ts` | real | — |
+| US-VERSION-11 | someone added later can’t open a photo taken off before they were in the story | `photos.e2e.ts` | real | — |
+| US-DELETE-13 | at once when nobody else looks after anyone in it, files included | `photos.e2e.ts` | real | — |
+| US-DELETE-13 | a key that stopped working is noticed in the database log, and the files go once it is right | `photos.e2e.ts` | real | — |
+| US-DELETE-13 | after the 30 days when someone else does | `photos.e2e.ts` | real | — |
+| US-SELF-04 | a helper sets it, whoever can open the page sees it, a reader is told nothing | `photos.e2e.ts` | real | — |
+| US-SELF-07 | photos it added stay for the others, and it can open none itself | `photos.e2e.ts` | real | — |
 | US-OFFLINE-06 | saving the same draft twice, one after the other and at the same time, makes one story | `saving.e2e.ts` | real | — |
 | US-OFFLINE-06 | words changed before trying again end up in the one story | `saving.e2e.ts` | real | — |
 | US-SEARCH-01 | more results come a page at a time, with none missed or repeated | `saving.e2e.ts` | real | — |

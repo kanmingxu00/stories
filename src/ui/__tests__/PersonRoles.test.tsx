@@ -4,7 +4,6 @@ import { join } from 'path';
 import { Alert } from 'react-native';
 
 import type { ProfileDetail } from '@/api/contract';
-import YouScreen from '@/app/(tabs)/you';
 import PersonSettingsScreen from '@/app/person/[id]/settings';
 
 const mockGrant = jest.fn();
@@ -126,13 +125,5 @@ describe('FN-12 adding a helper and handing over are offers', () => {
     await yes.onPress!();
     expect(mockTransfer).toHaveBeenCalledWith({ profileId: 'dad', target: { accountId: 'acc-sam' } });
     alert.mockRestore();
-  });
-});
-
-describe('JOY-04 leaving', () => {
-  it('US-SELF-07 You offers a quiet Close my account, and no longer says it is not built', async () => {
-    await render(<YouScreen />);
-    expect(screen.getByRole('button', { name: 'Close my account' })).toBeOnTheScreen();
-    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
   });
 });

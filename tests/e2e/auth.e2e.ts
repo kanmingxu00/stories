@@ -205,12 +205,12 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     await stranger.client.auth.signInWithPassword({ email, password });
     expect(await stranger.api.me().catch(() => null)).toBeNull();
     for (const call of [
-      stranger.api.listProfiles(),
-      stranger.api.listStories(NEWEST_FIRST),
-      stranger.api.completeOnboarding('Early'),
-      stranger.api.cancelAccountClosure(),
+      () => stranger.api.listProfiles(),
+      () => stranger.api.listStories(NEWEST_FIRST),
+      () => stranger.api.completeOnboarding('Early'),
+      () => stranger.api.cancelAccountClosure(),
     ]) {
-      expect(['forbidden', 'unauthenticated']).toContain(await kind(call));
+      expect(['forbidden', 'unauthenticated']).toContain(await kind(call()));
     }
 
     // A password Auth certainly takes, so this session is real and only our own rule refuses it.
@@ -223,12 +223,12 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await byPassword.auth.currentUserId()).toBe(mine.id);
     expect(await byPassword.api.me()).toBeNull();
     for (const call of [
-      byPassword.api.listProfiles(),
-      byPassword.api.waiting(),
-      byPassword.api.completeOnboarding('Early'),
-      byPassword.api.cancelAccountClosure(),
+      () => byPassword.api.listProfiles(),
+      () => byPassword.api.waiting(),
+      () => byPassword.api.completeOnboarding('Early'),
+      () => byPassword.api.cancelAccountClosure(),
     ]) {
-      expect(await refusal(call)).toEqual({ kind: 'forbidden', message: 'Sign in with the code from your email.' });
+      expect(await refusal(call())).toEqual({ kind: 'forbidden', message: 'Sign in with the code from your email.' });
     }
   });
 
