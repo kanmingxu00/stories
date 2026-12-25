@@ -498,7 +498,7 @@ describe('US-SELF-04 changing the photo of a page', () => {
 
   it('US-SELF-04: Remove asks first, because the old one is not kept', async () => {
     await open({ face: 'old-face' });
-    await press("Remove Dad's photo");
+    await press('Remove photo of Dad');
     expect(asked()).toEqual(["Remove Dad's photo?", 'Their initials will show instead.', 'Cancel', 'Remove']);
     expect((alert.mock.calls[0][2] as AlertButton[])[1].style).toBe('destructive');
     expect(api.setFace).not.toHaveBeenCalled();
@@ -510,25 +510,52 @@ describe('US-SELF-04 changing the photo of a page', () => {
 
   it('US-SELF-04: on your own page it is yours', async () => {
     await open({ face: 'old-face', isSelf: true, isGhost: false, label: null });
-    await press('Remove your photo');
+    await press('Remove photo of you');
     expect(asked().slice(0, 2)).toEqual(['Remove your photo?', 'Your initials will show instead.']);
   });
 
   it('US-OFFLINE-01: a removal that failed keeps it and says why, not that it did not upload', async () => {
     await open({ face: 'old-face' });
     api.setFace.mockRejectedValueOnce(new ApiError('network', "Can't reach the server. Check your connection."));
-    await press("Remove Dad's photo");
+    await press('Remove photo of Dad');
+    api.getProfile.mockClear();
     await answer('Remove');
-    expect(screen.getByText("Can't reach the server. Check your connection.")).toBeOnTheScreen();
+    // Only the answer may have been lost, so it says neither, and looks.
+    expect(screen.getByText("We couldn't tell if the photo was removed. Check your connection and look again.")).toBeOnTheScreen();
+    expect(api.getProfile).toHaveBeenCalled();
     expect(shown()).toBe('old-face/card');
+  });
+
+  it('US-A11Y-02: VoiceOver hears that it was changed, and that it was removed', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    heard.mockClear();
+    await open({ face: 'old-face' });
+    await press('Change photo');
+    await press('Remove photo of Dad');
+    await answer('Remove');
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['Saving your photo…', 'Photo changed.', 'Photo removed.']);
+    heard.mockRestore();
+  });
+
+  it('US-OFFLINE-01: pulling down asks for every photo again', async () => {
+    const again = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    await open({ face: 'old-face' });
+    again.mockClear();
+    await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
+    await settle();
+    expect(again).toHaveBeenCalledWith({ queryKey: ['photo'] });
+    again.mockRestore();
   });
 });
 
 describe('US-A11Y-02 what went wrong is heard on iPhone, where live regions are silent', () => {
-  it('US-A11Y-02: name and note, helpers, and cancelling an offer', async () => {
+  it('US-A11Y-02: what you call them, name and note, helpers, and cancelling an offer', async () => {
     const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
     heard.mockClear();
     await open({ managers: [{ id: 'acc-sam', displayName: 'Sam' }], pendingOffer: { id: 'o1', email: 'walter@example.com', kind: 'claim', keepSender: true, expiresAt: at } });
+    await type('What you call them', 'Pop');
+    api.setLabel.mockRejectedValueOnce(new ApiError('invalid', 'That is too long.'));
+    await press('Save what you call them');
     await press('Edit name and note');
     api.updateProfile.mockRejectedValueOnce(new ApiError('invalid', 'That name is too long.'));
     await press('Save name and note');
@@ -536,7 +563,7 @@ describe('US-A11Y-02 what went wrong is heard on iPhone, where live regions are 
     await press('Remove Sam as a helper');
     api.cancelOffer.mockRejectedValueOnce(new ApiError('invalid', 'This offer has ended.'));
     await press('Cancel offer');
-    expect(heard.mock.calls.map(([words]) => words)).toEqual(['That name is too long.', 'They already left.', 'This offer has ended.']);
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['That is too long.', 'That name is too long.', 'They already left.', 'This offer has ended.']);
     heard.mockRestore();
   });
 });

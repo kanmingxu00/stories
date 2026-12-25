@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 
 import type { Story } from '@/api/contract';
 import PhotoScreen from '@/app/story/[id]/photo';
@@ -86,6 +86,28 @@ describe('US-MEDIA-01: a photo full screen', () => {
     await fireEvent.press(close);
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
+
+  it('US-A11Y-01: VoiceOver’s two-finger scrub goes back too', async () => {
+    await render(<PhotoScreen />);
+    await act(async () => screen.getByTestId('photo-screen').props.onAccessibilityEscape());
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-A11Y-03: long words scroll in at most 40% of the height, and never lie over the picture', async () => {
+    await render(<PhotoScreen />);
+    const words = screen.getByTestId('photo-words', { includeHiddenElements: true });
+    const { maxHeight, position } = StyleSheet.flatten(words.props.style);
+    expect(maxHeight).toBeCloseTo(Dimensions.get('window').height * 0.4);
+    // Below the picture's own space, not on top of it.
+    expect(position).toBeUndefined();
+    const zoom = screen.getByTestId('photo-zoom');
+    expect(StyleSheet.flatten(zoom.props.style)).toMatchObject({ flex: 1 });
+    expect(StyleSheet.flatten(zoom.props.style).position).toBeUndefined();
+    expect(within(words).getByTestId('photo-words-scroll', { includeHiddenElements: true })).toBeTruthy();
+    // The picture is fitted into what is left.
+    await fireEvent(zoom, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 480 } } });
+    expect(StyleSheet.flatten(screen.getByRole('image').props.style)).toMatchObject({ width: 360, height: 480 });
+  });
 });
 
 describe('US-OFFLINE-01: when a file does not load', () => {
@@ -100,8 +122,15 @@ describe('US-OFFLINE-01: when a file does not load', () => {
   it('US-OFFLINE-01: both: says so, with its words still readable, and can try again', async () => {
     mockPhotos.full = failed;
     mockPhotos.card = failed;
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
     await render(<PhotoScreen />);
     expect(screen.getByText("Photo didn't load.")).toBeTruthy();
+    expect(heard).toHaveBeenCalledWith("Photo didn't load.", { queue: true });
+    heard.mockRestore();
+    // Above the words, never under them, and it scrolls clear of Close at the largest text.
+    const area = screen.getByTestId('photo-failed').props;
+    expect(StyleSheet.flatten(area.style)).toMatchObject({ flex: 1 });
+    expect(StyleSheet.flatten(area.contentContainerStyle).paddingTop).toBeGreaterThanOrEqual(50 + 44);
     expect(screen.getByText('Grandma and Ray on the porch')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRetry).toHaveBeenCalled();
@@ -122,6 +151,24 @@ describe('US-MEDIA-02: it opens only what the story shows', () => {
     await render(<PhotoScreen />);
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(pictures()).toEqual([]);
+  });
+
+  it('US-MEDIA-02: goes back when that photo is taken off, and never turns into the next one', async () => {
+    mockN.current = '1';
+    const { rerender } = await render(<PhotoScreen />);
+    expect(pictures()[0].props.source.uri).toBe('p1/card');
+    mockStory.current = has({ photos: [photos[1]] });
+    await rerender(<PhotoScreen />);
+    expect(pictures()).toEqual([]);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-MEDIA-02: stays on that photo when one before it is taken off', async () => {
+    const { rerender } = await render(<PhotoScreen />);
+    mockStory.current = has({ photos: [photos[1]] });
+    await rerender(<PhotoScreen />);
+    expect(pictures()[0].props.source.uri).toBe('p2/card');
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   it('US-MEDIA-02: opened by a link, with nothing behind it, it goes to the story', async () => {

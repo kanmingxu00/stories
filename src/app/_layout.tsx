@@ -25,6 +25,12 @@ focusManager.setEventListener((setFocused) => {
   return () => sub.remove();
 });
 
+/** What someone reads because of who they are to it: a story, a page, a list of stories, a book. */
+const READ_BY_ACCESS: string[] = [keys.story(''), keys.history(''), keys.audience(''), keys.profile(''), keys.stories(), keys.book()].map(([what]) => what);
+
+/** The server says they may not, or may no longer, read it. Not a lost signal. */
+const refused = (error: unknown) => error instanceof ApiError && (error.kind === 'not_found' || error.kind === 'forbidden');
+
 export function makeQueryClient() {
   // The account was set to close, perhaps on another device (CL-2): refresh me,
   // so the session moves to the closing screen.
@@ -32,7 +38,15 @@ export function makeQueryClient() {
     if (error instanceof ApiError && error.kind === 'closing') void client.invalidateQueries({ queryKey: keys.me });
   };
   const client: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError }),
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        onError(error);
+        // Access ended while it was on screen: a failed reload keeps the last answer, so its words, photos and
+        // faces would stay. Let go of it; the screen then says why. A lost signal still keeps what is there.
+        // Never the account or the people list: a story being written stands on those (CL-1).
+        if (refused(error) && READ_BY_ACCESS.includes(query.queryKey[0] as string)) query.setState({ data: undefined });
+      },
+    }),
     mutationCache: new MutationCache({ onError }),
     defaultOptions: {
       queries: {

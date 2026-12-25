@@ -1,13 +1,14 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Photo } from '@/api/contract';
 import { useStory } from '@/api/hooks';
 import { usePhotoUrl } from '@/photos/usePhotoUrl';
+import { Announced } from '@/ui/Announced';
 import { Button, Text } from '@/ui/components';
 import { photoLabel } from '@/ui/Photo';
 import { radius, space } from '@/ui/theme';
@@ -22,8 +23,11 @@ export default function PhotoScreen() {
   const insets = useSafeAreaInsets();
   const story = useStory(id);
   const photos = story.data?.isDeleted ? [] : (story.data?.photos ?? []);
-  const index = Number(n) - 1;
+  // Once shown it is that photo, not whichever has its place: someone may take an earlier one off meanwhile.
+  const [shown, setShown] = useState<string | null>(null);
+  const index = shown ? photos.findIndex((p) => p.id === shown) : Number(n) - 1;
   const photo: Photo | undefined = photos[index];
+  if (photo && !shown) setShown(photo.id);
 
   const close = useCallback(() => (router.canGoBack() ? router.back() : router.replace(`/story/${id}`)), [id]);
   const missing = !story.isPending && !photo;
@@ -57,20 +61,27 @@ function FullPhoto({ photo, index, total }: { photo: Photo; index: number; total
   const card = usePhotoUrl(photo.id, 'card');
   const full = usePhotoUrl(photo.id, 'full');
   const failed = card.state === 'failed' && full.state === 'failed';
-  const fit = Math.min(screen.width / photo.width, screen.height / photo.height);
+  // What the words leave free. The picture stays out from under them: zoomed in, its lower edge couldn't be scrolled clear.
+  const [free, setFree] = useState<{ width: number; height: number }>(screen);
+  const fit = Math.min(free.width / photo.width, free.height / photo.height);
   const box = { width: photo.width * fit, height: photo.height * fit };
 
   return (
     <>
       {failed ? (
-        <View style={styles.failed}>
-          <Text style={styles.word}>Photo didn&apos;t load.</Text>
+        <ScrollView
+          testID="photo-failed"
+          style={styles.area}
+          contentInsetAdjustmentBehavior="never"
+          contentContainerStyle={[styles.failed, { paddingTop: insets.top + CLOSE_ROOM }]}>
+          <Announced style={styles.word}>Photo didn&apos;t load.</Announced>
           <Button kind="secondary" small label="Try again" onPress={full.retry} />
-        </View>
+        </ScrollView>
       ) : (
         <ScrollView
           testID="photo-zoom"
-          style={StyleSheet.absoluteFill}
+          style={styles.area}
+          onLayout={(e) => setFree(e.nativeEvent.layout)}
           maximumZoomScale={4}
           minimumZoomScale={1}
           centerContent
@@ -116,6 +127,7 @@ function FullPhoto({ photo, index, total }: { photo: Photo; index: number; total
           importantForAccessibility={failed ? 'auto' : 'no-hide-descendants'}
           style={[styles.words, { maxHeight: screen.height * 0.4 }]}>
           <ScrollView
+            testID="photo-words-scroll"
             style={{ flexGrow: 0 }}
             contentContainerStyle={{ padding: space.lg, paddingBottom: insets.bottom + space.lg }}
             contentInsetAdjustmentBehavior="never">
@@ -129,6 +141,8 @@ function FullPhoto({ photo, index, total }: { photo: Photo; index: number; total
   );
 }
 
+/** Close and the gaps around it. */
+const CLOSE_ROOM = 44 + space.sm * 2;
 const OVER = 'rgba(0,0,0,0.6)';
 
 const styles = StyleSheet.create({
@@ -147,6 +161,7 @@ const styles = StyleSheet.create({
   },
   closeWord: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
   word: { color: '#FFFFFF' },
-  words: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: OVER },
-  failed: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg },
+  area: { flex: 1 },
+  words: { backgroundColor: OVER },
+  failed: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg },
 });

@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { useRestoreVersion, useStory, useStoryHistory } from '@/api/hooks';
 import { canChangeStory } from '@/domain/authorship';
@@ -79,9 +79,22 @@ export default function HistoryScreen() {
             {v.title ? <Text variant="heading">{v.title}</Text> : null}
             {v.photos?.length ? (
               <Row style={{ flexWrap: 'wrap' }}>
-                {v.photos.map((p, i, all) => (
-                  <Photo key={p.id} variant="thumb" photo={p} index={i} total={all.length} />
-                ))}
+                {v.photos.map((p, i, all) => {
+                  const thumb = <Photo key={p.id} variant="thumb" photo={p} index={i} total={all.length} />;
+                  if (!p.caption) return thumb;
+                  // On a line of its own: restoring brings its words back too, so a version where only they changed must look it.
+                  return (
+                    <Row key={p.id} stack style={{ width: '100%' }}>
+                      {thumb}
+                      {/* The photo's own name says them. */}
+                      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexShrink: 1 }}>
+                        <Text variant="caption" muted>
+                          {p.caption}
+                        </Text>
+                      </View>
+                    </Row>
+                  );
+                })}
               </Row>
             ) : null}
             {v.body ? <MentionText body={v.body} /> : null}

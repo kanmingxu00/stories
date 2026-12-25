@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { AccessibilityInfo, Alert } from 'react-native';
 
 import { ApiError } from '@/api/contract';
 import AskScreen from '@/app/ask/[id]';
@@ -150,7 +150,10 @@ describe('Ask about someone', () => {
 
   it("US-OFFLINE-01: says it couldn't send without a connection, and gives the server's own reason otherwise", async () => {
     mockAsk = { ...mockAsk, error: new ApiError('network', "Can't reach the server.") };
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
     const { rerender } = await render(<AskScreen />);
+    expect(heard).toHaveBeenCalledWith("Couldn't send. Check your connection and try again.", { queue: true });
+    heard.mockRestore();
     expect(screen.getByText("Couldn't send. Check your connection and try again.").props.accessibilityLiveRegion).toBe('polite');
     mockAsk = { ...mockAsk, error: new ApiError('invalid', 'That profile already belongs to someone.') };
     await rerender(<AskScreen />);

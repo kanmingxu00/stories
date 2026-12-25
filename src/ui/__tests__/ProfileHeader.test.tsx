@@ -34,6 +34,8 @@ const mockSetFace = jest.fn();
 /** What the screen last told the top bar. */
 const mockHeader: { current: { title?: string; headerRight?: () => ReactElement } } = { current: {} };
 const mockState: { current: { isPending: boolean; error: Error | null } } = { current: { isPending: false, error: null } };
+/** Whether leaving is held, and what then happens. */
+const mockLeave: { current: { prevent: boolean; ask?: (o: { repeat: () => void }) => void } } = { current: { prevent: false } };
 const mockScale = { current: 1 };
 
 jest.mock('expo-image', () => {
@@ -59,6 +61,10 @@ jest.mock('expo-router', () => ({
     },
   },
   useLocalSearchParams: () => mockParams.current,
+  usePreventRemove: (prevent: boolean, ask: (o: { repeat: () => void }) => void) => {
+    mockLeave.current = { prevent, ask };
+    return jest.fn();
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -468,11 +474,61 @@ describe('US-SELF-04: the face on a page', () => {
     mockUpload.mockReturnValue(new Promise<string>((r) => (done = r)));
     mockProfile.current = dad();
     await render(<PersonScreen />);
-    await act(async () => void button().props.onClick({ stopPropagation() {}, persist() {} }));
+    const tap = button().props.onClick;
+    // Twice before it is drawn as disabled.
+    await act(async () => {
+      tap({ stopPropagation() {}, persist() {} });
+      tap({ stopPropagation() {}, persist() {} });
+    });
+    expect(mockPickFace).toHaveBeenCalledTimes(1);
     expect(button()).toHaveTextContent('Saving your photo…');
     expect(button()).toBeDisabled();
     await act(async () => done('photo-1'));
     expect(button()).toBeEnabled();
+  });
+
+  it('US-SELF-04: leaving while it saves says to wait, so a failure is never missed', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let fail = (_e: Error) => {};
+    mockUpload.mockReturnValue(new Promise<string>((_r, no) => (fail = no)));
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    expect(mockLeave.current.prevent).toBe(false);
+    await act(async () => void button().props.onClick({ stopPropagation() {}, persist() {} }));
+    expect(mockLeave.current.prevent).toBe(true);
+    mockLeave.current.ask?.({ repeat: jest.fn() });
+    expect(alert).toHaveBeenCalledWith('Still saving', 'One moment.', [{ text: 'OK', style: 'cancel' }]);
+    await act(async () => fail(new ApiError('network', 'x')));
+    expect(mockLeave.current.prevent).toBe(false);
+    alert.mockRestore();
+  });
+
+  it('US-A11Y-02: VoiceOver hears that it is saving and that it was added, though the button goes away', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    heard.mockClear();
+    mockProfile.current = dad();
+    const { rerender } = await render(<PersonScreen />);
+    // The page has reloaded, with its photo, before the save counts as done.
+    let saved = () => {};
+    mockSetFace.mockReturnValue(new Promise<void>((r) => (saved = r)));
+    await act(async () => void button().props.onClick({ stopPropagation() {}, persist() {} }));
+    expect(heard.mock.calls).toEqual([['Saving your photo…', { queue: true }]]);
+    mockProfile.current = dad({ face: 'photo-1' });
+    await rerender(<PersonScreen />);
+    expect(screen.queryByTestId('add-face')).toBeNull();
+    await act(async () => saved());
+    expect(heard.mock.calls.slice(1)).toEqual([['Photo added.', { queue: true }]]);
+    heard.mockRestore();
+  });
+
+  it('US-OFFLINE-01: when only the answer was lost, the page is asked for again', async () => {
+    mockSetFace.mockRejectedValue(new ApiError('network', "Can't reach the server."));
+    mockProfile.current = dad();
+    const client = new QueryClient();
+    const again = jest.spyOn(client, 'invalidateQueries');
+    await render(<QueryClientProvider client={client}><PersonScreen /></QueryClientProvider>);
+    await fireEvent.press(button());
+    expect(again).toHaveBeenCalledWith({ queryKey: ['profile', DAD_ID] });
   });
 
   it('US-SELF-04: choosing none changes nothing and says nothing', async () => {
@@ -486,7 +542,7 @@ describe('US-SELF-04: the face on a page', () => {
 
   it.each([
     ['no signal', () => mockUpload.mockRejectedValue(new ApiError('network', "Can't reach the server.")), "The photo didn't upload. Check your connection and try again."],
-    ['no signal at the last step', () => mockSetFace.mockRejectedValue(new ApiError('network', "Can't reach the server.")), "The photo didn't upload. Check your connection and try again."],
+    ['no signal at the last step', () => mockSetFace.mockRejectedValue(new ApiError('network', "Can't reach the server.")), "We couldn't tell if the photo was saved. Check your connection and look again."],
     ['a refusal', () => mockSetFace.mockRejectedValue(new ApiError('not_found', "This person isn't available.")), "This person isn't available."],
     ['a picture that can’t be used', () => mockPickFace.mockRejectedValue(new Error("That photo couldn't be used. Try another one.")), "That photo couldn't be used. Try another one."],
   ])('US-OFFLINE-01: %s is said under the button, and heard', async (_what, fails, sentence) => {

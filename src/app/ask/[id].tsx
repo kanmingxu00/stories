@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { ApiError, type RequestKind } from '@/api/contract';
 import { useIsRemembered, useProfiles, useRequestProfile } from '@/api/hooks';
+import { Announced } from '@/ui/Announced';
 import { Button, Field, Screen, Segmented, Text } from '@/ui/components';
 import { photoLeftBehind } from '@/ui/photoLeftBehind';
 import { useLeaveGuard } from '@/ui/useLeaveGuard';
@@ -68,9 +69,9 @@ export default function AskScreen() {
         placeholder={asking === 'claim' ? "It's me, I go by Walt now" : "I'm family"}
       />
       {ask.error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
+        <Announced color="danger">
           {ask.error instanceof ApiError && ask.error.kind === 'network' ? "Couldn't send. Check your connection and try again." : ask.error.message}
-        </Text>
+        </Announced>
       ) : null}
       {ask.isSuccess ? (
         <>

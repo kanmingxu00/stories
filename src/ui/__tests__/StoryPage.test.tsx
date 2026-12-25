@@ -463,4 +463,15 @@ describe('History', () => {
     ]);
     expect(screen.queryByRole('imagebutton')).toBeNull();
   });
+
+  it('US-MEDIA-04: a version where only a photo’s words changed looks different, and says them once', async () => {
+    mockHistory.current = [version(2, { photos: [photo('p1', 'Dad and the boat')] }), version(1, { photos: [photo('p1', 'The boat')] })];
+    mockStory.current = story();
+    await render(<HistoryScreen />);
+    for (const words of ['Dad and the boat', 'The boat']) {
+      expect(screen.getByText(words, { includeHiddenElements: true })).toBeTruthy();
+      expect(screen.queryByText(words)).toBeNull();
+      expect(screen.getByRole('image', { name: `Photo: ${words}` })).toBeTruthy();
+    }
+  });
 });

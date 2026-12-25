@@ -123,11 +123,11 @@ Teller row, title, audience line, **photo 1**, its words, body, **photos 2 to 4*
 
 Registered with `presentation: 'fullScreenModal', headerShown: false` in the `ready` guard. It reads the photo from `useStory(id)`, so it obeys the same access; with no such photo it goes back.
 
-Top to bottom: **Close** (top left, 44 pt, `modal-cancel`, white on a black 60% pill); the `full` picture in a native `ScrollView` with `maximumZoomScale={4}`, `minimumZoomScale={1}`, `centerContent`; the words at the bottom, `body`, white on black 60%, scrolling inside at most 40% of the height at large text. Black background in both colour schemes; `StatusBar style="light"`. The `full` picture is drawn on top of `card` (already in memory) as a **second `Image` in the same box**, so it opens at once. Don't use expo-image's `placeholder` for this: on iOS it is always cached on disk, which breaks D7. Give `full` `allowDownscaling={false}`; by default expo-image shrinks a picture to the size of its view, and zooming in would show a blur. If `full` fails, `card` stays and nothing is said; the error text and **Try again** appear only if both fail. One photo per screen, no swiping between them.
+Top to bottom: **Close** (top left, 44 pt, `modal-cancel`, white on a black 60% pill); the `full` picture in a native `ScrollView` with `maximumZoomScale={4}`, `minimumZoomScale={1}`, `centerContent`; the words at the bottom, `body`, white on black 60%, scrolling inside at most 40% of the height at large text; the picture is fitted into, and zooms in, the space above them, so they never cover it. Black background in both colour schemes; `StatusBar style="light"`. The `full` picture is drawn on top of `card` (already in memory) as a **second `Image` in the same box**, so it opens at once. Don't use expo-image's `placeholder` for this: on iOS it is always cached on disk, which breaks D7. Give `full` `allowDownscaling={false}`; by default expo-image shrinks a picture to the size of its view, and zooming in would show a blur. If `full` fails, `card` stays and nothing is said; the error text and **Try again** appear only if both fail. One photo per screen, no swiping between them.
 
 ### 3.4 History
 
-Each version shows its photos after its title, 72 x 72 squares in a wrapping row, each with the image role and the label from 3.2 but no button. Restoring a version brings back its photos and their words. A version that only changed photos looks different from its neighbour because of them, so no extra line is needed.
+Each version shows its photos after its title, 72 x 72 squares in a wrapping row, each with the image role and the label from 3.2 but no button. Restoring a version brings back its photos and their words. A photo's words stand beside its square (hidden from VoiceOver, whose label has them), so a version that only changed photos or their words looks different from its neighbour and no extra line is needed.
 
 ### 3.5 Deleted and erased
 
@@ -156,7 +156,7 @@ A viewer who can't open that person's page gets no id from the server and sees i
 
 **Add.** On the person page, only while there is no face, under the avatar row: ghost small **Add a photo of Dad** (`add-face`; own page: **Add a photo of you**). Muted caption beneath: **Everyone who can open this page will see it.** On a remembered page nothing is different.
 
-**Change or remove.** On the page's Settings screen, in "Name and note" (`spec-reading.md` 5.2), above Name: the avatar (80), **Change photo** (`change-face`, secondary small) and **Remove photo** (`remove-face`, ghost small, accessibility label **Remove Dad's photo**). They act at once, not on the card's Save. The avatar in the header isn't a button: a hidden tap target helps nobody.
+**Change or remove.** On the page's Settings screen, in "Name and note" (`spec-reading.md` 5.2), above Name: the avatar (80), **Change photo** (`change-face`, secondary small) and **Remove photo** (`remove-face`, ghost small, accessibility label **Remove photo of Dad**, or **Remove photo of you**, so it starts with the words on it). They act at once, not on the card's Save. The avatar in the header isn't a button: a hidden tap target helps nobody.
 
 Choosing opens the picker with iOS's own square crop (`allowsEditing: true`), one image. Buttons read **Saving your photo…** meanwhile, for either. Removing asks first, because the old face isn't kept: **Remove Dad's photo?** / **Their initials will show instead.** (own page: **Your initials will show instead.**) / **Cancel** / **Remove** (destructive).
 
