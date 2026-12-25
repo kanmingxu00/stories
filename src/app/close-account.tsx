@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 
 import type { PageNeedingHome } from '@/api/contract';
 import { useAccountClosure, useErasePage, useRequestAccountClosure } from '@/api/hooks';
+import { Announced } from '@/ui/Announced';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
@@ -70,6 +71,8 @@ export default function CloseAccountScreen() {
         </Text>
       </Card>
       <Text>You have 14 days to change your mind.</Text>
+      <Text>Save a copy first if you want one. While your account is closing, you can&apos;t.</Text>
+      <Button kind="secondary" small label="Save a copy" onPress={() => router.push('/save-copy')} />
 
       {closure.error && !closure.data ? <LoadError what="your pages" onRetry={() => closure.refetch()} /> : null}
       {needsHome.length > 0 ? (
@@ -90,8 +93,8 @@ export default function CloseAccountScreen() {
         </Card>
       ) : null}
 
-      {erase.error ? <Text color="danger">{erase.error.message}</Text> : null}
-      {request.error ? <Text color="danger">{request.error.message}</Text> : null}
+      {erase.error ? <Announced color="danger">{erase.error.message}</Announced> : null}
+      {request.error ? <Announced color="danger">{request.error.message}</Announced> : null}
       <Button
         testID="close-account-confirm"
         kind="danger"

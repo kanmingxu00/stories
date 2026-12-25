@@ -2,44 +2,47 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
-import type { Cursor, LiveStory } from '@/api/contract';
+import type { LiveStory } from '@/api/contract';
 import { keys, useProfile } from '@/api/hooks';
-import { bookHtml, inBookOrder, storyHeading } from '@/domain/book';
+import { bookHtml, inBookOrder, storyHeading, type BookPhoto } from '@/domain/book';
+import { gatherStories } from '@/domain/copy';
 import { formatOccurred } from '@/domain/occurred';
+import { photoData } from '@/photos/photoData';
+import { Announced } from '@/ui/Announced';
 import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
 import { CantOpen } from '@/ui/ErrorState';
+import { forgetFile } from '@/ui/saveFile';
 import { space } from '@/ui/theme';
 
-/** Guard against a runaway loop; far more than one person's book needs today. */
-const MAX_PAGES = 40;
+const PHOTOS_FAILED = "Some photos didn't load, so the book isn't made yet. Check your connection and try again.";
+const BOOK_FAILED = "Couldn't make the book. Please try again.";
 
 /** A person's stories, oldest first, as a PDF to keep, print or send. */
 export default function BookScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useApis();
   const profile = useProfile(id);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'photos' | 'book' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The try that failed had photos, so one without them may work. */
+  const [triedPhotos, setTriedPhotos] = useState(false);
+  // The share sheet must never open over whatever comes after this screen.
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
 
-  // Every story the caller can read, in the order it happened.
+  // Every story the caller can read, in the order it happened; those with no date yet come last (TAP-02).
   const all = useQuery({
     queryKey: keys.book(id),
-    queryFn: async () => {
-      const stories: LiveStory[] = [];
-      let cursor: Cursor | null = null;
-      for (let i = 0; i < MAX_PAGES; i++) {
-        const page = await api.listStories({ profileId: id, sort: 'occurred', direction: 'asc', cursor, limit: 50 });
-        for (const s of page.items) if (!s.isDeleted) stories.push(s);
-        cursor = page.nextCursor;
-        if (!cursor) break;
-      }
-      // Stories with no date yet come last (TAP-02).
-      return inBookOrder(stories);
-    },
+    queryFn: async () => inBookOrder(await gatherStories(api, { profileId: id, sort: 'occurred', direction: 'asc' })),
   });
 
   if (profile.isPending || all.isPending) {
@@ -66,29 +69,66 @@ export default function BookScreen() {
   const name = profile.data.name;
   const stories = all.data;
 
-  const make = async () => {
+  const make = async (withPhotos: boolean) => {
+    setError(null);
+    let face = withPhotos ? profile.data?.face : null;
+    let inBook = stories;
+    const pictures = new Map<string, string>();
+    const hasPhotos = (list: LiveStory[]) => list.some((s) => s.photos?.length);
+    const photos = withPhotos && Boolean(face || hasPhotos(stories));
+    setTriedPhotos(photos);
     try {
-      setBusy(true);
-      setError(null);
+      if (photos) {
+        setBusy('photos');
+        // A photo taken off since this screen opened would fail every time. Without a signal the list stays as it is.
+        const [who, list] = await Promise.all([profile.refetch(), all.refetch()]);
+        face = who.data?.face;
+        inBook = list.data ?? stories;
+        // One after another: they are all held in memory until the book is made.
+        for (const photo of [...(face ? [face] : []), ...inBook.flatMap((s) => (s.photos ?? []).map((p) => p.id))]) {
+          if (closed.current) return;
+          if (!pictures.has(photo)) pictures.set(photo, await photoData(api, photo));
+        }
+      }
+    } catch {
+      setBusy(null);
+      setError(PHOTOS_FAILED);
+      return;
+    }
+    if (closed.current) return;
+
+    setBusy('book');
+    let file: string | null = null;
+    try {
       const html = bookHtml({
         title: name,
-        stories: stories.map((s) => ({
+        face: face ? pictures.get(face) : undefined,
+        stories: inBook.map((s) => ({
           title: s.title,
           body: s.body,
           occurred: s.occurred,
           tellerName: s.people.find((p) => p.isTeller)?.displayName ?? 'someone',
+          photos: (s.photos ?? []).flatMap((p): BookPhoto[] => {
+            const src = pictures.get(p.id);
+            return src ? [{ src, caption: p.caption }] : [];
+          }),
         })),
       });
-      const { uri } = await Print.printToFileAsync({ html });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `${name}'s stories` });
+      file = (await Print.printToFileAsync({ html })).uri;
+      const canShare = await Sharing.isAvailableAsync();
+      if (closed.current) return;
+      if (canShare) {
+        await Sharing.shareAsync(file, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `${name}'s stories` });
       } else {
         await Print.printAsync({ html });
       }
-    } catch (e) {
-      setError((e as Error).message);
+      setTriedPhotos(false);
+    } catch {
+      setError(BOOK_FAILED);
     } finally {
-      setBusy(false);
+      // The app keeps no copy of its own.
+      if (file) forgetFile(file);
+      setBusy(null);
     }
   };
 
@@ -104,8 +144,16 @@ export default function BookScreen() {
               {stories.length} {stories.length === 1 ? 'story' : 'stories'}, in the order they happened
             </Text>
           </Card>
-          <Button testID="save-book" label={busy ? 'Making the book…' : 'Save or share as PDF'} onPress={make} disabled={busy} />
-          {error ? <Text color="danger">{error}</Text> : null}
+          <Button
+            testID="save-book"
+            label={busy === 'photos' ? 'Gathering photos…' : busy === 'book' ? 'Making the book…' : 'Save or share as PDF'}
+            onPress={() => make(true)}
+            disabled={busy !== null}
+          />
+          {error ? <Announced color="danger">{error}</Announced> : null}
+          {error && triedPhotos ? (
+            <Button testID="book-without-photos" kind="secondary" label="Make it without photos" onPress={() => make(false)} />
+          ) : null}
           <View style={{ gap: space.xs }}>
             {stories.map((s) => (
               <Text

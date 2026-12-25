@@ -4,6 +4,7 @@ import { Switch, View } from 'react-native';
 
 import { ApiError, type OfferKind } from '@/api/contract';
 import { useOfferProfile, useProfile } from '@/api/hooks';
+import { Announced } from '@/ui/Announced';
 import { Button, Field, Row, Screen, Segmented, Text, useStacked } from '@/ui/components';
 import { space, useTheme } from '@/ui/theme';
 import { useLeaveGuard } from '@/ui/useLeaveGuard';
@@ -86,11 +87,11 @@ export default function GiveProfileScreen() {
         />
       </Row>
       {offer.error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
+        <Announced color="danger">
           {offer.error instanceof ApiError && offer.error.kind === 'network'
             ? "Couldn't send. Check your connection and try again."
             : offer.error.message}
-        </Text>
+        </Announced>
       ) : null}
       <View style={{ gap: space.sm }}>
         <Button testID="send-offer" label={offer.isPending ? 'Sending…' : 'Send'} onPress={send} disabled={!email.trim() || offer.isPending} />

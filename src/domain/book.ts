@@ -2,8 +2,16 @@ import { toPlainText } from './mentions';
 import { formatOccurred } from './occurred';
 import type { OccurredDate } from './types';
 
-export type BookStory = { title: string; body: string; occurred: OccurredDate | null; tellerName: string };
-export type Book = { title: string; subtitle?: string; stories: BookStory[] };
+/** A picture in the book: the picture itself as a data: address, never where it came from. */
+export type BookPhoto = { src: string; caption: string };
+export type BookStory = { title: string; body: string; occurred: OccurredDate | null; tellerName: string; photos?: BookPhoto[] };
+export type Book = {
+  title: string;
+  subtitle?: string;
+  /** The person's photo for the cover, as a data: address. */
+  face?: string;
+  stories: BookStory[];
+};
 
 export function escapeHtml(s: string): string {
   return s
@@ -55,7 +63,30 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-heig
 .story h2 { font-size: 17pt; font-weight: normal; margin: 0 0 2pt; }
 .meta { color: #5f554d; font-size: 12pt; font-style: normal; margin: 0 0 10pt; }
 .story p { margin: 0 0 9pt; }
+.face { width: 60mm; height: 60mm; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 10mm; }
+figure { margin: 0 0 10pt; page-break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; max-height: 110mm; border-radius: 2mm; }
+figcaption { color: #5f554d; font-size: 12pt; margin-top: 3pt; }
 `;
+
+/** Text as escaped paragraphs, one for each line that has something on it. */
+export function paragraphs(text: string): string {
+  return text
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
+    .join('');
+}
+
+/** Only a JPEG carried in the page itself: an address would be asked for with nobody signed in, or give one away. */
+const isPicture = (src: string) => /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(src);
+
+function figure({ src, caption }: BookPhoto): string {
+  if (!isPicture(src)) return '';
+  const words = escapeHtml(caption);
+  return `<figure><img alt="${words}" src="${src}">${words ? `<figcaption>${words}</figcaption>` : ''}</figure>`;
+}
 
 /**
  * A person's stories as a printable page. Stories are printed in the order
@@ -64,23 +95,19 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-heig
 export function bookHtml(book: Book): string {
   const stories = book.stories
     .map((s) => {
-      const paragraphs = toPlainText(s.body)
-        .split(/\n+/)
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .map((p) => `<p>${escapeHtml(p)}</p>`)
-        .join('');
+      // The same order as the story's own page: the first photo, the words, the other photos.
+      const [first, ...others] = (s.photos ?? []).map(figure);
       return (
         `<section class="story"><h2>${escapeHtml(storyHeading(s))}</h2>` +
         `<div class="meta">${escapeHtml(bookMeta(s))}</div>` +
-        `${paragraphs}</section>`
+        `${first ?? ''}${paragraphs(toPlainText(s.body))}${others.join('')}</section>`
       );
     })
     .join('');
   const count = `${book.stories.length} ${book.stories.length === 1 ? 'story' : 'stories'}`;
   return (
     `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body>` +
-    `<div class="cover"><h1>${escapeHtml(book.title)}</h1>` +
+    `<div class="cover">${book.face && isPicture(book.face) ? `<img class="face" alt="" src="${book.face}">` : ''}<h1>${escapeHtml(book.title)}</h1>` +
     `<p>${escapeHtml(book.subtitle ?? count)}</p></div>` +
     `${stories}</body></html>`
   );

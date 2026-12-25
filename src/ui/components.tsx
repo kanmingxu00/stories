@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -36,6 +38,22 @@ export function Text({
       maxFontSizeMultiplier={rest.maxFontSizeMultiplier ?? maxFontScale[variant]}
       style={[type[variant], { color: c }, style]}
     />
+  );
+}
+
+/**
+ * A line that appears by itself ("Couldn't save yet…") and has to be heard as
+ * well as seen. React Native's live regions work only on Android, so on iPhone
+ * VoiceOver is told: once for each new sentence, after what it is saying now.
+ */
+export function Announced({ children, ...rest }: Omit<ComponentProps<typeof Text>, 'children'> & { children: string }) {
+  useEffect(() => {
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibilityWithOptions(children, { queue: true });
+  }, [children]);
+  return (
+    <Text accessibilityLiveRegion="polite" {...rest}>
+      {children}
+    </Text>
   );
 }
 
@@ -348,9 +366,9 @@ export function Field({
         ]}
       />
       {error ? (
-        <Text variant="caption" color="danger" accessibilityLiveRegion="polite">
+        <Announced variant="caption" color="danger">
           {error}
-        </Text>
+        </Announced>
       ) : hint ? (
         <Text variant="caption" muted>
           {hint}

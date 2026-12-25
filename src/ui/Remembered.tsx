@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import type { ProfileDetail, ProfileSummary } from '@/api/contract';
+import type { ProfileDetail } from '@/api/contract';
 import { useSetRemembered } from '@/api/hooks';
+import { Announced } from '@/ui/Announced';
 import { Button, Card, Field, Row, Text } from '@/ui/components';
+
+export { rememberedLine } from '@/domain/remembered';
 
 /**
  * Remembering someone who has died (decision 10, US-MEMORIAL-01/-03). A remembered
@@ -11,12 +14,6 @@ import { Button, Card, Field, Row, Text } from '@/ui/components';
  * would show nothing, and is never offered to anyone to claim. Only the owner
  * sets or clears it; the server enforces that (api.set_remembered).
  */
-
-/** The identity line for a remembered person, or null for everyone else. */
-export function rememberedLine(profile: Pick<ProfileSummary, 'isRemembered' | 'passedYear'>): string | null {
-  if (!profile.isRemembered) return null;
-  return profile.passedYear ? `Remembered · passed away in ${profile.passedYear}` : 'Remembered';
-}
 
 /** Owner only, for a page nobody has as their own; nothing on any other page. */
 export function RememberControl({ profile }: { profile: ProfileDetail }) {
@@ -55,9 +52,7 @@ export function RememberControl({ profile }: { profile: ProfileDetail }) {
           }
         />
         {error ? (
-          <Text color="danger" accessibilityLiveRegion="polite">
-            {error}
-          </Text>
+          <Announced color="danger">{error}</Announced>
         ) : null}
       </>
     );
@@ -94,9 +89,7 @@ export function RememberControl({ profile }: { profile: ProfileDetail }) {
         placeholder="1999"
       />
       {error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <Announced color="danger">{error}</Announced>
       ) : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
