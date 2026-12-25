@@ -21,6 +21,8 @@ begin
   perform set_config('role', 'authenticated', true);
   perform set_config('request.jwt.claims', json_build_object('sub', p_id, 'role', 'authenticated',
     'amr', json_build_array(json_build_object('method', p_method)))::text, true);
+  -- What Storage says it is doing when the app opens a picture.
+  perform set_config('storage.operation', 'storage.object.get_authenticated', true);
 end $$;
 create function pg_temp.id(p text) returns uuid language sql as $$ select id from ids where k = p $$;
 -- Start a photo and "upload" its files as the signed-in user, through the insert policy.
@@ -38,6 +40,15 @@ end $$;
 create function pg_temp.reach(p text) returns bigint language sql as $$
   select count(*) from storage.objects where bucket_id = 'photos' and name like pg_temp.id(p) || '/%'
 $$;
+-- The same for another kind of request: Storage names each one for the policies.
+create function pg_temp.reach_by(p_operation text, p text) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  perform set_config('storage.operation', p_operation, true);
+  n := pg_temp.reach(p);
+  perform set_config('storage.operation', 'storage.object.get_authenticated', true);
+  return n;
+end $$;
 create function pg_temp.pics(variadic p text[]) returns jsonb language sql as $$
   select jsonb_agg(jsonb_build_object('id', pg_temp.id(k), 'caption', k)) from unnest(p) k
 $$;
@@ -87,7 +98,9 @@ select pg_temp.as_user(:robin);
 select is(pg_temp.reach('one'), 0::bigint, 'US-MEDIA-02: Robin can''t before it is shared');
 select ok(not api.can_read_photo(pg_temp.id('one') || '/full.jpg') and not api.can_read_photo(gen_random_uuid() || '/full.jpg'),
   'US-MEDIA-02: hidden and missing get the same answer');
-select throws_ok(format('select api.create_story(%L, null, %L, null, p_photos => %L)', (api.me() ->> 'selfProfileId'), pg_temp.about(pg_temp.id('dad')), pg_temp.pics('one')), null, null, 'US-MEDIA-02: Robin can''t use it');
+insert into ids values ('aunt', api.create_profile('Rose', 'Aunt'));
+select throws_ok(format('select api.create_story(%L, null, %L, null, p_photos => %L)', (api.me() ->> 'selfProfileId'), pg_temp.about(pg_temp.id('aunt')), pg_temp.pics('one')),
+  '22023', 'One of these photos isn''t available any more. Remove it and add it again.', 'US-MEDIA-02: Robin can''t use it');
 select pg_temp.as_user(:sam);
 select throws_ok(format('select api.create_story(%L, null, %L, null, p_photos => %L)', pg_temp.id('sam_self'), pg_temp.about(pg_temp.id('dad')), pg_temp.pics('one')),
   '22023', 'One of these photos isn''t available any more. Remove it and add it again.', 'US-MEDIA-02: seeing a photo does not let you put it in another story');
@@ -96,6 +109,9 @@ select pg_temp.as_user(:alex);
 select api.share_story(pg_temp.id('story'), 'robin@photo.local');
 select pg_temp.as_user(:robin);
 select is(pg_temp.reach('one'), 2::bigint, 'US-MEDIA-02: Robin can once it is shared');
+-- A signed link would go on working after sharing stops, for as long as the caller asked.
+select is(pg_temp.reach_by(op, 'one'), 0::bigint, 'US-MEDIA-02: but Storage may not ' || op || ' it for them')
+from unnest(array['storage.object.sign', 'storage.object.sign_many', 'object.sign', 'storage.object.list', 'storage.object.copy', 'storage.s3.object.get', '']) op;
 
 -- A session opened with a password proves nothing about the address (SEC-1).
 select pg_temp.as_user(:alex, 'password');
@@ -312,9 +328,25 @@ reset role;
 select vault.create_secret('http://photos.test', 'photos_api_url'), vault.create_secret('not-a-key', 'photos_service_key');
 select pg_temp.as_user(:alex); select pg_temp.photo('old'); reset role;
 update app.photos set created_at = now() - interval '25 hours' where id = pg_temp.id('old');
+-- 1,000 at most each time.
 create temp table swept as select app.sweep_photos()::bigint as n;
-select is((select n from swept), (select least(count(*), 200) from storage.objects where not exists (
+select is((select n from swept), (select least(count(*), 1000) from storage.objects where not exists (
   select 1 from app.photos p where p.id::text = split_part(name, '/', 1))), 'US-DELETE-13: the sweep asks for every leftover file, old unsaved ones too');
+-- A key that stopped working: Storage answers, and the files stay.
+select is(app.photo_files_kept(), null, 'US-DELETE-13: files only just asked for are no trouble yet');
+insert into net._http_response (id, status_code) select request_id, 403 from app.photo_files_asked order by name limit 1;
+select is(app.photo_files_kept(), '1 (403)', 'US-DELETE-13: a file Storage refused to erase is noticed, with its answer');
+update app.photo_files_asked set asked_at = now() - interval '5 minutes';
+select is(app.photo_files_kept(), (select n || ' (403, no answer)' from swept), 'US-DELETE-13: and so are those it never answered about');
+select app.sweep_photos();
+select is(app.photo_files_kept(), null, 'US-DELETE-13: each run asks again and waits for new answers');
+select set_config('storage.allow_delete_query', 'true', true);
+delete from storage.objects o where not exists (select 1 from app.photos p where p.id::text = split_part(o.name, '/', 1));
+select set_config('storage.allow_delete_query', '', true);
+update app.photo_files_asked set asked_at = now() - interval '5 minutes';
+select is(app.photo_files_kept(), null, 'US-DELETE-13: files that went are no trouble');
+select is(app.sweep_photos(), 0, 'US-DELETE-13: and are not asked for again');
+select is((select count(*) from app.photo_files_asked), 0::bigint, 'US-DELETE-13: nor remembered');
 select ok(not has_function_privilege('authenticated', 'app.sweep_photos()', 'execute')
   and has_function_privilege('authenticated', 'api.can_read_photo(text)', 'execute')
   and not has_function_privilege('anon', 'api.can_read_photo(text)', 'execute'), 'US-MEDIA-02: only the rules can be called');
@@ -322,16 +354,29 @@ select is((select (public, file_size_limit, allowed_mime_types)::text from stora
 
 -- Limits ---------------------------------------------------------------------
 select pg_temp.as_user(:robin);
-select count(api.start_photo(10, 10)) from generate_series(1, 60);
+-- Replaced faces are erased, and count all the same.
+create function pg_temp.new_faces(n int) returns void language plpgsql as $$
+declare aunt uuid := pg_temp.id('aunt'); pid uuid;
+begin
+  for i in 1..n loop
+    pid := api.start_photo(10, 10);
+    insert into storage.objects (bucket_id, name, metadata) values ('photos', pid || '/card.jpg', '{"mimetype":"image/jpeg","size":2000}');
+    perform api.set_face(aunt, pid);
+  end loop;
+end $$;
+select pg_temp.new_faces(59);
+select lives_ok('select api.start_photo(10, 10)', 'US-MEDIA-01: the 60th photo in an hour is fine');
 select throws_ok('select api.start_photo(10, 10)', '22023', 'That''s a lot of photos at once. Wait an hour, then add more.', 'US-MEDIA-01: 60 photos an hour');
 select throws_ok('select api.start_photo(0, 10)', '22023', 'That photo couldn''t be read. Try another one.', 'US-MEDIA-01: a photo has a size');
 reset role;
-insert into ids select 'late', id from app.photos where made_by = :robin limit 1;
+insert into ids select 'late', id from app.photos where made_by = :robin and profile_id is null limit 1;
 select pg_temp.as_user(:robin);
 select ok(api.can_add_photo(pg_temp.id('late') || '/card.jpg'), 'US-MEDIA-02: a photo just started takes its files');
 reset role;
 update app.photos set created_at = now() - interval '61 minutes' where made_by = :robin;
+update app.photo_starts set started_at = now() - interval '61 minutes' where account_id = :robin;
 select pg_temp.as_user(:robin);
+select lives_ok('select api.start_photo(10, 10)', 'US-MEDIA-01: an hour later there is room again');
 select ok(not api.can_add_photo(pg_temp.id('late') || '/card.jpg'), 'US-MEDIA-02: but not an hour later');
 reset role;
 select * from finish();

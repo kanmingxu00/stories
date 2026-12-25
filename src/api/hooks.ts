@@ -26,7 +26,7 @@ export const keys = {
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
   waiting: ['waiting'] as const,
-  /** A photo's link (src/photos/usePhotoUrl.ts). With no id, every photo: pull to refresh and "Try again". */
+  /** How to open a photo (src/photos/usePhotoUrl.ts). With no id, every photo: pull to refresh and "Try again". */
   photo: (id?: string, size?: PhotoSize) => (id ? (['photo', id, size] as const) : (['photo'] as const)),
   /** A person's whole book (person/[id]/book). With no id, every book. */
   book: (id?: string) => (id ? (['book', id] as const) : (['book'] as const)),

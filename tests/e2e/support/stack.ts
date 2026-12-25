@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -212,10 +212,37 @@ export function jpeg(name: 'lake' | 'porch' | 'face' = 'lake'): ArrayBuffer {
 
 /** Runs the clean-up of photo files now instead of waiting for its five minutes. Returns how many files it asked for. */
 export function sweep(): number {
-  const out = execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-c', 'select app.sweep_photos()'], {
-    encoding: 'utf8',
-  });
-  return Number(out.trim());
+  return sweepAndListen().asked;
+}
+
+/** The same, with what it wrote in the database log. */
+export function sweepAndListen(): { asked: number; warning: string } {
+  const { stdout, stderr, status: code } = spawnSync(
+    'docker',
+    ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-c', 'select app.sweep_photos()'],
+    { encoding: 'utf8' },
+  );
+  if (code !== 0) throw new Error(`The sweep failed: ${stderr}`);
+  return { asked: Number(stdout.trim()), warning: stderr.trim() };
+}
+
+/** Runs `work` while the clean-up has a key Storage refuses, then puts the right one back. */
+export async function withWrongPhotoKey<T>(work: () => Promise<T>): Promise<T> {
+  const sql = (text: string) => execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-AtX', '-v', 'ON_ERROR_STOP=1', '-c', text]);
+  // The right key waits in Vault itself, under another name, and is never read here.
+  const rename = (from: string, to: string) => `select vault.update_secret(id, null, '${to}') from vault.secrets where name = '${from}'`;
+  sql(`begin;
+    ${rename('photos_service_key', 'photos_service_key_kept')};
+    select vault.create_secret('not-the-key', 'photos_service_key');
+    commit`);
+  try {
+    return await work();
+  } finally {
+    sql(`begin;
+      delete from vault.secrets where name = 'photos_service_key';
+      ${rename('photos_service_key_kept', 'photos_service_key')};
+      commit`);
+  }
 }
 
 /** The files Storage really has for a photo, whoever may see them (local secret key; tests only). */

@@ -1,4 +1,4 @@
-import { StorageApiError, type SupabaseClient } from '@supabase/supabase-js';
+import { AuthRetryableFetchError, StorageApiError, type SupabaseClient } from '@supabase/supabase-js';
 
 import type { StoryDraft } from '../contract';
 import { createSupabaseApi, toApiError } from '../supabase';
@@ -11,10 +11,11 @@ function setup() {
     return Object.assign(answer, { abortSignal: () => answer });
   });
   const upload = jest.fn(async (..._: unknown[]): Promise<{ error: Error | null }> => ({ error: null }));
-  const createSignedUrls = jest.fn();
-  const from = jest.fn(() => ({ upload, createSignedUrls }));
-  const api = createSupabaseApi({ schema: () => ({ rpc }), storage: { from } } as unknown as SupabaseClient);
-  return { api, rpc, upload, createSignedUrls, from };
+  const getSession = jest.fn();
+  const getPublicUrl = (path: string) => ({ data: { publicUrl: `https://stories.test/storage/v1/object/public/photos/${path}` } });
+  const from = jest.fn(() => ({ upload, getPublicUrl }));
+  const api = createSupabaseApi({ schema: () => ({ rpc }), storage: { from }, auth: { getSession } } as unknown as SupabaseClient);
+  return { api, rpc, upload, getSession, from };
 }
 const card = new ArrayBuffer(1);
 const full = new ArrayBuffer(2);
@@ -58,21 +59,22 @@ describe('US-MEDIA-01: uploading a photo', () => {
   });
 });
 
-describe('US-MEDIA-02: links', () => {
-  it('US-MEDIA-02: asks for five minutes, and leaves out what can’t be opened', async () => {
-    const { api, createSignedUrls } = setup();
-    createSignedUrls.mockResolvedValue({
-      data: [
-        { path: 'a/card.jpg', signedUrl: 'https://photos.test/a', error: null },
-        { path: 'b/full.jpg', signedUrl: '', error: 'Either the object does not exist or you do not have access to it' },
-      ],
-      error: null,
+describe('US-MEDIA-02: opening a photo', () => {
+  it('US-MEDIA-02: asks for the file itself with one’s own sign-in, never for a link that works without it', async () => {
+    const { api, getSession } = setup();
+    getSession.mockResolvedValue({ data: { session: { access_token: 'mine' } }, error: null });
+    expect(await api.photoRequest('a', 'full')).toEqual({
+      uri: 'https://stories.test/storage/v1/object/authenticated/photos/a/full.jpg',
+      headers: { Authorization: 'Bearer mine' },
     });
-    expect(await api.photoUrls([{ id: 'a', size: 'card' }, { id: 'b', size: 'full' }])).toEqual({ 'a/card': 'https://photos.test/a' });
-    expect(createSignedUrls).toHaveBeenCalledWith(['a/card.jpg', 'b/full.jpg'], 300);
-    createSignedUrls.mockClear();
-    expect(await api.photoUrls([])).toEqual({});
-    expect(createSignedUrls).not.toHaveBeenCalled();
+  });
+
+  it('US-OFFLINE-01: a sign-in that can’t be renewed for want of signal is a connection problem', async () => {
+    const { api, getSession } = setup();
+    getSession.mockResolvedValueOnce({ data: { session: null }, error: new AuthRetryableFetchError('Network request failed', 0) });
+    await expect(api.photoRequest('a', 'card')).rejects.toMatchObject({ kind: 'network' });
+    getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    await expect(api.photoRequest('a', 'card')).rejects.toMatchObject({ kind: 'unauthenticated' });
   });
 });
 

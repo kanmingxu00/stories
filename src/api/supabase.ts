@@ -13,8 +13,6 @@ type PgError = { code?: string; message?: string; hint?: string | null; status?:
 const SAVE_TIMEOUT_MS = 20_000;
 /** How long one photo may take to upload. */
 const PHOTO_TIMEOUT_MS = 60_000;
-/** How long a photo's link works, whatever changes meanwhile (US-MEDIA-02). */
-const PHOTO_LINK_SECONDS = 300;
 /** How long signing out waits for the server before the phone goes ahead alone (REL-5). */
 const SIGN_OUT_TIMEOUT_MS = 5_000;
 
@@ -203,15 +201,19 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
       });
       return id;
     },
-    photoUrls: async (wanted) => {
-      if (wanted.length === 0) return {};
-      const { data, error } = await inTime(SAVE_TIMEOUT_MS, () =>
-        files().createSignedUrls(wanted.map((w) => `${w.id}/${w.size}.jpg`), PHOTO_LINK_SECONDS),
-      );
-      if (error) throw toApiError(error);
-      return Object.fromEntries(
-        data.flatMap((d) => (d.signedUrl && !d.error && d.path ? [[d.path.replace(/\.jpg$/, ''), d.signedUrl]] : [])),
-      );
+    // Not a signed link: the server refuses to make those (US-MEDIA-02).
+    photoRequest: async (id, size) => {
+      // Renews a sign-in with less than 90 seconds left.
+      const { data, error } = await inTime(SAVE_TIMEOUT_MS, () => client.auth.getSession());
+      if (!data.session) {
+        if (error && isAuthRetryableFetchError(error)) throw new ApiError('network', OFFLINE);
+        throw new ApiError('unauthenticated', 'Sign in to see this photo.');
+      }
+      const { publicUrl } = files().getPublicUrl(`${id}/${size}.jpg`).data;
+      return {
+        uri: publicUrl.replace('/object/public/', '/object/authenticated/'),
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      };
     },
     setFace: (profileId, photoId) => callInTime('set_face', { p_profile: profileId, p_photo: photoId }),
     shareStory: (storyId, email) => call('share_story', { p_story: storyId, p_email: email }),

@@ -14,8 +14,9 @@ jest.mock('@/photos/usePhotoUrl', () => ({ usePhotoUrl: (...a: unknown[]) => moc
 
 const photo = (over = {}) => ({ id: 'lake', caption: 'Dad and the boat', width: 1600, height: 1200, ...over });
 const image = (over: Partial<PhotoImage> = {}): PhotoImage => ({
-  source: { uri: 'https://photos.test/lake', cacheKey: 'lake/card' },
+  source: { uri: 'https://photos.test/lake', headers: { Authorization: 'Bearer me' }, cacheKey: 'lake/card' },
   state: 'shown',
+  attempt: 0,
   onLoad: jest.fn(),
   onError: jest.fn(),
   retry: jest.fn(),

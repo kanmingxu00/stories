@@ -1,4 +1,4 @@
-import type { StoriesApi } from '@/api/contract';
+import type { PhotoRequest, StoriesApi } from '@/api/contract';
 
 import {
   addHelper,
@@ -14,8 +14,10 @@ import {
   sleep,
   storedFiles,
   sweep,
+  sweepAndListen,
   tok,
   type User,
+  withWrongPhotoKey,
 } from './support/stack';
 
 /**
@@ -36,15 +38,17 @@ const files = (u: Pick<User, 'client'>) => u.client.storage.from('photos');
 const about = () => `${tok('Dad', dad)} took us to the lake.`;
 const upload = (u: User) => u.api.uploadPhoto(LAKE);
 const one = (id: string, caption = '') => [{ id, caption }];
-const link = async (api: StoriesApi, id: string, size: 'card' | 'full' = 'card') => (await api.photoUrls([{ id, size }]))[`${id}/${size}`];
-const opens = async (u: User, id: string) => Boolean(await link(u.api, id));
 /** Reads to the end, so no connection is left open. */
-const get = async (url: string) => {
-  const res = await fetch(url);
+const get = async (url: string, headers = {}) => {
+  const res = await fetch(url, { headers });
   return { ok: res.ok, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
 };
-/** Is this the picture that was uploaded, byte for byte? */
-const isLake = async (url: string) => (await get(url)).bytes.equals(Buffer.from(LAKE.card));
+/** Asks for the file as the app's images do. */
+const ask = ({ uri, headers }: PhotoRequest) => get(uri, headers);
+const open = async (api: StoriesApi, id: string, size: 'card' | 'full' = 'card') => ask(await api.photoRequest(id, size));
+const opens = async (u: User, id: string) => (await open(u.api, id)).ok;
+/** Does it open as the picture that was uploaded, byte for byte? */
+const isLake = async (u: User, id: string, size: 'card' | 'full' = 'card') => (await open(u.api, id, size)).bytes.equals(Buffer.from(LAKE.card));
 /** What Storage says to a direct request, to compare a hidden photo with one that never existed. */
 const answer = async (p: Promise<{ error: unknown }>) => {
   const { error } = await p;
@@ -80,10 +84,8 @@ describe('US-MEDIA-01: photos on a story', () => {
     expect((await alex.api.getStory(id)).photos).toEqual(expected);
     expect((await sam.api.listStories({ ...NEWEST_FIRST, limit: 50 })).items.find((s) => s.id === id)?.photos).toEqual(expected);
 
-    const urls = await alex.api.photoUrls([{ id: a, size: 'card' }, { id: a, size: 'full' }, { id: b, size: 'card' }]);
-    expect(Object.keys(urls).sort()).toEqual([`${a}/card`, `${a}/full`, `${b}/card`].sort());
-    expect((await get(urls[`${a}/full`])).type).toBe('image/jpeg');
-    expect(await isLake(urls[`${a}/full`])).toBe(true);
+    expect((await open(alex.api, a, 'full')).type).toBe('image/jpeg');
+    expect([await isLake(alex, a), await isLake(alex, a, 'full'), await isLake(alex, b)]).toEqual([true, true, true]);
   });
 
   it('US-MEDIA-01: a fifth photo is refused, and so is one that never finished', async () => {
@@ -129,7 +131,9 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
 
   it('US-MEDIA-02 / US-PRIVACY-01: a hidden photo answers exactly like one that never existed', async () => {
     const other = nobody();
-    expect(await robin.api.photoUrls([{ id: photo, size: 'card' }, { id: other, size: 'card' }])).toEqual({});
+    const asked = await open(robin.api, photo);
+    expect(asked.ok).toBe(false);
+    expect(await open(robin.api, other)).toEqual(asked);
     const hidden = await answer(files(robin).download(`${photo}/card.jpg`));
     expect(hidden).not.toBeNull();
     expect(await answer(files(robin).download(`${other}/card.jpg`))).toEqual(hidden);
@@ -141,23 +145,38 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
   });
 
   it('US-MEDIA-02: there is no public address, and nothing for someone signed out', async () => {
-    const open = files(robin).getPublicUrl(`${photo}/card.jpg`).data.publicUrl;
-    expect((await get(open)).ok).toBe(false);
+    const address = files(robin).getPublicUrl(`${photo}/card.jpg`).data.publicUrl;
+    expect((await get(address)).ok).toBe(false);
+    expect((await get((await alex.api.photoRequest(photo, 'card')).uri)).ok).toBe(false);
     const out = signedOut();
+    expect(await kind(out.api.photoRequest(photo, 'card'))).toBe('unauthenticated');
     expect(await answer(out.client.storage.from('photos').download(`${photo}/card.jpg`))).not.toBeNull();
     expect(await kind(out.api.uploadPhoto(LAKE))).not.toBe('ok');
   });
 
   it('US-MEDIA-02: a reader can open it while it is shared, and no longer after', async () => {
     await alex.api.shareStory(story, robin.email);
-    const url = await link(robin.api, photo);
-    expect((await get(url)).ok).toBe(true);
-    // The stated lifetime of a link: 5 minutes.
-    const token = JSON.parse(Buffer.from(new URL(url).searchParams.get('token')!.split('.')[1], 'base64url').toString()) as { exp: number; iat: number };
-    expect(token.exp - token.iat).toBe(300);
+    const before = await robin.api.photoRequest(photo, 'card');
+    expect((await ask(before)).ok).toBe(true);
     await alex.api.unshareStory(story, robin.selfId);
+    expect((await ask(before)).ok).toBe(false);
     expect(await opens(robin, photo)).toBe(false);
     expect(await opens(alex, photo)).toBe(true);
+  });
+
+  it('US-MEDIA-02: nobody who can open it can make a link that would outlast that', async () => {
+    await alex.api.shareStory(story, robin.email);
+    const path = `${photo}/card.jpg`;
+    const YEAR = 365 * 24 * 60 * 60;
+    for (const u of [robin, sam, alex]) {
+      expect(await opens(u, photo)).toBe(true);
+      expect((await files(u).createSignedUrl(path, YEAR)).data).toBeNull();
+      expect((await files(u).createSignedUrl(path, 1)).data).toBeNull();
+      expect((await files(u).createSignedUrls([path], YEAR)).data?.map((d) => d.signedUrl || null)).toEqual([null]);
+      expect((await files(u).copy(path, `${nobody()}/card.jpg`)).error).not.toBeNull();
+      expect((await files(u).list(photo)).data).toEqual([]);
+    }
+    await alex.api.unshareStory(story, robin.selfId);
   });
 
   it('US-MEDIA-02: nobody can change or remove a file, whoever uploaded it included', async () => {
@@ -169,7 +188,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
       await files(u).remove([path]);
       expect(await storedFiles(photo)).toEqual(['card.jpg', 'full.jpg']);
     }
-    expect(await isLake(await link(alex.api, photo))).toBe(true);
+    expect(await isLake(alex, photo)).toBe(true);
   });
 
   it('US-MEDIA-02: an upload prepared before saving can’t swap the picture after', async () => {
@@ -202,7 +221,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
     });
     await finish.arrayBuffer();
     expect(finish.ok).toBe(false);
-    expect(await isLake(await link(sam.api, id, 'full'))).toBe(true);
+    expect(await isLake(sam, id, 'full')).toBe(true);
   });
 
   it('US-MEDIA-02: Sam can open it, but not put it in his own story or use a photo Alex hasn’t saved', async () => {
@@ -224,7 +243,7 @@ describe('US-MEDIA-02: only those who can open the story can open its photos', (
     const other = signedOut();
     expect((await other.client.auth.signInWithPassword({ email: robin.email, password })).error).toBeNull();
     expect(await opens(robin, photo)).toBe(true);
-    expect(await link(other.api, photo)).toBeUndefined();
+    expect((await open(other.api, photo)).ok).toBe(false);
     expect(await kind(other.api.uploadPhoto(LAKE))).toBe('forbidden');
     const add = (u: Pick<User, 'client'>) => files(u).upload(`${half.data}/card.jpg`, jpeg(), { contentType: 'image/jpeg' });
     expect((await add(other)).error).not.toBeNull();
@@ -280,23 +299,44 @@ describe('US-MEDIA-03: photos follow the story’s versions', () => {
 });
 
 describe('US-DELETE-13: erasing a story erases its photos', () => {
-  it('US-DELETE-13: at once when nobody else looks after anyone in it, files and old links included', async () => {
+  it('US-DELETE-13: at once when nobody else looks after anyone in it, files included', async () => {
     const june = await alex.api.createProfile({ name: 'June Tester' });
     const photo = await upload(alex);
     const id = await alex.api.createStory(draft(alex.selfId, `${tok('June', june)} sang.`, { photos: one(photo) }));
     await alex.api.shareStory(id, robin.email);
-    const old = await link(robin.api, photo);
+    const old = await robin.api.photoRequest(photo, 'card');
+    expect((await ask(old)).ok).toBe(true);
     await alex.api.deleteStory(id);
     expect((await alex.api.getStory(id)).photos).toEqual([]);
     expect(await opens(robin, photo)).toBe(false);
     expect(await opens(alex, photo)).toBe(true); // through History
     expect(await alex.api.purgeStory(id)).toEqual({ erasesAt: null });
     expect(await opens(alex, photo)).toBe(false);
+    expect((await ask(old)).ok).toBe(false);
     expect(await storedFiles(photo)).toEqual(['card.jpg', 'full.jpg']);
     expect(sweep()).toBeGreaterThanOrEqual(2);
     expect(await gone(photo)).toBe(true);
-    expect((await get(old)).ok).toBe(false);
   });
+
+  it('US-DELETE-13: a key that stopped working is noticed in the database log, and the files go once it is right', async () => {
+    const photo = await upload(alex);
+    const june = await alex.api.createProfile({ name: 'June Tester' });
+    const id = await alex.api.createStory(draft(alex.selfId, `${tok('June', june)} danced.`, { photos: one(photo) }));
+    await alex.api.deleteStory(id);
+    await alex.api.purgeStory(id);
+    const warned = await withWrongPhotoKey(async () => {
+      for (let n = 0; n < 20; n++) {
+        const { warning } = sweepAndListen();
+        if (warning) return warning;
+        await sleep(1000);
+      }
+      return '';
+    });
+    expect(warned).toMatch(/Photo files are not being erased: \d+ \(.*40[013].*\) asked for before are still there/);
+    expect(await storedFiles(photo)).toEqual(['card.jpg', 'full.jpg']);
+    sweep();
+    expect(await gone(photo)).toBe(true);
+  }, 60_000);
 
   it('US-DELETE-13: after the 30 days when someone else does', async () => {
     const photo = await upload(alex);

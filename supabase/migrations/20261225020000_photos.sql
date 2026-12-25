@@ -8,6 +8,8 @@
 -- * Bucket "photos" is private. Files: <photo id>/card.jpg, <photo id>/full.jpg.
 --   The app may add a file only for a photo it just started, may read one only
 --   while api.can_read_photo says so, and may never change or delete one.
+--   It may not make signed links: those would work for as long as the caller
+--   asked, whatever changed since.
 -- * The people in a story can open the photos of the versions they may see
 --   (app.can_see_version, SEC-5), a reader only those it shows today.
 -- * app.sweep_photos (pg_cron, every 5 minutes) removes files whose photo row
@@ -37,6 +39,23 @@ create unique index photos_one_face on app.photos (profile_id) where profile_id 
 create index photos_by_story on app.photos (story_id) where story_id is not null;
 create index photos_by_maker on app.photos (made_by, created_at);
 alter table app.photos enable row level security;
+
+-- When each photo was started, for the limit per hour. Kept apart from
+-- app.photos, where replacing a face or erasing a story takes rows away.
+create table app.photo_starts (
+  account_id uuid not null references app.accounts (id) on delete cascade,
+  started_at timestamptz not null default now()
+);
+create index photo_starts_by_account on app.photo_starts (account_id, started_at);
+alter table app.photo_starts enable row level security;
+
+-- Leftover files the sweep has asked Storage to erase, until they are gone.
+create table app.photo_files_asked (
+  name text primary key,
+  request_id bigint not null,
+  asked_at timestamptz not null default now()
+);
+alter table app.photo_files_asked enable row level security;
 
 create table app.story_version_photos (
   version_id uuid not null references app.story_versions (id) on delete cascade,
@@ -189,9 +208,11 @@ begin
     perform app.invalid('That photo couldn''t be read. Try another one.');
   end if;
   perform pg_advisory_xact_lock(hashtextextended('photo:' || me::text, 0));
-  if (select count(*) from app.photos where made_by = me and created_at > now() - interval '1 hour') >= 60 then
+  delete from app.photo_starts where account_id = me and started_at <= now() - interval '1 hour';
+  if (select count(*) from app.photo_starts where account_id = me) >= 60 then
     perform app.invalid('That''s a lot of photos at once. Wait an hour, then add more.');
   end if;
+  insert into app.photo_starts (account_id) values (me);
   insert into app.photos (made_by, width, height) values (me, p_width, p_height) returning id into pid;
   return pid;
 end $$;
@@ -675,6 +696,11 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- Private bucket and its two policies. No update or delete policy: a saved
 -- photo can't be swapped, and only the sweep removes files.
+--
+-- Reading is only for opening the file itself (GET /object/authenticated/...),
+-- which asks the policy every time. Making a signed link asks once, takes any
+-- lifetime the caller names, and then works for anyone; so it is refused, as is
+-- everything else that reads, such as listing and copying.
 -- ---------------------------------------------------------------------------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -683,7 +709,7 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
   allowed_mime_types = excluded.allowed_mime_types;
 
 create policy photos_read on storage.objects for select to authenticated
-  using (bucket_id = 'photos' and api.can_read_photo(name));
+  using (bucket_id = 'photos' and storage.allow_only_operation('object.get_authenticated') and api.can_read_photo(name));
 create policy photos_add on storage.objects for insert to authenticated
   with check (bucket_id = 'photos' and api.can_add_photo(name));
 
@@ -703,15 +729,32 @@ end $$;
 create trigger accounts_release_photos before delete on app.accounts
   for each row execute function app.accounts_release_photos();
 
+-- Files the sweep asked for that are still there, though Storage answered or a
+-- minute went by: how many, and what it answered. Null when there are none.
+create function app.photo_files_kept() returns text
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return (
+    select count(*) || ' (' || string_agg(distinct coalesce(r.status_code::text, r.error_msg, 'no answer'), ', ') || ')'
+    from app.photo_files_asked a
+    join storage.objects o on o.bucket_id = 'photos' and o.name = a.name
+    left join net._http_response r on r.id = a.request_id
+    where r.id is not null or a.asked_at < now() - interval '1 minute'
+    having count(*) > 0);
+end $$;
+
 -- Files are deleted through the Storage API (deleting the row in SQL would
 -- leave the file behind). A file whose photo is gone is asked for again every
--- run until it is gone. Returns how many were asked for, or -1 when it can't
+-- run until it is gone, and one that stayed after the last time is warned about:
+-- the key may have been changed. Picked at random, so files that can't be erased
+-- never keep the others waiting. Returns how many were asked for, or -1 when it can't
 -- ask: the two secrets (supabase/scripts/photo-keys.sh) or pg_net are missing.
 create function app.sweep_photos() returns int
 language plpgsql security definer set search_path = '' as $$
 declare
   base text;
   key text;
+  kept text;
   f record;
   n int := 0;
 begin
@@ -728,16 +771,23 @@ begin
     raise warning 'Photo files are not being erased: set photos_api_url and photos_service_key in Vault, and turn on pg_net.';
     return -1;
   end if;
+  kept := app.photo_files_kept();
+  if kept is not null then
+    raise warning 'Photo files are not being erased: % asked for before are still there. Check photos_api_url and photos_service_key in Vault.', kept;
+  end if;
+  delete from app.photo_files_asked a
+  where not exists (select 1 from storage.objects o where o.bucket_id = 'photos' and o.name = a.name);
   for f in
     select o.name from storage.objects o
     where o.bucket_id = 'photos'
       and not exists (select 1 from app.photos p where p.id::text = split_part(o.name, '/', 1))
-    order by random() limit 200
+    order by random() limit 1000
   loop
-    perform net.http_delete(
+    insert into app.photo_files_asked (name, request_id) values (f.name, net.http_delete(
       url := base || '/storage/v1/object/photos/' || f.name,
       headers := jsonb_build_object('apikey', key),
-      timeout_milliseconds := 10000);
+      timeout_milliseconds := 10000))
+    on conflict (name) do update set request_id = excluded.request_id, asked_at = excluded.asked_at;
     n := n + 1;
   end loop;
   return n;

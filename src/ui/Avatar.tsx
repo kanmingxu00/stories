@@ -50,10 +50,11 @@ export function Avatar({ name, size = 40, photo }: { name: string; size?: Avatar
 
 /** Drawn over the initials, so they show through until it is there. */
 function Face({ id }: { id: string }) {
-  const { source, onLoad, onError } = usePhotoUrl(id, 'card');
+  const { source, attempt, onLoad, onError } = usePhotoUrl(id, 'card');
   if (!source) return null;
   return (
     <Image
+      key={attempt}
       testID="avatar-photo"
       source={source}
       cachePolicy="memory"

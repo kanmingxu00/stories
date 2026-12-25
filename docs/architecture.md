@@ -18,7 +18,7 @@ Key invariants:
 - Distinguish author deletion, removal from profile, tag objection, and archive retention.
 
 ## Media and costs
-Use object storage, thumbnails, compressed images, signed URLs for private media; avoid unlimited video. Database stores metadata, not media blobs. Start on low-cost/free plans but don't promise fixed costs. Monitor egress, operations, storage and active users.
+Use object storage, thumbnails, compressed images, an access check on every read of private media; avoid unlimited video. Database stores metadata, not media blobs. Start on low-cost/free plans but don't promise fixed costs. Monitor egress, operations, storage and active users.
 
 ## Durability
 Document backups, restore drills, offsite copies, retention policies, deletion compliance and user exports. No infrastructure can guarantee perpetual storage.
@@ -40,8 +40,9 @@ iPhone app ──> StoriesApi (src/api/contract.ts) ──> Supabase implementat
   - A photo has two files, made on the phone and stripped of place, time and everything but the picture (`src/photos/`): `card.jpg` (1080 px) and `full.jpg` (2048 px). The server checks type (JPEG as declared), size (3 MB) and count, not what is inside: only the app strips metadata.
   - `api.start_photo` gives an id, the app uploads within the hour, and saving a story or a face with that id makes it visible. Until then nobody can open it. A photo belongs to one story, or one page, for good: seeing it never lets anyone use it elsewhere.
   - The people in a story can open the photos of the versions they may see in History; a reader only those the story shows now.
-  - The app opens photos with signed links that work for **5 minutes**. When someone loses access they get no new link, but one made just before works until it runs out. Pictures are cached in memory only.
-  - `app.sweep_photos()` (pg_cron, every 5 minutes) deletes files whose photo is gone, whatever removed it, and photos never saved within a day. It calls the Storage API through pg_net with a key kept in Vault (`supabase/scripts/photo-keys.sh` for local stacks). Without the key access still ends at once, but files stay and the database log says so.
+  - The app asks for the file itself (`/object/authenticated/…`) with the account's own sign-in, and Storage asks `api.can_read_photo` **every time**, so access ends at once for everyone. **No account can make a signed link**: whoever makes one names its lifetime, and it then works for anyone who has it. The read policy allows only that one kind of request (`storage.allow_only_operation`), so signing, listing and copying are refused. A picture already downloaded can't be taken back; the app caches pictures in memory only.
+  - An account can start 60 photos an hour. Replaced and erased ones count too (`app.photo_starts`).
+  - `app.sweep_photos()` (pg_cron, every 5 minutes) deletes files whose photo is gone, whatever removed it, and photos never saved within a day. It calls the Storage API through pg_net with a key kept in Vault (`supabase/scripts/photo-keys.sh` for local stacks). It asks for up to 1,000 files a run. Without the key, or when files it asked for are still there on the next run (a key that was changed, say), access has still ended at once, but the files stay and the database log has a warning that says so.
 - **Stateless and horizontally scalable.** No server sessions; PostgREST instances scale out; the database is the only state. Reads use keyset (cursor) pagination over indexed keys (`stories(created_at,id)`, `stories(occurred_sort,id)`, `story_people(profile_id,story_id)`, `profile_access(account_id,profile_id)`), capped at 50 per page.
 - **Denormalised for reads.** `stories` carries current state (`occurred_sort`, `is_deleted`, `current_version`); `story_people` holds the current involved set so visibility and timelines are index lookups. Versions stay append-only.
 - **Concurrency.** Story mutations lock the story row; ownership transfer locks the profile's grants. A partial unique index enforces one owner per profile.

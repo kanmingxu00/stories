@@ -45,7 +45,7 @@ export function Photo({
 }) {
   const t = useTheme();
   const roomy = useStacked();
-  const { source, state, onLoad, onError, retry } = usePhotoUrl(photo.id, size);
+  const { source, state, attempt, onLoad, onError, retry } = usePhotoUrl(photo.id, size);
   const failed = state === 'failed';
   const label = photoLabel(photo, index, total);
   const shape = photo.width / photo.height;
@@ -75,6 +75,7 @@ export function Photo({
 
   const picture = source ? (
     <Image
+      key={attempt}
       source={source}
       // In memory only, so a photo someone can no longer open doesn't stay on their phone.
       cachePolicy="memory"

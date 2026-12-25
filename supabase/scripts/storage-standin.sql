@@ -44,3 +44,10 @@ grant all on storage.buckets, storage.objects to postgres, anon, authenticated, 
 alter table storage.buckets owner to supabase_storage_admin;
 alter table storage.objects owner to supabase_storage_admin;
 alter function storage.protect_delete() owner to supabase_storage_admin;
+-- Each request says what it is ("storage.object.sign"); policies may ask.
+create function storage.operation() returns text language sql stable as $$ select current_setting('storage.operation', true) $$;
+create function storage.allow_only_operation(expected_operation text) returns boolean language sql stable as $$
+  select coalesce(regexp_replace(storage.operation(), '^storage\.', '') = regexp_replace(expected_operation, '^storage\.', ''), false)
+$$;
+alter function storage.operation() owner to supabase_storage_admin;
+alter function storage.allow_only_operation(text) owner to supabase_storage_admin;

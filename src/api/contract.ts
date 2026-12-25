@@ -24,6 +24,8 @@ export type Photo = { id: string; caption: string; width: number; height: number
 export type PhotoSize = 'card' | 'full';
 /** Files ready to upload: JPEG, no metadata (src/photos/prepare.ts). full: null for a face. */
 export type PhotoFiles = { width: number; height: number; card: ArrayBuffer; full: ArrayBuffer | null };
+/** What to ask for, and with which headers, to open a photo's file. The headers are the account's own sign-in: never share or store them. */
+export type PhotoRequest = { uri: string; headers: Record<string, string> };
 
 export type ProfileSummary = {
   id: string;
@@ -39,7 +41,7 @@ export type ProfileSummary = {
   isRemembered?: boolean;
   /** The year they died, if the owner gave one. */
   passedYear?: number | null;
-  /** The page's photo (US-SELF-04): a photo id for photoUrls. */
+  /** The page's photo (US-SELF-04): a photo id for photoRequest. */
   face?: string | null;
 };
 
@@ -396,8 +398,12 @@ export interface StoriesApi {
 
   /** Uploads one photo; nobody can see it until it is saved with a story or as a face. Returns its id. */
   uploadPhoto(files: PhotoFiles): Promise<string>;
-  /** Links that work for 5 minutes, keyed `${id}/${size}`. A photo you can't open is simply missing. */
-  photoUrls(wanted: { id: string; size: PhotoSize }[]): Promise<Record<string, string>>;
+  /**
+   * How to open a photo's file, good for at least a minute. The server decides
+   * when the file is asked for, every time: it refuses a photo you can't open
+   * exactly like one that never existed.
+   */
+  photoRequest(id: string, size: PhotoSize): Promise<PhotoRequest>;
   /** Owner or helper: the page's photo. null removes it. The old one is erased. */
   setFace(profileId: string, photoId: string | null): Promise<void>;
 
