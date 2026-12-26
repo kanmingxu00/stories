@@ -4,6 +4,13 @@
 # isn't focused yet.
 appId: host.exp.Exponent
 ---
+# In the composer, put the keyboard away first, like a person would: Maestro
+# takes a field peeking out from under the bar for a visible one and taps the bar.
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: dismiss_composer_keyboard.yaml
 # At large text sizes the field can be below the fold, and a field that is
 # only just "visible" can sit under the floating tab bar, so centre it.
 - runFlow:

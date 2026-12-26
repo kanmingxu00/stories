@@ -35,6 +35,14 @@ function NameEditor({ onClose }: { onClose: () => void }) {
   const page = profiles.data?.find((p) => p.isSelf)?.name;
   return (
     <Card>
+      {/* Above the field: whatever is under it is behind the keyboard. */}
+      {page === undefined ? null : (
+        <Text variant="caption" muted>
+          {page === me.displayName
+            ? 'Others see this name. Your page will use it too.'
+            : `Others see this when you share a story or help with a page. Your page is called ${page}. You can change that on your page.`}
+        </Text>
+      )}
       <Field
         testID="my-name"
         label="Your name"
@@ -52,13 +60,6 @@ function NameEditor({ onClose }: { onClose: () => void }) {
         editable={!change.isPending}
         onSubmitEditing={save}
       />
-      {page === undefined ? null : (
-        <Text variant="caption" muted>
-          {page === me.displayName
-            ? 'Others see this name. Your page will use it too.'
-            : `Others see this when you share a story or help with a page. Your page is called ${page}. You can change that on your page.`}
-        </Text>
-      )}
       {change.error ? <Announced color="danger">{change.error.message}</Announced> : null}
       <Row stack>
         <Button

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { ActionSheetIOS } from 'react-native';
+import { ActionSheetIOS, StyleSheet } from 'react-native';
 
 import type { DeletedStory, LiveStory, ProfileSummary, StoryVersion } from '@/api/contract';
 import EditStoryScreen from '@/app/story/[id]/edit';
@@ -14,6 +14,11 @@ import { Memories, memorySavedText } from '@/ui/Memories';
 // a memory answers the original, and editing one needs no mention
 // (access/F3, merge/C1, merge/C2, ux/F1, ux/F5, ux/F6).
 
+const mockScale = { current: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 3, fontScale: mockScale.current }),
+}));
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockDismissTo = jest.fn();
@@ -205,6 +210,14 @@ describe('US-MEMORY-04 who sees a memory', () => {
     const line = "You, Kim and whoever looks after Walter Rivera's page can see this.";
     expect(screen.getByText(line)).toBeTruthy();
     expect(screen.getByRole('button').props.accessibilityLabel).toBe(`Memory from you: I remember the water on the stairs. ${line}`);
+  });
+
+  it.each([[1, 'row'], [3.5, 'column']])('US-A11Y-01: at text size %s the face and the name make a %s', async (scale, direction) => {
+    mockScale.current = scale;
+    mockMemoryList.current = [priyasMemory];
+    await render(<Memories storyId="s-root" />);
+    mockScale.current = 1;
+    expect(StyleSheet.flatten(screen.getByText('You').parent!.props.style).flexDirection).toBe(direction);
   });
 
   it('US-MEMORY-02: the list keeps the order it was given, says who told each one, and shows no counts', async () => {

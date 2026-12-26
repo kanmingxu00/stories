@@ -17,7 +17,10 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi }) }));
-jest.mock('@/ui/saveFile', () => ({ forgetFile: (uri: string) => mockForget(uri) }));
+jest.mock('@/ui/saveFile', () => ({
+  forgetFile: (uri: string) => mockForget(uri),
+  nameFile: (uri: string, name: string) => uri.replace(/[^/]+$/, name),
+}));
 jest.mock('@/photos/photoData', () => ({ photoData: (...args: unknown[]) => mockPhotoData(...args) }));
 jest.mock('expo-print', () => ({ printToFileAsync: jest.fn(), printAsync: jest.fn() }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
@@ -88,12 +91,26 @@ describe('US-EXPORT-03: a person’s book', () => {
     expect(html()).toContain('<h2>Story 45</h2>');
   });
 
+  it('US-EXPORT-03: has margins (iPhone ignores the ones in the page itself)', async () => {
+    stories(story(1));
+    await open();
+    await make();
+    expect(print.mock.calls[0][0].margins).toEqual({ top: 62, bottom: 62, left: 57, right: 57 });
+  });
+
+  it('US-EXPORT-03: the cover is one page: its last height is a fixed one', async () => {
+    stories(story(1));
+    await open();
+    await make();
+    expect([...html().split('<body')[0].matchAll(/\.cover \{ height: (\w+)/g)].at(-1)?.[1]).toBe('620px');
+  });
+
   it('is handed over as a PDF, and not kept on the phone', async () => {
     stories(story(1));
     await open();
     await make();
-    expect(share).toHaveBeenCalledWith('file:///cache/Print/a.pdf', expect.objectContaining({ UTI: 'com.adobe.pdf' }));
-    expect(mockForget).toHaveBeenCalledWith('file:///cache/Print/a.pdf');
+    expect(share).toHaveBeenCalledWith("file:///cache/Print/Walter Rivera's stories.pdf", expect.objectContaining({ UTI: 'com.adobe.pdf' }));
+    expect(mockForget).toHaveBeenCalledWith("file:///cache/Print/Walter Rivera's stories.pdf");
     expect(mockForget.mock.invocationCallOrder[0]).toBeGreaterThan(share.mock.invocationCallOrder[0]);
     expect(mockPhotoData).not.toHaveBeenCalled();
   });
@@ -103,7 +120,7 @@ describe('US-EXPORT-03: a person’s book', () => {
     stories(story(1));
     await open();
     await make();
-    expect(mockForget).toHaveBeenCalledWith('file:///cache/Print/a.pdf');
+    expect(mockForget).toHaveBeenCalledWith("file:///cache/Print/Walter Rivera's stories.pdf");
     expect(screen.getByText("Couldn't make the book. Please try again.")).toBeOnTheScreen();
   });
 });

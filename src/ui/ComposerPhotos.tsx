@@ -144,13 +144,11 @@ export function ComposerPhotos({
   photos: { photos, getting, trouble, tookOff, describe, remove, stopWaiting },
   disabled,
   onAdd,
-  inputAccessoryViewID,
 }: {
   photos: ReturnType<typeof useComposerPhotos>;
   /** While saving: what is uploaded is what is saved. */
   disabled: boolean;
   onAdd: () => void;
-  inputAccessoryViewID: string;
 }) {
   const stacked = useStacked();
   const some = photos.length > 0;
@@ -176,7 +174,6 @@ export function ComposerPhotos({
               // Wraps like a paragraph, but Return closes the keyboard.
               multiline
               submitBehavior="blurAndSubmit"
-              inputAccessoryViewID={inputAccessoryViewID}
               style={[type.ui, { minHeight: 52 }]}
             />
             <View style={{ alignItems: 'flex-start' }}>

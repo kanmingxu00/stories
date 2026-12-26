@@ -16,9 +16,13 @@ import { photoData } from '@/photos/photoData';
 import { Announced } from '@/ui/Announced';
 import { Button, Card, EmptyState, Screen, Text } from '@/ui/components';
 import { CantOpen } from '@/ui/ErrorState';
-import { forgetFile } from '@/ui/saveFile';
+import { forgetFile, nameFile } from '@/ui/saveFile';
 import { space } from '@/ui/theme';
 
+/** In points (22 and 20 mm). expo-print on iPhone takes no notice of the page's own @page rule. */
+const MARGINS = { top: 62, bottom: 62, left: 57, right: 57 };
+/** On iPhone 90vh is taller than a page, which split the cover over two. This fits Letter and A4 inside those margins. */
+const COVER = '<style>.cover { height: 620px; }</style></head>';
 const STORIES_FAILED = "Couldn't get the latest stories, so the book isn't made yet. Check your connection and try again.";
 const PHOTOS_FAILED = "Some photos didn't load, so the book isn't made yet. Check your connection and try again.";
 const BOOK_FAILED = "Couldn't make the book. Please try again.";
@@ -134,7 +138,8 @@ export default function BookScreen() {
           }),
         })),
       });
-      file = (await Print.printToFileAsync({ html })).uri;
+      file = (await Print.printToFileAsync({ html: html.replace('</head>', () => COVER), margins: MARGINS })).uri;
+      file = nameFile(file, `${name.replace(/[/:\\]/g, '-')}'s stories.pdf`);
       const canShare = await Sharing.isAvailableAsync();
       if (closed.aborted) return;
       if (canShare) {

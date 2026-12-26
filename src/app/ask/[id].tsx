@@ -75,7 +75,7 @@ export default function AskScreen() {
       ) : null}
       {ask.isSuccess ? (
         <>
-          <Text>Sent. You’ll see their answer under You.</Text>
+          <Text>Sent. You&apos;ll see their answer under You.</Text>
           <Button testID="ask-done" label="Done" onPress={() => router.back()} />
         </>
       ) : (

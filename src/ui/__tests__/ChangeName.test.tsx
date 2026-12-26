@@ -61,6 +61,13 @@ describe('US-SELF-03: change your name', () => {
     expect(screen.queryByText(/Others see this/)).toBeNull();
   });
 
+  it('US-SELF-03: says it above the field, where the keyboard never covers it', async () => {
+    await open();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('Others see this name')).toBeGreaterThan(-1);
+    expect(json.indexOf('Others see this name')).toBeLessThan(json.indexOf('"my-name"'));
+  });
+
   it.each(['the button', 'Done on the keyboard'])('US-SELF-03: saves with %s, closes and says so', async (how) => {
     await open();
     await fireEvent.changeText(field(), ' Alexandra Rivera ');

@@ -64,14 +64,11 @@ export function OccurredPicker({
   value,
   onChange,
   onIncomplete,
-  inputAccessoryViewID,
 }: {
   value: OccurredDate | null;
   onChange: (next: OccurredDate | null) => void;
   /** Told when `value` isn't what the fields show, with the sentence that says what to finish. */
   onIncomplete?: (incomplete: boolean, message?: string) => void;
-  /** The keyboard bar for Year and Day: a number pad has no other way to close. */
-  inputAccessoryViewID?: string;
 }) {
   const [yearText, setYearText] = useState(value ? String(value.from.year) : '');
   const [dayText, setDayText] = useState(value?.from.day ? String(value.from.day) : '');
@@ -204,7 +201,6 @@ export function OccurredPicker({
             onFocus={() => setLeftYear(false)}
             onBlur={() => setLeftYear(true)}
             error={yearUnfinished && leftYear ? INCOMPLETE_YEAR : undefined}
-            inputAccessoryViewID={inputAccessoryViewID}
             keyboardType="number-pad"
             maxLength={4}
             autoFocus={open}
@@ -215,11 +211,11 @@ export function OccurredPicker({
           <View style={{ width: 96 }}>
             <Field
               label="Day"
+              testID="occurred-day"
               value={dayText}
               onChangeText={setDay}
               onFocus={() => setLeftDay(false)}
               onBlur={() => setLeftDay(true)}
-              inputAccessoryViewID={inputAccessoryViewID}
               keyboardType="number-pad"
               maxLength={2}
             />

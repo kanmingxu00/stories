@@ -143,7 +143,8 @@ function Sheet({ title, typed, story, people, hidden, onRetry, onChoose, onCreat
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.background }}>
+    // React tells the screen behind a sheet about its fields too, and that one mustn't move for them.
+    <View style={{ flex: 1, backgroundColor: t.background }} onFocus={(e) => e.stopPropagation()}>
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm, alignItems: 'flex-start' }}>
         <Button testID="picker-cancel" kind="ghost" small align="start" label="Cancel" maxFontSizeMultiplier={1.5} onPress={onClose} />
       </View>

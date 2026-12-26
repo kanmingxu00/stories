@@ -117,8 +117,7 @@ name: Stories tour
     env:
       ID: story-title
 - inputText: "Fishing at the lake"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -149,8 +148,7 @@ name: Stories tour
     env:
       ID: story-title
 - inputText: "Saturday biscuits"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-change"
@@ -167,8 +165,7 @@ name: Stories tour
       ID: occurred-year
 - eraseText: 4
 - inputText: "1960"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -207,6 +204,11 @@ name: Stories tour
 
 # --- 06 Editing and history ---------------------------------------------------
 - startRecording: e2e/artifacts/06-editing-and-history
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake\\..*"
+    visibilityPercentage: 60
+    centerElement: true
+    timeout: 20000
 - tapOn: "Story: Fishing at the lake\\..*"
 - runFlow:
     file: common/story_menu.yaml
@@ -218,8 +220,7 @@ name: Stories tour
       ID: story-title
 - eraseText: 30
 - inputText: "The fishing trip"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -250,6 +251,11 @@ name: Stories tour
     env:
       ROUTE: /
       TAB: Home
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake\\..*"
+    visibilityPercentage: 60
+    centerElement: true
+    timeout: 20000
 - tapOn: "Story: Fishing at the lake\\..*"
 - tapOn:
     id: "story-share"
@@ -284,6 +290,11 @@ name: Stories tour
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
 - assertNotVisible: "Story: Saturday biscuits\\..*"
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake\\..*"
+    visibilityPercentage: 60
+    centerElement: true
+    timeout: 20000
 - tapOn: "Story: Fishing at the lake\\..*"
 - extendedWaitUntil:
     visible: "Alex.* shared this with you\\."
@@ -367,6 +378,11 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
     timeout: 15000
+- scrollUntilVisible:
+    element: "Story: Saturday biscuits\\..*"
+    visibilityPercentage: 60
+    centerElement: true
+    timeout: 20000
 - tapOn: "Story: Saturday biscuits\\..*"
 - runFlow:
     file: common/story_menu.yaml
@@ -394,6 +410,11 @@ name: Stories tour
 - extendedWaitUntil:
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
+- scrollUntilVisible:
+    element: "Story: Fishing at the lake\\..*"
+    visibilityPercentage: 60
+    centerElement: true
+    timeout: 20000
 - tapOn: "Story: Fishing at the lake\\..*"
 # Rhea has no nickname for Dad, so she sees his real name.
 - tapOn: "Ask about Walter Rivera"

@@ -33,8 +33,17 @@ name: Invite link and code
     env:
       ID: email
 - inputText: ${NEW_EMAIL}
-- tapOn:
-    id: "send-code"
+# Return sends it. At large text the button is under the keyboard, and Maestro
+# may tap it just as the keyboard comes back.
+- pressKey: Enter
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Email me a code"
+    commands:
+      - tapOn:
+          id: "send-code"
+          optional: true
 - extendedWaitUntil:
     visible: "We sent a 6-digit code.*"
     timeout: 15000
@@ -117,8 +126,7 @@ name: Invite link and code
     env:
       ID: story-title
 - inputText: "The swim"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

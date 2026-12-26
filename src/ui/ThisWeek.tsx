@@ -255,6 +255,7 @@ function WeekQuestion({
                   testID="week-question-another"
                   kind="ghost"
                   small
+                  align="start"
                   label="Another question"
                   onPress={() => {
                     turned.current = true;

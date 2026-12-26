@@ -40,7 +40,7 @@ export default function HistoryScreen() {
 
   const versions = history.data;
   const currentId = versions[0]?.id;
-  const who = (mine: boolean, name: string | null) => (mine ? 'You' : (name ?? 'Someone'));
+  const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
 
   return (
     <Screen subtitle="Every change is kept. Restoring copies an old version forward.">

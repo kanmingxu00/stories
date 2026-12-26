@@ -5,11 +5,11 @@ import { ActivityIndicator, TextInput, View } from 'react-native';
 import type { Story } from '@/api/contract';
 import { keys, useProfiles, useSearchStoriesPage } from '@/api/hooks';
 import { toPlainText } from '@/domain/mentions';
-import { Button, EmptyState, Screen, SectionHeader, Text } from '@/ui/components';
+import { Button, EmptyState, LineInput, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { PeopleSection, PersonRow } from '@/ui/PersonRow';
 import { StoryCard } from '@/ui/story';
-import { radius, space, type, useTheme } from '@/ui/theme';
+import { radius, space, useTheme } from '@/ui/theme';
 import { useRefresh } from '@/ui/useRefresh';
 
 /**
@@ -165,7 +165,7 @@ export default function SearchScreen() {
       tab
       title="Search"
       onRefresh={() => Promise.all([profiles.refetch(), refetchStories.current?.(), refresh(keys.photo())])}>
-      <TextInput
+      <LineInput
         ref={field}
         testID="search-field"
         value={query}
@@ -173,14 +173,11 @@ export default function SearchScreen() {
         autoFocus={wantsFocus}
         placeholder="Search people and stories"
         accessibilityLabel="Search people and stories"
-        placeholderTextColor={t.textMuted}
         returnKeyType="search"
         autoCorrect={false}
         clearButtonMode="while-editing"
         style={[
           {
-            // No line height: it would push the words to the bottom of the field at large text (VIS-6).
-            fontSize: type.ui.fontSize,
             minHeight: 44,
             borderWidth: 1,
             borderRadius: radius.pill,

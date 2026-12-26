@@ -23,7 +23,6 @@ function Harness({
   onChange: (next: OccurredDate | null) => void;
   initial?: OccurredDate | null;
   onIncomplete?: (incomplete: boolean, message?: string) => void;
-  inputAccessoryViewID?: string;
 }) {
   const [value, setValue] = useState<OccurredDate | null>(initial);
   return (
@@ -285,15 +284,6 @@ describe('US-DATE-01: what the date fields show is what is saved (REL-10)', () =
     await fireEvent.press(screen.getByText('Mar'));
     expect(onChange).toHaveBeenCalled();
     expect(screen.getByTestId('occurred-year').props.value).toBe('20');
-  });
-});
-
-describe('US-COMPOSE-05: the number pad gets the keyboard bar', () => {
-  it('Year and Day carry the bar they are given', async () => {
-    await render(<Harness initial={{ from: { year: 2003, month: 7, day: 12 } }} onChange={jest.fn()} inputAccessoryViewID="bar" />);
-    await fireEvent.press(screen.getByTestId('occurred-change'));
-    expect(screen.getByTestId('occurred-year').props.inputAccessoryViewID).toBe('bar');
-    expect(screen.getByLabelText('Day').props.inputAccessoryViewID).toBe('bar');
   });
 });
 

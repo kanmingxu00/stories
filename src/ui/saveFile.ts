@@ -50,6 +50,19 @@ export async function saveFile(name: string, html: string, isCancelled: () => bo
   }
 }
 
+/** Gives a file the app made the name people will see when they share it. Returns where it is; the old place if it can't be. */
+export function nameFile(uri: string, name: string): string {
+  try {
+    const file = new File(uri);
+    // One left behind when the app was closed while sharing would be in the way.
+    remove(new File(file.parentDirectory, name));
+    file.rename(name);
+    return file.uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** Removes a file the app made for sharing, such as a printed book. */
 export function forgetFile(uri: string): void {
   remove(new File(uri));

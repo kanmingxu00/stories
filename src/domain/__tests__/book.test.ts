@@ -14,7 +14,7 @@ describe('bookHtml', () => {
     expect(html).toContain('<p>1 story</p>');
     expect(html).toContain('<h2>The boat</h2>');
     expect(html).toContain('1974 · Told by Alex Rivera');
-    expect(html).toContain('<p>Dad rowed out.</p><p>He came back at dusk.</p>');
+    expect(html).toContain('<p>Dad rowed out.</p></div><p>He came back at dusk.</p>');
     expect(html).not.toContain('(p:p1)');
   });
 
@@ -135,6 +135,16 @@ describe('US-MEDIA-01: photos in the book', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toContain('alt="The lake"');
     expect(html.match(/<figcaption>/g)).toHaveLength(2);
+  });
+
+  it('US-EXPORT-01: keeps the heading with the first photo, or the first words, when a story is too tall for a page', () => {
+    const start = (html: string) => /<div class="start">(.*?<\/div>.*?)<\/div>/.exec(html)?.[1];
+    expect(withPhotos([])).toMatch(/\.start \{ page-break-inside: avoid; \}/);
+    expect(start(withPhotos([{ src: src('one'), caption: '' }]))).toMatch(/<h2>The boat<\/h2>.*Told by.*<\/figure>$/);
+    expect(start(withPhotos([]))).toMatch(/<h2>The boat<\/h2>.*Told by.*<p>Dad rowed out\.<\/p>$/);
+    // A photo that can't be printed leaves the words.
+    expect(start(withPhotos([{ src: 'file:///a.jpg', caption: '' }]))).toMatch(/<p>Dad rowed out\.<\/p>$/);
+    expect(start(bookHtml({ title: 'T', stories: [{ ...story, body: '' }] }))).toMatch(/Told by Alex Rivera<\/div>$/);
   });
 
   it('escapes the words on a photo', () => {

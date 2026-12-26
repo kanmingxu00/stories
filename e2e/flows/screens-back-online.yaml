@@ -19,9 +19,9 @@ name: Stories saved once the signal is back
     file: common/tab.yaml
     env:
       TAB: Home
-# It has no title, so that is what its card is called. screens.sh counts it in
+# It has no title, so its card is called by its first sentence (US-A11Y-02). screens.sh counts it in
 # the database: a second card could be off screen at large text.
 - runFlow:
     file: common/find.yaml
     env:
-      TEXT: "Story: Untitled\\. Told by you.*"
+      TEXT: "Story: She taught me to float before I could swim\\. Told by you.*"
