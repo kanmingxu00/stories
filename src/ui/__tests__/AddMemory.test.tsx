@@ -7,7 +7,7 @@ import CreateScreen from '@/app/(tabs)/create';
 import AddMemoryScreen from '@/app/story/[id]/memory';
 import StoryScreen from '@/app/story/[id]/index';
 import { begin, list, put } from '@/drafts/store';
-import { photosUnsaved } from '@/drafts/unsavedPhotos';
+import { photosUnsaved } from '@/drafts/unsaved';
 import { Memories } from '@/ui/Memories';
 import { StoryComposer } from '@/ui/StoryComposer';
 
@@ -379,7 +379,7 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     await screen.unmount();
     expect(photosUnsaved()).toBe(false);
     await render(<AddMemoryScreen />);
-    expect(await screen.findByText("Here's what you started. Photos aren't kept, so add them again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
   });
 
   it('US-MEDIA-01: leaving asks while the photos chosen are still on their way', async () => {

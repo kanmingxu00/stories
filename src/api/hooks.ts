@@ -146,10 +146,11 @@ function withoutStory(data: unknown, id: string): unknown {
 
 /**
  * The server refused something I read because of who I am to it. When that is
- * a story, its card leaves every list already loaded, at once: with no signal
- * a reload would leave it there (US-AUD-04). What else ended with it only the
- * server knows, so the lists are asked for again too. When it is only a part
- * of a story (its history, its links), the story itself is asked about first.
+ * a story, its card leaves every list already loaded, at once, and so do its
+ * old versions, links and memories: with no signal a reload would leave them
+ * there (US-AUD-04). What else ended with it only the server knows, so the
+ * lists are asked for again too. When it is only a part of a story (its
+ * history, its links), the story itself is asked about first.
  */
 export function letGoOf(client: QueryClient, [what, id, part]: QueryKey): void {
   const again = (queryKey: QueryKey) => void client.invalidateQueries({ queryKey });
@@ -157,9 +158,14 @@ export function letGoOf(client: QueryClient, [what, id, part]: QueryKey): void {
   if (what === 'story' && part === undefined) {
     const isList = ([k, , p]: QueryKey) => k === 'stories' || k === 'book' || (k === 'story' && p === 'memories');
     client.setQueriesData({ predicate: ({ queryKey }) => isList(queryKey) }, (data: unknown) => withoutStory(data, id as string));
+    // Only parts that still show something, so a part refused in turn is not asked for over and over.
+    const isPart = ([k, of, p]: QueryKey) => of === id && (k === 'history' || k === 'audience' || (k === 'story' && p !== undefined));
+    void client.resetQueries({ predicate: ({ queryKey, state }) => state.data !== undefined && isPart(queryKey) });
     return storyKeys().forEach(again);
   }
-  if (what === 'story' || what === 'history' || what === 'audience') void client.refetchQueries({ queryKey: keys.story(id as string), exact: true });
+  // With nothing of the story left, it was refused first.
+  const story = keys.story(id as string);
+  if ((what === 'story' || what === 'history' || what === 'audience') && client.getQueryData(story) !== undefined) void client.refetchQueries({ queryKey: story, exact: true });
 }
 
 // Profile changes can rename people inside stories, and so inside books, too.

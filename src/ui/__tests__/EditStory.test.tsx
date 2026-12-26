@@ -5,7 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 import { ApiError, type LiveStory, type ProfileSummary } from '@/api/contract';
 import EditStoryScreen from '@/app/story/[id]/edit';
 import { begin, list, put, type Draft } from '@/drafts/store';
-import { photosUnsaved } from '@/drafts/unsavedPhotos';
+import { photosUnsaved } from '@/drafts/unsaved';
 
 const mockBack = jest.fn();
 const mockEdit = jest.fn();
@@ -389,7 +389,7 @@ describe('US-MEDIA-03: changing the photos', () => {
     await tap('add-photos');
     await screen.unmount();
     await open();
-    expect(screen.getByText("Here's what you started. Photos aren't kept, so add them again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
   });
 
   it('US-VERSION-02: with the photos as they were, Save just closes', async () => {

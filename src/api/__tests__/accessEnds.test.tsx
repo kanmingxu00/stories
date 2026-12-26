@@ -84,8 +84,8 @@ async function lists() {
       const people = usePeopleInMyStories();
       const memories = useMemories('root');
       useStory('gone');
-      useStoryHistory('gone');
-      useStoryInvites('gone');
+      const history = useStoryHistory('gone');
+      const invites = useStoryInvites('gone');
       useProfile('dad');
       const shown = {
         home: cards(home),
@@ -95,7 +95,7 @@ async function lists() {
         people: people.data?.map((p) => p.storyId),
         memories: memories.data?.map((m) => m.id),
       };
-      return { shown, more: () => Promise.all([home, person, search].map((q) => q.fetchNextPage())) };
+      return { shown, parts: [history, invites].map((q) => q.data), more: () => Promise.all([home, person, search].map((q) => q.fetchNextPage())) };
     },
     {
       wrapper: ({ children }: { children: ReactNode }) => (
@@ -108,7 +108,7 @@ async function lists() {
   await settle();
   await act(async () => void (await result.current.more()));
   await settle();
-  return () => result.current.shown;
+  return Object.assign(() => result.current.shown, { parts: () => result.current.parts });
 }
 const ALL = ['a', 'b', 'gone', 'c'];
 const WITH = { home: ALL, person: ALL, search: ALL, older: 'gone', people: ['gone', 'a'], memories: ['gone', 'm2'] };
@@ -146,6 +146,23 @@ describe('US-AUD-04: access to a story ends', () => {
     api.storyHistory.mockRejectedValue(refuse('not_found'));
     await reload(keys.history('gone'));
     expect(shown()).toEqual(WITHOUT);
+  });
+
+  it('US-AUD-04: its old versions and links go with it at once, and are asked for again only once', async () => {
+    const shown = await lists();
+    expect(shown.parts()).toEqual([[], { open: [], joined: [] }]);
+    // No answer yet: what was on screen goes without one.
+    let refuseHistory: () => void = () => {};
+    api.storyHistory.mockReset().mockReturnValue(new Promise((_, reject) => (refuseHistory = () => reject(refuse('not_found')))));
+    api.storyInvites.mockReset().mockReturnValue(new Promise(() => {}));
+    api.getStory.mockReset().mockRejectedValue(refuse('not_found'));
+    await reload(keys.story('gone'));
+    expect(shown.parts()).toEqual([undefined, undefined]);
+    // Refused too, it doesn't set the story asking again, and so on without end.
+    refuseHistory();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(10_000)));
+    expect(api.getStory).toHaveBeenCalledTimes(1);
+    expect(api.storyHistory).toHaveBeenCalledTimes(1);
   });
 
   it('US-AUD-04: refused only its links, a story that can still be read keeps its card', async () => {

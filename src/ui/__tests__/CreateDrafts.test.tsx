@@ -1,11 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { AccessibilityInfo, Alert, type AlertButton } from 'react-native';
 
 import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import { begin, list, put, type Draft } from '@/drafts/store';
-import { photosUnsaved } from '@/drafts/unsavedPhotos';
+import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 
 // REL-1, NEW-1, US-OFFLINE-02: what was being written is still there after the app was closed.
 
@@ -220,14 +220,46 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     await tap('add-photos');
     await screen.unmount();
     await open();
-    expect(screen.getByText("Here's the story you started. Photos aren't kept, so add them again.")).toBeOnTheScreen();
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
     expect(screen.queryByTestId('photo-caption-1')).toBeNull();
-    // Taken off by the writer: nothing was lost.
+    // Added again: the line has done its work, and doesn't come back when the writer takes the photo off.
+    const spoken = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockClear();
     await tap('add-photos');
+    expect(screen.getByTestId('photo-caption-1')).toBeOnTheScreen();
+    expect(screen.queryByText(/add them again/)).toBeNull();
+    expect(screen.getByText("Here's the story you started.")).toBeOnTheScreen();
     await tap('photo-remove-1');
+    expect(screen.queryByText(/add them again/)).toBeNull();
+    expect(spoken.mock.calls.map(([words]) => words).filter((words) => /you started/.test(words))).toEqual([]);
+    spoken.mockRestore();
+    // Nothing was lost this time.
     await screen.unmount();
     await open();
     expect(screen.getByText("Here's the story you started.")).toBeOnTheScreen();
+    expect(screen.queryByText(/add them again/)).toBeNull();
+  });
+
+  it('US-AUTH-03: words the phone refuses to keep are known, until it keeps them or Write closes', async () => {
+    const setItem = jest.mocked(AsyncStorage.setItem);
+    const works = setItem.getMockImplementation()!;
+    setItem.mockRejectedValue(new Error('full'));
+    await open({ about: 'dad' });
+    const write = async (words: string) => {
+      await fireEvent.changeText(screen.getByTestId('story-body'), words);
+      await act(async () => mockBlur.current?.());
+    };
+    await write('He flew it.');
+    expect(await screen.findByTestId('draft-not-kept')).toBeOnTheScreen();
+    expect(wordsUnsaved()).toBe(true);
+    setItem.mockImplementation(works);
+    await write('He flew it high.');
+    expect(wordsUnsaved()).toBe(false);
+    setItem.mockRejectedValue(new Error('full'));
+    await write('He flew it.');
+    expect(wordsUnsaved()).toBe(true);
+    await screen.unmount();
+    expect(wordsUnsaved()).toBe(false);
+    setItem.mockImplementation(works);
   });
 
   it('US-AUTH-03: photos in Write are known to be unsaved, with no words, until it closes', async () => {

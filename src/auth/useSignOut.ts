@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import { draftOwner, list, pause, resume, wipe } from '@/drafts/store';
-import { photosUnsaved } from '@/drafts/unsavedPhotos';
+import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 
 const UNSAVED = "Stories you've started but not saved will be deleted from this phone.";
 const PHOTOS = "Photos you've added or changed but not saved will be lost.";
@@ -19,9 +19,10 @@ const anyDrafts = (userId: string): Promise<boolean | undefined> =>
  * Signing out, in one place. It works without a signal (REL-5): someone handing
  * the phone over must be signed out. Unfinished stories go with it, but only
  * once the session is gone (US-OFFLINE-02). `askToSignOut` always asks first;
- * `signOut` is for the closing screen, which asks only if there is something
- * to lose. Buttons show "Signing out…" and are disabled while `busy`:
- * with no signal it can take five seconds.
+ * `signOut` is for the closing screen, which asks only if there are drafts: no
+ * story is open behind it (closing the account asked about photos). Buttons
+ * show "Signing out…" and are disabled while `busy`: with no signal it can
+ * take five seconds.
  */
 export function useSignOut(): { askToSignOut: () => Promise<void>; signOut: () => Promise<void>; busy: boolean } {
   const { auth } = useApis();
@@ -46,7 +47,7 @@ export function useSignOut(): { askToSignOut: () => Promise<void>; signOut: () =
   };
 
   const ask = (drafts: boolean) =>
-    Alert.alert('Sign out?', [drafts && UNSAVED, photosUnsaved() && PHOTOS].filter(Boolean).join(' ') || undefined, [
+    Alert.alert('Sign out?', [(drafts || wordsUnsaved()) && UNSAVED, photosUnsaved() && PHOTOS].filter(Boolean).join(' ') || undefined, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, sign out', style: 'destructive', onPress: () => void leave() },
     ]);
@@ -59,8 +60,7 @@ export function useSignOut(): { askToSignOut: () => Promise<void>; signOut: () =
 
   const signOut = async () => {
     const userId = draftOwner();
-    const drafts = Boolean(userId && (await anyDrafts(userId)));
-    if (drafts || photosUnsaved()) ask(drafts);
+    if (userId && (await anyDrafts(userId))) ask(true);
     else await leave();
   };
 

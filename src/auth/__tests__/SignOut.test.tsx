@@ -10,7 +10,7 @@ import { keys } from '@/api/hooks';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { begin, closing, list, put, type Draft } from '@/drafts/store';
-import { useUnsavedPhotos } from '@/drafts/unsavedPhotos';
+import { useUnsavedPhotos, useUnsavedWords } from '@/drafts/unsaved';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -72,6 +72,16 @@ describe('US-AUTH-03: signing out and unfinished stories', () => {
     expect(await asked()).toBe(`${UNSAVED} ${PHOTOS}`);
     await edit.unmount();
     expect(await asked()).toBe(UNSAVED);
+  });
+
+  it('US-AUTH-03: warns about words on screen that the phone refused to keep', async () => {
+    const { result } = await setup();
+    const write = await renderHook(() => useUnsavedWords(true));
+    await act(async () => void (await result.current.askToSignOut()));
+    expect(last().slice(0, 2)).toEqual(['Sign out?', UNSAVED]);
+    await write.unmount();
+    await act(async () => void (await result.current.askToSignOut()));
+    expect(last().slice(0, 2)).toEqual(['Sign out?', undefined]);
   });
 
   it('US-AUTH-03: they go only once the session is gone, and nothing is written in between', async () => {

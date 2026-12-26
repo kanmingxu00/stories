@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { get, isSending, list, put, remove, subscribe, type Draft } from './store';
+import { useUnsavedWords } from './unsaved';
 
 /** What a screen keeps; the store adds the id and the time. */
 export type DraftContent = Omit<Draft, 'v' | 'id' | 'savedAt'>;
@@ -19,6 +20,7 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
   const [initial, setInitial] = useState<Draft | null | undefined>(known);
   /** `kept`: the last write reached the phone. `failed`: the phone refused it. */
   const [state, setState] = useState<'none' | 'kept' | 'failed'>(known ? 'kept' : 'none');
+  useUnsavedWords(state === 'failed');
   /** Not written yet: what to keep, or null for "nothing worth keeping". Undefined: all written. */
   const waiting = useRef<DraftContent | null | undefined>(undefined);
   const since = useRef(0);

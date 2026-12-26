@@ -27,7 +27,7 @@ import {
 } from '@/domain/mentions';
 import { cleanName, composeBody, saysRelation, type AboutPerson } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
-import { useUnsavedPhotos } from '@/drafts/unsavedPhotos';
+import { useUnsavedPhotos } from '@/drafts/unsaved';
 import type { PhotoSource } from '@/photos/usePhotoSource';
 
 import { addPersonError } from './addPerson';
@@ -243,6 +243,9 @@ export function StoryComposer({
   const pictures = useComposerPhotos(initial.photos, { pickPhotos, uploadPhoto });
   useUnsavedPhotos(pictures.unsaved);
   const hasNewPhotos = pictures.photos.some((p) => p.local);
+  /** It had photos when it was last open, and none have been added since. */
+  const [photosGone, setPhotosGone] = useState(!!initial.hadPhotos);
+  if (photosGone && hasNewPhotos) setPhotosGone(false);
   const problem = trouble && typeof trouble !== 'string' ? saveProblem(trouble.failed, kept, submitLabel, pictures.unsaved) : trouble;
   const [picker, setPicker] = useState<{ n: number; open: boolean; typed: string } | null>(null);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
@@ -623,9 +626,11 @@ export function StoryComposer({
       ) : restored || elseInstead ? (
         <Row stack testID={restored ? 'draft-restored' : 'draft-not-saved'} style={{ justifyContent: 'space-between' }}>
           {restored ? (
-            <Announced muted style={{ flexShrink: 1 }}>
-              {initial.hadPhotos ? `${restored} Photos aren't kept, so add them again.` : restored}
-            </Announced>
+            // Two lines: when the second goes, the first isn't said again.
+            <View style={{ flexShrink: 1 }}>
+              <Announced muted>{restored}</Announced>
+              {photosGone ? <Announced muted>{"Photos aren't kept, so add them again."}</Announced> : null}
+            </View>
           ) : (
             <Text muted style={{ flexShrink: 1 }}>
               {pictures.unsaved
