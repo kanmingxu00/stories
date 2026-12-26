@@ -31,6 +31,7 @@ const mockRefetch = { waiting: jest.fn(), profiles: jest.fn(), me: jest.fn() };
 jest.mock('@/ui/Waiting', () => ({ WaitingList: () => null }));
 
 jest.mock('@/api/hooks', () => ({
+  keys: { photo: () => ['photo'] },
   useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: mockRefetch.profiles }),
   useMe: () => ({ data: undefined, refetch: mockRefetch.me }),
   useWaiting: () => ({ data: undefined, refetch: mockRefetch.waiting }),

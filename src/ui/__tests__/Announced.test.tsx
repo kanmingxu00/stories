@@ -31,6 +31,7 @@ jest.mock('@/ui/useLeaveGuard', () => ({ useLeaveGuard: () => jest.fn() }));
 jest.mock('@/api/hooks', () => {
   const failed = () => ({ mutateAsync: jest.fn(), error: mockError.current, isPending: false, isSuccess: false });
   return {
+    useProfiles: () => ({ data: [] }),
     useIsRemembered: () => ({ data: false, isPending: false }),
     useProfile: () => ({ data: { name: 'Walter', label: 'Dad' } }),
     useRequestProfile: failed,

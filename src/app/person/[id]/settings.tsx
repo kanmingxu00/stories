@@ -40,8 +40,8 @@ export default function PersonSettingsScreen() {
     <SettingsLeaveGuard>
       <Screen title={settingsTitle(page)} onRefresh={() => Promise.all([profile.refetch(), refresh(keys.photo())])}>
         <WhatYouCallThem profile={page} />
-        <ChangeFace profile={page} />
         <HomeQuiet profile={page} />
+        <ChangeFace profile={page} />
         <NameAndNote profile={page} />
         <WhoLooksAfter profile={page} refetch={() => profile.refetch()} />
         <HandOver profile={page} />

@@ -42,6 +42,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 jest.mock('@/api/hooks', () => ({
+  keys: { photo: () => ['photo'] },
   useProfiles: () => ({ data: mockProfiles.current, isPending: false, refetch: mockProfilesRefetch }),
   useSearchStoriesPage: (query: string) => {
     mockSearch(query);

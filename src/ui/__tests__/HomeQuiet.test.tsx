@@ -24,6 +24,7 @@ jest.mock('@/ui/PageSettings', () => ({
   settingsTitle: () => 'Settings',
   SettingsLeaveGuard: ({ children }: { children: unknown }) => children,
   WhatYouCallThem: () => <MockSection name="what you call them" />,
+  ChangeFace: () => <MockSection name="photo" />,
   NameAndNote: () => <MockSection name="name and note" />,
   WhoLooksAfter: () => null,
   HandOver: () => null,
@@ -68,8 +69,8 @@ describe('US-RESURF-04: "Don\'t bring up Grandma on Home"', () => {
 
   it('US-RESURF-04: is in the page’s Settings, right after what you call them', async () => {
     await render(<PersonSettingsScreen />);
-    const order = screen.getAllByText(/what you call them|on Home|name and note/).map((n) => n.props.children);
-    expect(order).toEqual(['what you call them', "Don't bring up Grandma on Home", 'name and note']);
+    const order = screen.getAllByText(/what you call them|on Home|^photo$|name and note/).map((n) => n.props.children);
+    expect(order).toEqual(['what you call them', "Don't bring up Grandma on Home", 'photo', 'name and note']);
   });
 
   it('US-RESURF-04: nothing on my own page, or while the choice isn’t known', async () => {

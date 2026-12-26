@@ -50,7 +50,7 @@ describe('US-INVITE-06 the links under Send a link', () => {
 
   it('lists each open link quietly with Cancel link, who joined, and no count heading', async () => {
     mockInvites.current = {
-      open: [link('i1', new Date(Date.now() - 3_600_000)), link('i2', new Date())],
+      open: [link('i1', new Date(new Date().setHours(0, 0, 0, 0))), link('i2', new Date())],
       joined: [{ acceptedByName: 'Priya', acceptedAt: new Date().toISOString() }],
     };
     await render(<InviteLinks storyId="s1" />);

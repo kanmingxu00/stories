@@ -62,7 +62,7 @@ describe('RESURF: what my own Home may bring up', () => {
 
   it('US-AUTH-04: a signed-out visitor can call none of it', async () => {
     const { api } = signedOut();
-    for (const call of [api.homeQuiet(), api.setHomeQuiet(gran, true), api.dontBringBack(jam), api.storyFromThisMonth(dayKey())])
-      expect(['forbidden', 'unauthenticated']).toContain(await kind(call));
+    for (const call of [() => api.homeQuiet(), () => api.setHomeQuiet(gran, true), () => api.dontBringBack(jam), () => api.storyFromThisMonth(dayKey())])
+      expect(['forbidden', 'unauthenticated']).toContain(await kind(call()));
   });
 });

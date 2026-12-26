@@ -9,7 +9,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 
 | File | Catalogue areas | Real | Todo |
 |---|---|---|---|
-| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 15 | 3 |
+| `auth.e2e.ts` | AUTH, PRIVACY, SELF, SUCCESSION | 16 | 3 |
 | `profiles.e2e.ts` | GHOST, MANAGE, MEMORIAL, PEOPLE, PRIVACY, SELF | 16 | 4 |
 | `composing.e2e.ts` | A11Y, COMPOSE, CONNECT, DATE, MEMORY, MENTION, VERSION | 33 | 0 |
 | `timelines.e2e.ts` | BIO, CONSENT, DATE, DELETE, HOME, MENTION, SEARCH | 15 | 2 |
@@ -18,11 +18,12 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | `access.e2e.ts` | CLAIM, MANAGE, NOTIF, PRIVACY, SELF | 20 | 2 |
 | `handover.e2e.ts` | CLAIM, INVITE, MANAGE, NOTIF, PRIVACY | 17 | 0 |
 | `memories.e2e.ts` | MEMORY, OFFLINE | 4 | 0 |
-| `isolation.e2e.ts` | AUD, DELETE, GHOST, MENTION, OPS, PRIVACY | 10 | 2 |
+| `isolation.e2e.ts` | AUD, DELETE, EXPORT, GHOST, MENTION, OPS, PRIVACY | 11 | 2 |
 | `sharing.e2e.ts` | AUD, CLAIM, DELETE, GHOST, HOME, INVITE, MENTION, VERSION | 23 | 0 |
 | `photos.e2e.ts` | AUTH, DELETE, MEDIA, OFFLINE, PRIVACY, SELF, VERSION | 20 | 0 |
+| `returning.e2e.ts` | AUTH, RESURF | 5 | 0 |
 | `saving.e2e.ts` | DELETE, OFFLINE, PEOPLE, SEARCH | 6 | 0 |
-| **Total** | | **199** | **17** |
+| **Total** | | **206** | **17** |
 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
@@ -41,8 +42,9 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-AUTH-01 | a password set before the address was confirmed opens nothing once its owner signs in with a code | `auth.e2e.ts` | real | — |
 | US-AUTH-02 | onboarding refuses names that are too long or only blank lines, as "invalid" | `auth.e2e.ts` | real | AUTH-12 |
 | US-AUTH-01 | requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget | `auth.e2e.ts` | todo — gap | AUTH-13 |
-| US-SELF-03 | there is no way to change the account display name or email after onboarding | `auth.e2e.ts` | todo — gap | AUTH-14 |
+| US-AUTH-06 | there is no way to change the account email after onboarding | `auth.e2e.ts` | todo — gap | AUTH-14 |
 | US-SUCCESSION-06 | deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet | `auth.e2e.ts` | todo — gap | AUTH-15 |
+| US-SELF-03 | my new name shows to me and to others; my page follows only while the two are the same | `auth.e2e.ts` | real | — |
 | US-SELF-07 | closing waits for every page to have a home, then signing in again shows it is closing, and Keep my account undoes it | `auth.e2e.ts` | real | — |
 | US-SELF-01 | my own profile is marked as me and is not a ghost | `profiles.e2e.ts` | real | SELF-01 |
 | US-SELF-02 | I can edit my own profile; my account name is separate | `profiles.e2e.ts` | real | SELF-02 |
@@ -196,6 +198,7 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-OPS-02 | story events are not linked to the profiles involved, so "what happened to Dad’s stories" cannot be answered from the trail | `isolation.e2e.ts` | todo — gap | AUDIT-04 |
 | US-PRIVACY-10 | a relationship label ends with the access it was set under (decision 9) | `isolation.e2e.ts` | real | ISO-07 |
 | US-MENTION-03 | names are nicknames: the writer’s names stay in the text, everyone else sees real names (owner input 2026-11-26) | `isolation.e2e.ts` | real | ISO-08 |
+| US-EXPORT-01 | a saved copy holds what its maker can read, all of it and nothing else, and no email, id or nickname | `isolation.e2e.ts` | real | — |
 | US-AUD-03 | the teller’s side shares a story by email; the reader finds it in their feed, marked as shared | `sharing.e2e.ts` | real | SHARE-01 |
 | US-MENTION-03 | a reader sees everyone by their real name; the writer’s words stay in the text | `sharing.e2e.ts` | real | TELLER-01 |
 | US-GHOST-04 | a nickname only changes what its owner sees, like a nickname on Discord | `sharing.e2e.ts` | real | TELLER-02 |
@@ -247,6 +250,11 @@ Every test in this folder is named after the story it checks in the catalogue, `
 | US-DELETE-13 | after the 30 days when someone else does | `photos.e2e.ts` | real | — |
 | US-SELF-04 | a helper sets it, whoever can open the page sees it, a reader is told nothing | `photos.e2e.ts` | real | — |
 | US-SELF-07 | photos it added stay for the others, and it can open none itself | `photos.e2e.ts` | real | — |
+| US-RESURF-04 | who my Home is quiet about is mine alone, and is still so on a new phone | `returning.e2e.ts` | real | — |
+| US-RESURF-04 | someone marked as remembered just now is quiet until I say otherwise | `returning.e2e.ts` | real | — |
+| US-RESURF-04 | a stranger can choose nothing about a person or story they can’t see, and learns nothing | `returning.e2e.ts` | real | — |
+| US-RESURF-01 | a story added today isn’t an older story, and a story put away stays readable | `returning.e2e.ts` | real | — |
+| US-AUTH-04 | a signed-out visitor can call none of it | `returning.e2e.ts` | real | — |
 | US-OFFLINE-06 | saving the same draft twice, one after the other and at the same time, makes one story | `saving.e2e.ts` | real | — |
 | US-OFFLINE-06 | words changed before trying again end up in the one story | `saving.e2e.ts` | real | — |
 | US-SEARCH-01 | more results come a page at a time, with none missed or repeated | `saving.e2e.ts` | real | — |
@@ -261,3 +269,4 @@ Stories checked only by the database tests (`supabase/tests/database`, `npm run 
 | US-CONNECT-02 | the rule as the database enforces it | `story_seen_by.test.sql` | pgTAP | — |
 | US-HOME-07 | the rule as the database enforces it | `story_life.test.sql`, `written_down_by.test.sql` | pgTAP | — |
 | US-MEMORIAL-03 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |
+| US-RESURF-02 | the rule as the database enforces it | `returning.test.sql` | pgTAP | — |
