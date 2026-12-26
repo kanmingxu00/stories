@@ -107,15 +107,53 @@ describe('stories with no date yet', () => {
     expect(html).not.toContain(' · Told by');
   });
 
-  it('come after the dated ones, each group keeping its order', () => {
+  it('come after the dated ones, which go by when they happened', () => {
     const a = { ...undated, title: 'A' };
     const b = { ...story, title: 'B', occurred: { from: { year: 1990 } } };
     const c = { ...undated, title: 'C' };
     const d = { ...story, title: 'D', occurred: { from: { year: 1960 } } };
-    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['B', 'D', 'A', 'C']);
+    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['D', 'B', 'A', 'C']);
   });
 
   it('still have a heading with no title, words or date', () => {
     expect(storyHeading({ title: '', body: '', occurred: null })).toBe('A story');
+  });
+});
+
+describe('US-MEDIA-01: photos in the book', () => {
+  const src = (n: string) => `data:image/jpeg;base64,/9j/${n}==`;
+  const withPhotos = (photos: { src: string; caption: string }[]) => bookHtml({ title: 'T', stories: [{ ...story, photos }] });
+
+  it('puts the first after the date, then the words, then the others, each with its words', () => {
+    const html = withPhotos([
+      { src: src('one'), caption: 'The lake' },
+      { src: src('two'), caption: 'The porch' },
+      { src: src('three'), caption: '' },
+    ]);
+    const at = ['Told by', src('one'), '<figcaption>The lake</figcaption>', 'rowed out', 'at dusk', src('two'), '<figcaption>The porch</figcaption>', src('three')].map((x) => html.indexOf(x));
+    expect(at).not.toContain(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).toContain('alt="The lake"');
+    expect(html.match(/<figcaption>/g)).toHaveLength(2);
+  });
+
+  it('escapes the words on a photo', () => {
+    const html = withPhotos([{ src: src('one'), caption: '"><script>x</script>' }]);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('alt="&quot;&gt;&lt;script&gt;');
+  });
+
+  it('US-MEDIA-02: leaves out anything that is not a picture itself, such as an address', () => {
+    const bad = ['https://example.com/a.jpg', 'file:///a.jpg', 'data:text/html;base64,AAAA', 'data:image/jpeg;base64,AA" onerror="x', ''];
+    const html = withPhotos(bad.map((b) => ({ src: b, caption: 'No' })));
+    expect(html).not.toContain('<figure>');
+    expect(html).not.toMatch(/https?:|file:|onerror/);
+  });
+
+  it('US-SELF-04: the face is on the cover, above the name', () => {
+    const html = bookHtml({ title: 'Walter Rivera', face: src('face'), stories: [story] });
+    expect(html).toContain(`<div class="cover"><img class="face" alt="" src="${src('face')}"><h1>Walter Rivera</h1>`);
+    expect(bookHtml({ title: 'W', face: 'https://example.com/f.jpg', stories: [story] })).not.toContain('<img');
+    expect(bookHtml({ title: 'W', stories: [story] })).not.toContain('<img');
   });
 });

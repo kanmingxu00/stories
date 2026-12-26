@@ -1,3 +1,5 @@
+import { copyHtml, gatherCopy, type Copy } from '@/domain/copy';
+
 import { acceptOffer, addHelper, auditTrail, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
 
 /**
@@ -178,5 +180,45 @@ describe('ISO, AUDIT: isolation between accounts', () => {
     // Hedy has no nickname for Dad, so she sees his real name too; the story text is unchanged.
     expect(story.people.find((p) => p.id === dad)).toMatchObject({ displayName: 'Walter Marsh' });
     expect(story.body).toContain('Granny June');
+  });
+
+  // Last: Sten stops being a stranger here.
+  it('US-EXPORT-01: a saved copy holds what its maker can read, all of it and nothing else, and no email, id or nickname', async () => {
+    const copyOf = async (user: User): Promise<{ copy: Copy; html: string; titles: string[] }> => {
+      const copy = (await gatherCopy(user.api, () => false, 2))!;
+      return { copy, html: copyHtml(copy), titles: copy.stories.map((s) => s.title).sort() };
+    };
+    const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+    // The nickname is Iris's alone and is not in any story's text.
+    const pearl = await iris.api.createProfile({ name: 'Pearl Marsh', label: 'Nonnie' });
+    const shared = await iris.api.createStory(draft(iris.selfId, `${tok('Pearl', pearl)} sold buttons.`, { title: 'Buttons' }));
+    await iris.api.createStory(draft(pearl, `${tok('Iris', iris.selfId)} was born in a storm.`, { title: 'Storm', occurred: null }));
+    const gone = await iris.api.createStory(draft(iris.selfId, `${tok('Pearl', pearl)} hid the marmalade.`, { title: 'Marmalade' }));
+    await iris.api.deleteStory(gone);
+
+    const stranger = await copyOf(sten);
+    expect(stranger.titles).toEqual([]);
+    expect(stranger.copy.people.map((p) => p.id)).toEqual([sten.selfId]);
+    expect(stranger.html).toContain('No stories yet.');
+
+    await iris.api.shareStory(shared, sten.email);
+    const reader = await copyOf(sten);
+    expect(reader.titles).toEqual(['Buttons']);
+    expect(reader.html).toContain('Shared with Sten to read');
+    expect(reader.html).not.toMatch(/Storm|marmalade/i);
+
+    const owner = await copyOf(iris);
+    // More than one page of two, and the same stories the app lists.
+    expect(owner.titles.length).toBeGreaterThan(2);
+    expect(owner.titles).toEqual((await visibleTitles(iris.api)).filter((t) => t !== '(deleted)').sort());
+    expect(owner.copy.stories.at(-1)?.title).toBe('Storm');
+    expect(owner.html).toContain('Told by Pearl Marsh');
+    expect(owner.html).not.toMatch(/marmalade/i);
+
+    for (const { html } of [stranger, reader, owner]) {
+      expect(html).not.toMatch(UUID);
+      expect(html).not.toMatch(/@test\.local|Nonnie/);
+    }
   });
 });

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import { useInviteWaiting } from '@/auth/pendingInvite';
+import { Announced } from '@/ui/Announced';
 import { Button, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
 
@@ -112,9 +113,7 @@ export default function SignInScreen() {
         </View>
       )}
       {error ? (
-        <Text color="danger" accessibilityLiveRegion="polite">
-          {error}
-        </Text>
+        <Announced color="danger">{error}</Announced>
       ) : null}
     </Screen>
   );

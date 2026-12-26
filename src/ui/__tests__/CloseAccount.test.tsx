@@ -131,6 +131,14 @@ describe('US-SELF-07 closing an account', () => {
     alert.mockRestore();
   });
 
+  it('US-EXPORT-04: offers a copy first, since a closing account can’t make one', async () => {
+    await render(<CloseAccountScreen />);
+    expect(screen.getByText("Save a copy first if you want one. While your account is closing, you can't.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save a copy' }));
+    expect(mockPush).toHaveBeenCalledWith('/save-copy');
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
   it('never promises anything about backups or "forever"', async () => {
     await render(<CloseAccountScreen />);
     expect(screen.queryByText(/forever|backup/i)).toBeNull();

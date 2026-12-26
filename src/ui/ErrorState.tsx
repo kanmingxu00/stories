@@ -3,7 +3,8 @@ import { View } from 'react-native';
 
 import { ApiError } from '@/api/contract';
 
-import { Button, EmptyState, Text } from './components';
+import { Announced } from './Announced';
+import { Button, EmptyState } from './components';
 import { space } from './theme';
 
 /**
@@ -12,8 +13,8 @@ import { space } from './theme';
  */
 export function LoadError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
-    <View style={{ gap: space.sm }} accessibilityLiveRegion="polite">
-      <Text muted>Couldn&apos;t load {what}. Check your connection.</Text>
+    <View style={{ gap: space.sm }}>
+      <Announced muted>{`Couldn't load ${what}. Check your connection.`}</Announced>
       <Button kind="secondary" small label="Try again" onPress={onRetry} />
     </View>
   );

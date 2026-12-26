@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native';
 import { MONTH_NAMES, precisionOf, spokenOccurred, validateOccurred, type Precision } from '@/domain/occurred';
 import type { OccurredDate } from '@/domain/types';
 
+import { Announced } from './Announced';
 import { Button, Chip, Field, Row, Segmented, Text } from './components';
 import { space } from './theme';
 
@@ -242,9 +243,9 @@ export function OccurredPicker({
       ) : null}
       {/* Below the months, so it never moves them out from under a finger. */}
       {dayUnfinished && leftDay ? (
-        <Text variant="caption" color="danger" accessibilityLiveRegion="polite">
+        <Announced variant="caption" color="danger">
           {DAY_NEEDS_MONTH}
-        </Text>
+        </Announced>
       ) : null}
       {value ? (
         <Row>
@@ -259,9 +260,9 @@ export function OccurredPicker({
         </Row>
       ) : null}
       {error ? (
-        <Text variant="caption" color="danger">
+        <Announced variant="caption" color="danger">
           {error}
-        </Text>
+        </Announced>
       ) : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button

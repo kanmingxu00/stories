@@ -13,7 +13,7 @@ import {
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 
-import { Announced, useAnnounced } from './Announced';
+import { Announced } from './Announced';
 import { Avatar } from './Avatar';
 import { Button, Card, Field, Row, Text, useStacked } from './components';
 import { SAVING_FACE, useFace } from './Face';
@@ -116,7 +116,6 @@ function useEdited(server: string) {
 export function WhatYouCallThem({ profile }: { profile: ProfileDetail }) {
   const setLabel = useSetLabel();
   const label = useEdited(profile.label ?? '');
-  useAnnounced(setLabel.error?.message);
   useHeld('label', setLabel.isPending ? 'saving' : !profile.isSelf && label.changed ? 'typed' : null);
   if (profile.isSelf) return null;
 
