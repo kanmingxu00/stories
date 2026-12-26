@@ -117,8 +117,7 @@ name: Invite link and code
     env:
       ID: story-title
 - inputText: "The swim"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

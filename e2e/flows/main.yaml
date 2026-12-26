@@ -55,12 +55,8 @@ name: Stories end to end
 # US-COMPOSE-02, US-A11Y-05: Dad is chosen already; take him off to be asked.
 - assertVisible:
     id: "about-selected-0"
-# Write should open ready to type here but doesn't yet; close the keyboard if it does.
-- runFlow:
-    when:
-      visible:
-        id: "composer-keyboard-done"
-    file: common/dismiss_composer_keyboard.yaml
+# US-COMPOSE-06: Write opens ready to type in, with the keyboard and its bar up.
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "about-selected-0"
 - runFlow:
@@ -123,8 +119,7 @@ name: Stories end to end
     env:
       ID: story-title
 - inputText: "Saturday biscuits"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-change"
@@ -141,8 +136,7 @@ name: Stories end to end
       ID: occurred-year
 - eraseText: 4
 - inputText: "1960"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -251,8 +245,7 @@ name: Stories end to end
       ID: story-title
 - eraseText: 30
 - inputText: "Fishing trip"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

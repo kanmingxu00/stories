@@ -39,8 +39,7 @@ name: After save next step
     env:
       ID: story-title
 - inputText: "Whistling on the porch"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 

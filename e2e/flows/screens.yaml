@@ -418,8 +418,7 @@ name: Stories screens
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 59-create-date-open
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-remove"
@@ -722,21 +721,13 @@ name: Stories screens
     env:
       ID: story-body
 - inputText: "swam all the way across the lake."
-# At large text the title is a long way below the keyboard, and a swipe that
-# starts on a filled Story field moves its words, not the page (and brings the
-# keyboard back), so swipe from under it first.
 - runFlow: common/dismiss_composer_keyboard.yaml
-- swipe:
-    start: "50%,68%"
-    end: "50%,25%"
-- waitForAnimationToEnd
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-title
 - inputText: "The swim"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

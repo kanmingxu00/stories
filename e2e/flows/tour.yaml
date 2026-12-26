@@ -117,8 +117,7 @@ name: Stories tour
     env:
       ID: story-title
 - inputText: "Fishing at the lake"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -149,8 +148,7 @@ name: Stories tour
     env:
       ID: story-title
 - inputText: "Saturday biscuits"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-change"
@@ -167,8 +165,7 @@ name: Stories tour
       ID: occurred-year
 - eraseText: 4
 - inputText: "1960"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -218,8 +215,7 @@ name: Stories tour
       ID: story-title
 - eraseText: 30
 - inputText: "The fishing trip"
-# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
-- runFlow: common/dismiss_keyboard.yaml
+- runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

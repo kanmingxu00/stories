@@ -33,6 +33,14 @@ name: Memory sheet
       id: "composer-adding-to"
     timeout: 15000
 - assertVisible: "Add your memory"
+# US-COMPOSE-05: the keyboard comes up by itself, and Done and Save come with it
+# before anything is typed.
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- assertVisible:
+    id: "submit-story-keyboard"
 # Nothing typed: Cancel just closes it.
 - tapOn:
     id: "modal-cancel"

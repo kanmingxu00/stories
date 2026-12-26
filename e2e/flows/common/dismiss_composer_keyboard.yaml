@@ -1,8 +1,7 @@
-# Put the keyboard away after typing in Story (Write, a memory or an edit) with
+# Put the keyboard away after typing in any field of Write, a memory or an edit
+# (Story, Title, Year, Day, the words about a photo) with
 # "Done" on the bar that rides on it (US-COMPOSE-05). The bar must be there:
 # falling back to Return would type a line break into the person's words.
-# Title and Year have no bar yet (open-defects/keyboard-bar.yaml), so flows
-# leave those with dismiss_keyboard.yaml. Use this file for them once it passes.
 appId: host.exp.Exponent
 ---
 - runFlow: bar_ready.yaml
