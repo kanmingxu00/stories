@@ -2,6 +2,8 @@
 
 > **Build order and shared rules: `docs/design/round-5/plan.md`.** Where this file and the plan differ, the plan wins. Reconciled with the other round-5 specs and the confirmed bugs.
 
+> **Built differently, 2026-12-26.** This spec planned links that last 5 minutes. They were not built. The app asks for each file with the account's own sign-in, and the server checks `api.can_read_photo` **at every open**, so access ends at once; no account can make a signed link. The places below that said otherwise are corrected and marked. `docs/architecture.md` ("Photos: a second door") describes what is built.
+
 Base: `main` @ 652007d. Covers US-MEDIA-01, -02, -03, -04 (the description comes free with the caption), US-DELETE-13, and US-SELF-04 (photo part only).
 
 **What was run.** Two versions of the migration, each after all 30 existing migrations, in throwaway Postgres containers (the local stack's image, no network, now removed): the one in section 9, and the one that also carries the Writing spec's `p_key` (section 9.1). Both applied cleanly and all 13 existing pgTAP files (418 checks) still passed. The 49 checks in section 10.1 passed on both, and the retry checks in 9.1 passed on the second. Only the eight functions named in the header changed. Those containers had **stand-in `storage.objects` / `storage.buckets` tables**, because Storage is switched off in both local stacks. Read in source, not run: Storage's upload needs only the insert policy (its `INSERT` has no `RETURNING`), a batch of signed links reports a hidden file and a missing one with the same words, `postgres` is granted everything on `storage.objects`, and the local gateway accepts the secret key in `apikey` alone. **Not run:** the real Storage service, the sweep's HTTP call, the TypeScript, anything on a simulator. Section 11 step 1 closes the first two gaps before any app code is written.
@@ -19,7 +21,7 @@ A story can hold up to 4 photos, each with optional words. The first sits betwee
 | D3 | Photos are stacked, never a carousel | Carousels hide pictures behind a gesture and dots that older people miss, and need a VoiceOver workaround. |
 | D4 | Photos upload on Save, not when chosen | Choosing is not sharing. Nothing leaves the phone if the writer changes their mind. The cost is a visible wait on Save. |
 | D5 | Two files per photo, made on the phone: `card` (1080 px, for feed, page and book) and `full` (2048 px, for full screen) | Supabase's image resizing is a paid feature. |
-| D6 | Signed links last 5 minutes | Long enough to load on a slow connection, short enough to state plainly. Section 7. |
+| D6 | No links. The server is asked every time a picture is downloaded *(replaces "Signed links last 5 minutes", 2026-12-26)* | Whoever makes a signed link names its lifetime, and it then works for anyone who has it. Asking each time ends access at once. Section 7. |
 | D7 | Photos opened in the app are cached in memory only, never on the phone's disk | So a photo someone lost access to doesn't stay in the app's cache. Cost: they load again after a restart. The picker and the resizer do leave working copies of the *writer's own* chosen pictures (location included) in the app's private cache folder until iOS clears it. They never leave the phone, and the originals are in that person's library anyway. A finished book is a PDF in the same folder, as today. |
 | D8 | A face is shown only to people who can open that page. Everyone else keeps seeing initials | "Nothing may widen who can see": a reader of one story about Dad was never given Dad's page. |
 | D9 | Owner or helper can set, change and remove a face; there is no history of faces | Same rule as name and note today. A replaced face is erased, not kept. |
@@ -137,7 +139,7 @@ A deleted story shows no photos anywhere except History, which only the people i
 - `purgeWarning` (nobody else looks after anyone in it): **This erases the story, its photos and every version of it now, for everyone in Stories. It can't be undone.**
 - `purgeWaitWarning` (someone else does; `spec-reading.md` 3.5): its first sentence becomes **The story and its photos will be erased in 30 days, on January 24, 2027, for everyone in Stories.** During the 30 days photos follow the deleted story: only through History.
 
-This is true at the moment it is said: no new link can be made. A link opened just before can still load for up to 5 minutes, or until the file goes (within about 5 minutes); section 7.
+This is true at the moment it is said: the server refuses the next open. The file itself goes within about 5 minutes; section 7. *(Corrected 2026-12-26.)*
 
 ---
 
@@ -182,7 +184,7 @@ figcaption { color: #5f554d; font-size: 12pt; margin-top: 3pt; }
 ```
 - `img` always has `alt="<words>"`; words are escaped with `escapeHtml`. `src` is accepted only if it starts with `data:image/jpeg;base64,`, otherwise the figure is left out.
 
-It uses the `card` file (about 160 dpi at full text width, sharper for portrait pictures: fine for a home printer). `full` would make the page five times heavier, and the whole book is one HTML string in memory. Files are fetched when the button is tapped, one after another: `fetch(url)`, check `response.ok`, `.blob()`, `FileReader.readAsDataURL` (Expo's `fetch` supports this; it logs one harmless development warning). Ask for links in groups of 20 as it goes, so none is old. Button: **Gathering photos…**, then **Making the book…** as today.
+It uses the `card` file (about 160 dpi at full text width, sharper for portrait pictures: fine for a home printer). `full` would make the page five times heavier, and the whole book is one HTML string in memory. Files are fetched when the button is tapped, one after another. *(Corrected 2026-12-26.)* **Not with `fetch`**: on iPhone it keeps the picture, and the sign-in sent with it, in the phone's disk cache. Each is a foreground download task (`File.createDownloadTask` with `sessionType: 'foreground'`, `src/photos/photoData.ts`) into a temporary file that is read and then deleted. There are no links to renew. Button: **Gathering photos…**, then **Making the book…** as today.
 
 If a photo can't be fetched after one more try, **no book is made silently without it**: danger text **Some photos didn't load, so the book isn't made yet. Check your connection and try again.** and a secondary button **Make it without photos** (`book-without-photos`).
 
@@ -236,9 +238,9 @@ The server can't open a picture in SQL, so stripping is enforced by the app only
 
 ## 7. Who can open a photo, and when
 
-Files: `photos/<photo id>/card.jpg` and `/full.jpg` in a private bucket. The id is a random UUID made by the server. The app asks Storage for a signed link; Storage applies the caller's `select` policy, which calls `api.can_read_photo`.
+Files: `photos/<photo id>/card.jpg` and `/full.jpg` in a private bucket. The id is a random UUID made by the server. The app asks Storage for the file with the account's own sign-in; Storage applies the caller's `select` policy, which calls `api.can_read_photo`, at every open. *(Corrected 2026-12-26: no signed links.)*
 
-| Moment | New links | Notes |
+| Moment | Who can open it | Notes |
 |---|---|---|
 | Uploaded, not saved | nobody, not even the uploader | the composer shows its own copy |
 | Story saved | everyone with `coowner` access | |
@@ -255,7 +257,7 @@ Files: `photos/<photo id>/card.jpg` and `/full.jpg` in a private bucket. The id 
 | Page erased but kept as a name | its face is erased | |
 | Face | whoever has a role on that page now | |
 
-**A link already handed out** works for at most **5 minutes**, whatever changes. This is the "stated lifetime" US-MEDIA-02 asks for. Someone who could see a picture could also have taken a screenshot, so the app doesn't pretend otherwise.
+**Nothing is handed out that outlasts access.** *(Corrected 2026-12-26; this said a link works for 5 minutes.)* The read rule allows only opening a file while signed in, so making a signed link, listing and copying are refused for every account. A picture already on someone's screen, or a screenshot of it, can't be taken back, and the app doesn't pretend otherwise.
 
 Hidden and non-existent photos give the same answer: Storage says "Either the object does not exist or you do not have access to it", and `can_read_photo` returns false for both.
 
@@ -266,6 +268,8 @@ Hidden and non-existent photos give the same answer: Storage says "Either the ob
 ---
 
 ## 8. App contract
+
+> *Corrected 2026-12-26.* `photoUrls`, `createSignedUrls`, the batching and the 4-minute refresh below were replaced. The contract has `photoRequest(id, size)`, which returns an address and the sign-in to open it with (`src/api/contract.ts`), and `src/photos/usePhotoUrl.ts` uses it. Read the code, not this section, for the client side.
 
 `src/api/contract.ts`:
 
@@ -980,9 +984,9 @@ Two of them change the same functions. Whichever migration has the **latest file
   - both functions end `(…, p_occurred, p_key uuid default null, p_photos jsonb default null)`, look the key up first, and only then call `app.check_photos(me, null, p_photos)`. The other way round, a repeat would be refused, because its photos already belong to the story;
   - `app.saved_before` takes `p_photos`. A repeat with the same words and photos changes nothing; one with different photos is saved as an edit; **null leaves the photos alone**. That last case is real: the first try saves everything but its answer is lost, the app is closed, and the draft comes back without its photos. Sending `[]` there would take the saved photos off the story, so the app sends nothing (section 8).
   If that spec's SQL has changed since, carry the change over by hand.
-- **Writing, drafts:** photos aren't kept in a draft (AsyncStorage is for text). When a composer has photos, the "Kept on this phone until you save it." line becomes **The words are kept on this phone until you save. Photos aren't, so add them just before you save.** The footer and problem line of that spec replace my "line above Save" position; the wording here stays, except that the words *are* kept: a failed photo shows the lines in 2.3. Its two "nothing changed" and "This story has changed" comparisons for an edit must include the photos and their words, or adding only a photo would close the sheet without saving it.
+- **Writing, drafts:** photos **and their words** aren't kept in a draft (AsyncStorage is for the story's text). When a composer has photos, the "Kept on this phone until you save it." line becomes **Your story is kept on this phone until you save. Photos and their words aren't, so add them just before you save.** *(Corrected 2026-12-26 to what was built. "The words" could be read as the photos' words, which are lost too.)* The footer and problem line of that spec replace my "line above Save" position; the wording here stays, except that the story *is* kept: a failed photo shows the lines in 2.3. Its two "nothing changed" and "This story has changed" comparisons for an edit must include the photos and their words, or adding only a photo would close the sheet without saving it.
 - **Reading (`…_story_seen_by.sql`)** adds `seenBy` to `app.story_json`. Keep both additions. On its story page the order is title, audience line, photo 1, words, body, other photos. Its page settings screen takes "Change photo / Remove photo" from "Edit details".
-- **Returning ("Save a copy")**: its line about photos now reads **Photos. A person's book has them.**
+- **Returning ("Save a copy")**: its line about photos reads **Photos. A person's book has them, if you look after that person.** *(Corrected 2026-12-26: only someone who looks after a person can make their book.)*
 
 ---
 
@@ -1005,7 +1009,7 @@ Ready to use with either migration at `docs/design/round-5/photos.test.sql`: 49 
 - US-MEDIA-02: nobody can overwrite or remove a file, the uploader included.
 - US-MEDIA-02: Sam can't put Alex's photo in his own story.
 - US-MEDIA-03: replace a photo; History has the old one, Robin's feed doesn't; restore brings it back.
-- US-DELETE-13: purge a story nobody else looks after, then links are refused at once; after `sweep()`, within 10 s, `list` with the service key shows no file and an old signed link fails.
+- US-DELETE-13: purge a story nobody else looks after, then its photos are refused at once; after `sweep()`, within 10 s, `list` with the service key shows no file. *(Corrected 2026-12-26.)*
 - US-SELF-04: a helper sets Dad's face; the owner sees it; a reader's story has `face: null`; replacing it erases the old file.
 - US-SELF-07: closing and finishing an account whose photo is on a shared story works, and the others still open it.
 
@@ -1040,7 +1044,7 @@ Ready to use with either migration at `docs/design/round-5/photos.test.sql`: 49 
 
 Wave 2, batch 2A: 1 to 4, plus `src/photos/`, `Photo` and `Avatar`. Wave 3: reading and faces (3A), composer (3B), book (3D). Maestro and docs in wave 4. **Old app, new server:** calls without `p_photos` still work and an edit from an old app keeps the photos. **New app, old server:** don't ship, because every save would fail. **Undo:** drop the new objects and recreate the eight earlier functions; the files are lost, so back up the bucket first.
 
-**Docs to change:** decisions.md (new dated section with D1 to D12 and the three points in section 1), architecture.md ("As built": Storage and its two rules, the sweep, the 5 minutes), permissions.md (rows "See its photos", "Set the face", and "Readers see only the current version's photos"), user-stories.md (MEDIA-01 to -04 and DELETE-13 built; SELF-04 photo part built, dates planned; F09, F40), README (Storage, the keys script, "photos on your phone need the LAN address too").
+**Docs to change:** decisions.md (new dated section with D1 to D12 and the three points in section 1), architecture.md ("As built": Storage and its two rules, the sweep, the check at every open), permissions.md (rows "See its photos", "Set the face", and "Readers see only the current version's photos"), user-stories.md (MEDIA-01 to -04 and DELETE-13 built; SELF-04 photo part built, dates planned; F09, F40), README (Storage, the keys script, "photos on your phone need the LAN address too").
 
 **Future migrations:** the two rule functions are in `api` because every migration ends with "revoke execute on all functions in schema app"; in `app` the next migration would silently make every photo unreadable. Leave them there.
 
