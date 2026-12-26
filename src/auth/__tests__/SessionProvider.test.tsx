@@ -13,6 +13,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
+const mockForgetTraces = jest.fn();
+jest.mock('@/lib/diskTraces', () => ({ forgetTraces: () => mockForgetTraces() }));
+
 notifyManager.setScheduler(queueMicrotask);
 const OFFLINE = "Can't reach the server. Check your connection.";
 const me = { id: 'acc-walter', displayName: 'Walter', selfProfileId: 'p', email: 'walter@example.com', closesAfter: null };
@@ -177,5 +180,21 @@ describe('an invite waiting on this phone', () => {
     await tell(null);
     expect(status()).toBe('signedOut');
     expect(await peekPendingInvite()).toBeNull();
+  });
+});
+
+describe('US-PRIVACY-11: what the phone kept of the last person', () => {
+  it('goes when they sign out, and when someone else signs in, not at every token refresh', async () => {
+    const { tell } = await setup(jest.fn(async () => 'acc-walter'));
+    await pass(0);
+    expect(status()).toBe('ready');
+    mockForgetTraces.mockClear();
+    await tell('acc-walter');
+    expect(mockForgetTraces).not.toHaveBeenCalled();
+    await tell(null);
+    expect(status()).toBe('signedOut');
+    expect(mockForgetTraces).toHaveBeenCalledTimes(1);
+    await tell('acc-june');
+    expect(mockForgetTraces).toHaveBeenCalledTimes(2);
   });
 });

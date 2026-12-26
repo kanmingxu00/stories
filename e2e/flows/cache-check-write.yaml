@@ -1,0 +1,10 @@
+# Starts a story with a photo and leaves it unsaved, so that signing out has a
+# working copy to delete. For e2e/scripts/cache-check.sh. Needs APP_ID.
+appId: ${APP_ID}
+name: Cache check, a photo not saved
+---
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- runFlow: cache-check-pick.yaml
