@@ -10,6 +10,7 @@ import { keys } from '@/api/hooks';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { begin, closing, list, put, type Draft } from '@/drafts/store';
+import { useUnsavedPhotos } from '@/drafts/unsavedPhotos';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -20,6 +21,7 @@ const draft: Draft = {
   v: 1, id: 'new:k1', savedAt: 1, saveKey: 'k1', tellerProfileId: 'me', title: '', plain: 'Dad built a kite.', mentions: [], about: [], occurred: null,
 };
 const UNSAVED = "Stories you've started but not saved will be deleted from this phone.";
+const PHOTOS = "Photos you've added or changed but not saved will be lost.";
 const words = async () => (await list('alex')).map((d) => d.plain);
 const signOut = jest.fn(async () => {});
 
@@ -52,6 +54,24 @@ describe('US-AUTH-03: signing out and unfinished stories', () => {
     expect(last().slice(0, 2)).toEqual(['Sign out?', UNSAVED]);
     expect(last()[2].map((b) => b.text)).toEqual(['Cancel', 'Yes, sign out']);
     expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it('US-AUTH-03: warns about photos that are not saved, with or without words, until they are gone', async () => {
+    const { result } = await setup();
+    const asked = async () => {
+      await act(async () => void (await result.current.askToSignOut()));
+      return last()[1];
+    };
+    // Write, with an edit over it: each says for itself.
+    const write = await renderHook(({ some }: { some: boolean }) => useUnsavedPhotos(some), { initialProps: { some: true } });
+    const edit = await renderHook(() => useUnsavedPhotos(true));
+    expect(await asked()).toBe(PHOTOS);
+    await put('alex', draft);
+    expect(await asked()).toBe(`${UNSAVED} ${PHOTOS}`);
+    await write.rerender({ some: false });
+    expect(await asked()).toBe(`${UNSAVED} ${PHOTOS}`);
+    await edit.unmount();
+    expect(await asked()).toBe(UNSAVED);
   });
 
   it('US-AUTH-03: they go only once the session is gone, and nothing is written in between', async () => {

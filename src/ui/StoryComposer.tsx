@@ -27,6 +27,7 @@ import {
 } from '@/domain/mentions';
 import { cleanName, composeBody, saysRelation, type AboutPerson } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
+import { useUnsavedPhotos } from '@/drafts/unsavedPhotos';
 import type { PhotoSource } from '@/photos/usePhotoSource';
 
 import { addPersonError } from './addPerson';
@@ -51,6 +52,8 @@ export type ComposerContent = {
   about: AboutPerson[];
   /** null: no date yet; the writer adds one only if they want to (TAP-02). */
   occurred: OccurredDate | null;
+  /** Photos were added here. Nothing else about them is ever told, because this is written to the phone. */
+  hadPhotos?: true;
 };
 
 export type ComposerInitial = Omit<ComposerContent, 'about'> & {
@@ -238,6 +241,8 @@ export function StoryComposer({
   /** Which photo is being uploaded. */
   const [step, setStep] = useState<{ n: number; of: number } | null>(null);
   const pictures = useComposerPhotos(initial.photos, { pickPhotos, uploadPhoto });
+  useUnsavedPhotos(pictures.unsaved);
+  const hasNewPhotos = pictures.photos.some((p) => p.local);
   const problem = trouble && typeof trouble !== 'string' ? saveProblem(trouble.failed, kept, submitLabel, pictures.unsaved) : trouble;
   const [picker, setPicker] = useState<{ n: number; open: boolean; typed: string } | null>(null);
   // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
@@ -336,8 +341,8 @@ export function StoryComposer({
     content.current = onContentChange;
   }, [onContentChange]);
   useEffect(() => {
-    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: picked(chips), occurred }, pictures.unsaved);
-  }, [teller, title, plain, mentions, chips, occurred, pictures.unsaved]);
+    content.current?.({ tellerProfileId: teller, title, plain, mentions, about: picked(chips), occurred, ...(hasNewPhotos ? { hadPhotos: true } : {}) }, pictures.unsaved);
+  }, [teller, title, plain, mentions, chips, occurred, hasNewPhotos, pictures.unsaved]);
 
   // The latest text, for answers that come later.
   const now = useRef({ plain, cursor });
@@ -619,7 +624,7 @@ export function StoryComposer({
         <Row stack testID={restored ? 'draft-restored' : 'draft-not-saved'} style={{ justifyContent: 'space-between' }}>
           {restored ? (
             <Announced muted style={{ flexShrink: 1 }}>
-              {restored}
+              {initial.hadPhotos ? `${restored} Photos aren't kept, so add them again.` : restored}
             </Announced>
           ) : (
             <Text muted style={{ flexShrink: 1 }}>

@@ -7,8 +7,8 @@ import type { DatePoint, OccurredDate } from './types';
  * (app.validate_draft) and also checks permissions, which this can't.
  */
 
-export type DraftInput = { tellerProfileId: string | null; title: string; body: string; occurred: OccurredDate | null };
-export type DraftErrors = Partial<Record<'teller' | 'title' | 'body' | 'mentions' | 'occurred', string>>;
+type DraftInput = { tellerProfileId: string | null; title: string; body: string; occurred: OccurredDate | null };
+type DraftErrors = Partial<Record<'teller' | 'title' | 'body' | 'mentions' | 'occurred', string>>;
 
 export const LIMITS = { name: 80, label: 40, title: 120, body: 20000, bio: 500 } as const;
 

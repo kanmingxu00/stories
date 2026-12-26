@@ -1,6 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { act, renderHook } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
@@ -27,16 +24,5 @@ describe('US-AUTH-03 signing out', () => {
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     await act(async () => finish());
     expect(result.current.busy).toBe(false);
-  });
-
-  // You and Welcome move to useSignOut in wave 2 (batch 2E); then this list is empty.
-  const NOT_YET = ['src/app/(auth)/welcome.tsx', 'src/app/(tabs)/you.tsx'];
-  it('US-AUTH-03: no other screen signs out by itself', () => {
-    const files = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-        e.name === '__tests__' ? [] : e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)],
-      );
-    const direct = [...files('src/app'), ...files('src/ui')].filter((f) => readFileSync(f, 'utf8').includes('auth.signOut('));
-    expect(direct.filter((f) => !NOT_YET.includes(f))).toEqual([]);
   });
 });

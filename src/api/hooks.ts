@@ -4,13 +4,14 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, MyRequest, OfferKind, PhotoFiles, PhotoSize, RequestKind, Story, StoryDraft } from './contract';
+import type { ListStoriesParams, MyRequest, OfferKind, Page, PhotoFiles, PhotoSize, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -61,19 +62,7 @@ export function useStories(params: Omit<ListStoriesParams, 'cursor'>) {
   });
 }
 
-/** Server story search. Shorter than 2 characters never calls the server. Lives under ['stories'], so story changes refresh it. */
-export function useSearchStories(query: string) {
-  const { api } = useApis();
-  const q = query.trim();
-  return useQuery({
-    queryKey: [...keys.stories(), 'search', q] as const,
-    queryFn: () => api.searchStories(q),
-    enabled: q.length >= 2,
-    placeholderData: keepPreviousData,
-  });
-}
-
-/** The same search a page at a time, for "Show more". */
+/** Server story search, a page at a time. Shorter than 2 characters never calls the server. Lives under ['stories'], so story changes refresh it. */
 export function useSearchStoriesPage(query: string) {
   const { api } = useApis();
   const q = query.trim();
@@ -141,6 +130,37 @@ const storyKeys = (id?: string): QueryKey[] =>
   id
     ? [keys.stories(), keys.story(id), keys.history(id), keys.profiles, keys.book()]
     : [keys.stories(), keys.profiles, keys.book()];
+
+/**
+ * Without one story, whatever it holds: pages of cards, one card, or a list of
+ * memories, people or a book's stories. Undefined when the story isn't in it: nothing to change.
+ */
+function withoutStory(data: unknown, id: string): unknown {
+  const its = (x: { id?: string; storyId?: string } | null | undefined) => x?.id === id || x?.storyId === id;
+  if (Array.isArray(data)) return data.some(its) ? data.filter((x) => !its(x)) : undefined;
+  const pages = (data as InfiniteData<Page<Story>> | undefined)?.pages;
+  if (!pages) return its(data as Story | null) ? null : undefined;
+  if (!pages.some((p) => p.items.some(its))) return undefined;
+  return { ...(data as object), pages: pages.map((p) => ({ ...p, items: p.items.filter((s) => !its(s)) })) };
+}
+
+/**
+ * The server refused something I read because of who I am to it. When that is
+ * a story, its card leaves every list already loaded, at once: with no signal
+ * a reload would leave it there (US-AUD-04). What else ended with it only the
+ * server knows, so the lists are asked for again too. When it is only a part
+ * of a story (its history, its links), the story itself is asked about first.
+ */
+export function letGoOf(client: QueryClient, [what, id, part]: QueryKey): void {
+  const again = (queryKey: QueryKey) => void client.invalidateQueries({ queryKey });
+  if (what === 'profile') return [keys.stories(), keys.book()].forEach(again);
+  if (what === 'story' && part === undefined) {
+    const isList = ([k, , p]: QueryKey) => k === 'stories' || k === 'book' || (k === 'story' && p === 'memories');
+    client.setQueriesData({ predicate: ({ queryKey }) => isList(queryKey) }, (data: unknown) => withoutStory(data, id as string));
+    return storyKeys().forEach(again);
+  }
+  if (what === 'story' || what === 'history' || what === 'audience') void client.refetchQueries({ queryKey: keys.story(id as string), exact: true });
+}
 
 // Profile changes can rename people inside stories, and so inside books, too.
 const profileKeys = (id?: string): QueryKey[] =>

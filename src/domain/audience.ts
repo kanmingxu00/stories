@@ -42,7 +42,7 @@ export function storyAudienceLine(story: { access: 'coowner' | 'reader'; seenBy?
   return story.access === 'reader' ? 'Shared with you.' : audienceLine(story.seenBy);
 }
 
-export type AudienceRow = { name: string; reason?: string };
+type AudienceRow = { name: string; reason?: string };
 
 const pageOf = (name: string) => (name === 'Someone' ? "someone's page" : `${name}'s page`);
 
@@ -83,14 +83,6 @@ export function audienceSentence(names: string[]): string {
   const base = 'The people in this story and whoever looks after them can see it';
   return names.length ? `${base}, including ${list(names)}.` : `${base}.`;
 }
-
-/**
- * Said once above a list of stories the viewer can change (VC-R2-03, JOY-R2-01),
- * instead of under every card. The list does not carry each story's readers,
- * so it names every group the server lets read one and is never narrower (G1.2).
- */
-export const listAudience =
-  "The people in each story, and whoever looks after them, can see it. So can anyone it's shared with.";
 
 /** `sharedByName`: who actually shared it (story_audience.added_by), not who wrote it. */
 export function readerNote(sharedByName: string | null): string {

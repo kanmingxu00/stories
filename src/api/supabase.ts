@@ -1,5 +1,7 @@
 import { isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 
+import { inTime } from '@/domain/inTime';
+
 import { ApiError, type ApiErrorKind, type AuthApi, type StoriesApi, type StoryDraft } from './contract';
 
 /**
@@ -59,34 +61,13 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     return data as T;
   }
 
-  /**
-   * Work that gives up after a while with a 'network' error. Both halves are
-   * needed: supabase-js refreshes an expired token before it sends anything
-   * and ignores the signal meanwhile, so the race ends the wait, and the signal
-   * keeps a request that hasn't started from going out late.
-   */
-  async function inTime<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-    const abort = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new ApiError('network', OFFLINE));
-        abort.abort();
-      }, ms);
-    });
-    const answer = work(abort.signal);
-    // Losing the race must not surface later as an unhandled rejection.
-    answer.catch(() => {});
-    try {
-      return await Promise.race([answer, late]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
+  /** Work that gives up after a while with a 'network' error. */
+  const within = <T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> =>
+    inTime(work, undefined, { ms, late: () => new ApiError('network', OFFLINE) });
 
   /** A call that gives up after 20 seconds. */
   const callInTime = <T>(fn: string, args: Record<string, unknown> = {}): Promise<T> =>
-    inTime(SAVE_TIMEOUT_MS, async (signal) => {
+    within(SAVE_TIMEOUT_MS, async (signal) => {
       const { data, error } = await db.rpc(fn, args).abortSignal(signal);
       if (error) throw toApiError(error);
       return data as T;
@@ -198,7 +179,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     storyFromThisMonth: (today) => callInTime('story_from_this_month', { p_today: today }),
     uploadPhoto: async ({ width, height, card, full }) => {
       const id = await callInTime<string>('start_photo', { p_width: width, p_height: height });
-      await inTime(PHOTO_TIMEOUT_MS, async (signal) => {
+      await within(PHOTO_TIMEOUT_MS, async (signal) => {
         for (const [size, bytes] of [['card', card], ['full', full]] as const) {
           if (!bytes || signal.aborted) continue;
           const { error } = await files().upload(`${id}/${size}.jpg`, bytes, { contentType: 'image/jpeg', cacheControl: '0' });
@@ -210,7 +191,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     // Not a signed link: the server refuses to make those (US-MEDIA-02).
     photoRequest: async (id, size) => {
       // Renews a sign-in with less than 90 seconds left.
-      const { data, error } = await inTime(SAVE_TIMEOUT_MS, () => client.auth.getSession());
+      const { data, error } = await within(SAVE_TIMEOUT_MS, () => client.auth.getSession());
       if (!data.session) {
         if (error && isAuthRetryableFetchError(error)) throw new ApiError('network', OFFLINE);
         throw new ApiError('unauthenticated', 'Sign in to see this photo.');

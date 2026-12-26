@@ -182,6 +182,23 @@ describe('US-OFFLINE-02: useDraft keeps words as they are written', () => {
     expect((await list('alex'))[0].plain).toBe('Second');
   });
 
+  it('US-MEDIA-01: "it had photos" stays until photos are added again, or the page is emptied', async () => {
+    const known = draft('new:k1', 1, { hadPhotos: true });
+    const { result } = await open(known);
+    const kept = async (next: DraftContent | null) => {
+      await act(async () => result.current.change(next));
+      await act(async () => void (await result.current.flush()));
+      return (await list('alex'))[0]?.hadPhotos;
+    };
+    expect(await kept(content({ plain: 'More words, no photos yet.' }))).toBe(true);
+    expect(await kept(content({ hadPhotos: true }))).toBe(true);
+    // Added again and taken off by the writer: there is nothing to add again.
+    expect(await kept(content())).toBeUndefined();
+    await kept(content({ hadPhotos: true }));
+    expect(await kept(null)).toBeUndefined();
+    expect(await kept(content())).toBeUndefined();
+  });
+
   it('US-OFFLINE-02: emptied means removed; finished means gone, even after more changes', async () => {
     const { result, unmount } = await open();
     await act(async () => result.current.change(content()));

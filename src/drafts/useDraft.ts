@@ -27,6 +27,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
   const onPhone = useRef(!!known);
   /** Whether there has been anything to keep: with nothing ever written there is nothing to remove. */
   const ever = useRef(!!known);
+  /** It had photos when it was last open, and none have been added since: that stays true of it. */
+  const lostPhotos = useRef(!!known?.hadPhotos);
   /** The write under way, so asking to flush twice waits for it. */
   const writing = useRef<Promise<void> | undefined>(undefined);
 
@@ -37,6 +39,7 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
       if (!live) return;
       onPhone.current = d !== null;
       ever.current ||= d !== null;
+      lostPhotos.current = !!d?.hadPhotos;
       setState(d ? 'kept' : 'none');
       setInitial(d);
     };
@@ -81,7 +84,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
       if (finished.current || (!content && !ever.current)) return;
       ever.current = true;
       if (timer.current === undefined) since.current = Date.now();
-      waiting.current = content;
+      if (!content || content.hadPhotos) lostPhotos.current = false;
+      waiting.current = content && lostPhotos.current ? { ...content, hadPhotos: true } : content;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), Math.max(0, Math.min(PAUSE_MS, since.current + LONGEST_MS - Date.now())));
     },

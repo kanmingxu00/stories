@@ -69,7 +69,7 @@ async function clear() {
 }
 
 /** The link format sent through the share sheet. */
-export const inviteUrl = (token: string) => `stories://invite/${token}`;
+const inviteUrl = (token: string) => `stories://invite/${token}`;
 
 /**
  * The message sent with the link. No story text or title (G1.8), and no claim
@@ -218,7 +218,7 @@ export function forgetPendingInvite(): Promise<void> {
  * line before sign-up). A link was made for a story; a typed code is only
  * checked by the server once the account exists, so it may not be one (CL-3).
  */
-export type WaitingInvite = 'link' | 'code' | null;
+type WaitingInvite = 'link' | 'code' | null;
 
 export function useInviteWaiting(): WaitingInvite {
   const [waiting, setWaiting] = useState<WaitingInvite>(null);

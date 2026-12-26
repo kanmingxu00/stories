@@ -4,7 +4,7 @@ import type { OccurredDate } from './types';
 
 /** A picture in the book: the picture itself as a data: address, never where it came from. */
 export type BookPhoto = { src: string; caption: string };
-export type BookStory = { title: string; body: string; occurred: OccurredDate | null; tellerName: string; photos?: BookPhoto[] };
+type BookStory = { title: string; body: string; occurred: OccurredDate | null; tellerName: string; photos?: BookPhoto[] };
 export type Book = {
   title: string;
   subtitle?: string;

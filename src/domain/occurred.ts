@@ -5,7 +5,7 @@ type Timestamp = string;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTH_NAMES = MONTHS;
 
-export const MIN_YEAR = 1000;
+const MIN_YEAR = 1000;
 
 export type Precision = 'day' | 'month' | 'year' | 'decade';
 

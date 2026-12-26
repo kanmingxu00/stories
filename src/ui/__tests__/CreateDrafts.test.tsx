@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import { begin, list, put, type Draft } from '@/drafts/store';
+import { photosUnsaved } from '@/drafts/unsavedPhotos';
 
 // REL-1, NEW-1, US-OFFLINE-02: what was being written is still there after the app was closed.
 
@@ -197,7 +198,7 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
   const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
   const answer = (label: string) => act(async () => (alert.mock.calls.at(-1)![2] as AlertButton[]).find((b) => b.text === label)?.onPress?.());
 
-  it('US-MEDIA-01: a story is saved with its photo, and nothing about the photo is written on the phone', async () => {
+  it('US-MEDIA-01: a story is saved with its photo, and the phone keeps only that it had one', async () => {
     await open({ about: 'dad' });
     await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
     await tap('add-photos');
@@ -205,10 +206,37 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     await act(async () => mockBlur.current?.());
     const raw = (await AsyncStorage.multiGet(await AsyncStorage.getAllKeys())).map(([, v]) => v).join();
     expect(raw).toContain('He flew it.');
-    expect(raw).not.toMatch(/red kite|a\.jpg|photo/i);
+    // Owner decision 2026-12-26: one yes, and nothing else about it.
+    expect(raw).toContain('"hadPhotos":true');
+    expect(raw.replace('"hadPhotos":true', '')).not.toMatch(/red kite|a\.jpg|photo|up-1|caption/i);
     mockCreate.mockResolvedValue('s1');
     await tap('submit-story');
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ photos: [{ id: 'up-1', caption: 'The red kite' }] })));
+  });
+
+  it('US-MEDIA-01: opened again, a story that had photos says to add them again; one that had none does not', async () => {
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await screen.unmount();
+    await open();
+    expect(screen.getByText("Here's the story you started. Photos aren't kept, so add them again.")).toBeOnTheScreen();
+    expect(screen.queryByTestId('photo-caption-1')).toBeNull();
+    // Taken off by the writer: nothing was lost.
+    await tap('add-photos');
+    await tap('photo-remove-1');
+    await screen.unmount();
+    await open();
+    expect(screen.getByText("Here's the story you started.")).toBeOnTheScreen();
+  });
+
+  it('US-AUTH-03: photos in Write are known to be unsaved, with no words, until it closes', async () => {
+    await open();
+    expect(photosUnsaved()).toBe(false);
+    await tap('add-photos');
+    expect(photosUnsaved()).toBe(true);
+    await screen.unmount();
+    expect(photosUnsaved()).toBe(false);
   });
 
   // The first try may have saved the photos, with only its answer lost: [] would take them off.

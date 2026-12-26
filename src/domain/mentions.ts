@@ -11,7 +11,7 @@ type ProfileId = string;
 
 export type DraftMention = { profileId: ProfileId; display: string };
 
-export type BodySegment =
+type BodySegment =
   | { type: 'text'; text: string }
   | { type: 'mention'; profileId: ProfileId; display: string };
 

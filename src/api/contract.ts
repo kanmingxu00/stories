@@ -244,7 +244,7 @@ export type StoryVersion = {
 export type AudienceMember = { profileId: string; displayName: string; addedAt: string };
 
 export type StorySort = 'created' | 'occurred';
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 export type Cursor = { k: string | number; id: string };
 export type Page<T> = { items: T[]; nextCursor: Cursor | null };
 
@@ -295,7 +295,7 @@ export type Connection = { accountId: string; displayName: string; selfProfileId
 /** An invite link that still works (US-INVITE-06). The token is never returned: only its hash is kept. */
 export type OpenInvite = { id: string; createdAt: string; expiresAt: string; createdByName: string | null };
 /** Someone who joined with a link in the last 30 days. */
-export type InviteJoin = { acceptedByName: string; acceptedAt: string };
+type InviteJoin = { acceptedByName: string; acceptedAt: string };
 export type StoryInvites = { open: OpenInvite[]; joined: InviteJoin[] };
 /** A page I own that nobody else helps look after. */
 export type PageNeedingHome = { profileId: string; name: string; isSelf: boolean; offerPending: boolean };
@@ -305,7 +305,7 @@ export type AccountClosure = { needsHome: PageNeedingHome[] };
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown' | 'closing';
 
 /** A new invite: the link token and the code to type, each given once. */
-export type MadeInvite = { token: string; code: string };
+type MadeInvite = { token: string; code: string };
 
 export class ApiError extends Error {
   constructor(
