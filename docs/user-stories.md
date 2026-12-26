@@ -103,9 +103,9 @@ Standing cast for criteria: Alex owns ghost profiles Dad (Walter), Grandma (June
 | | Built | Partly built | Planned | New | Open question | Total |
 |---|---|---|---|---|---|---|
 | MVP | 94 | 10 | 2 | 0 | 3 | 109 |
-| Next | 39 | 12 | 28 | 24 | 18 | 121 |
+| Next | 40 | 11 | 28 | 24 | 18 | 121 |
 | Later | 1 | 0 | 6 | 13 | 12 | 32 |
-| Total | 134 | 22 | 36 | 37 | 33 | 262 |
+| Total | 135 | 21 | 36 | 37 | 33 | 262 |
 
 By side: Both 148, Archive 89, Social 25. The Social count is low because most social stories also serve the archive and are marked Both; the 25 are the ones with no archive purpose of their own (feed controls, reactions, notifications, connections).
 
@@ -465,7 +465,7 @@ As Alex I want to record Dad's story as Dad told it so that it reads as his and 
 - Given Alex owns Dad and Grandma, when Alex calls `createStory({ tellerProfileId: dadId, body: '… @[Mom](p:<grandmaId>) …' })`, then the story's teller is Dad, `createdByName` is "Alex" and `createdByMe` is true for Alex.
 - Given Sam manages Dad, then Sam can also create a story with Dad as teller.
 - Not: Robin, or Sam using Grandma as teller, fails with kind `forbidden` and the message "You can only tell stories as people you own or manage."
-- Then "written down by Alex" is shown on the story's card and page, on Home and in a saved copy (US-HOME-07). A person's book does not say it yet (US-MOD-05).
+- Then "written down by Alex" is shown wherever the story is: its card and page, a memory's card, Home, a saved copy and a person's book (US-HOME-07, US-MOD-05).
 
 #### US-COMPOSE-04 Limits on title and body
 *Side: Both · Priority: MVP · Status: Built — `createStory`, `editStory`*
@@ -627,7 +627,7 @@ As a writer I want to attach a photo so that a quick story about a friend or an 
 - Given the photos were sent and the story was not, then trying again makes one story with the same photos.
 - Then the photos are chosen in the iPhone's own picker, so the app never asks for the library.
 - Not: video is not accepted, and there is no camera button in the app.
-- Not: photos chosen for an unfinished story are not kept with the draft; the composer says so (US-OFFLINE-02).
+- Not: photos chosen for an unfinished story are not kept with the draft. The composer says so, and a story opened again says that its photos have to be added again (US-OFFLINE-02).
 
 #### US-MEDIA-02 A photo is exactly as private as its story
 *Side: Both · Priority: Next · Status: Built 2026-12-25 — `photoRequest`; private bucket, `api.can_read_photo` (`20261225020000_photos.sql`)*
@@ -890,11 +890,11 @@ As a reader I want Sam's line "in his version it was a pike" shown under Alex's 
 - Not: neither is labelled correct. There is no vote and no "resolved" state.
 
 #### US-MEMORY-03 Add a memory in the voice of someone I look after
-*Side: Archive · Priority: Next · Status: Partly built — the memory sheet's "Who is telling this?" (`createStory` with `replyTo`); the memory's card under the story does not say who wrote it down*
+*Side: Archive · Priority: Next · Status: Built 2026-12-26 — the memory sheet's "Who is telling this?" (`createStory` with `replyTo`); `MemoryCard` in `src/ui/Memories.tsx`*
 
 As Sam I want to record "Dad says it was a pike" as Dad's memory, written down by Sam.
 - Given I manage Dad, then I can choose Dad as the teller of the added memory, and it is shown as Dad's, written down by Sam.
-- As built: the memory's own page says "written down by Sam". Its card under the story, where most people read it, shows only "Dad", also to VoiceOver (US-MOD-05).
+- Then the memory's card under the story and its own page both say "written down by Sam", also to VoiceOver (US-MOD-05).
 - Not: I cannot choose a teller I do not manage.
 
 #### US-MEMORY-04 Who can see an added memory
@@ -1381,7 +1381,7 @@ As Walter I want the profile Alex built to be my profile, not a second one besid
 - Given Walter signs up through the offer, then he ends with exactly one profile marked as himself.
 - Not: an ordinary handover to someone who is not the represented person (US-CLAIM-01) does not link "this is me". The offer states which kind it is.
 - Not: a profile marked as passed away cannot be claimed (US-MEMORIAL-01).
-- Not: it is refused when Walter's own page already has stories, or when someone else helps look after it, because joining two pages is not built (US-CLAIM-08). Memories don't count. Known defect: in the second case the server still answers "Your own profile already has stories", which is not true.
+- Not: it is refused when Walter's own page already has stories, or when someone else helps look after it, because joining two pages is not built (US-CLAIM-08). Memories don't count. Walter is told which of the two it is. When Alex answers a request from Walter, Alex is told only that Walter already has a page of his own that can't be joined with this one yet (2026-12-26).
 
 #### US-CLAIM-08 Claiming merges the profile I already had
 *Side: Both · Priority: MVP · Status: Planned — refused today, with "Joining two profiles into one isn't possible yet."*
@@ -1585,7 +1585,7 @@ As the other person in a two-person story I want to be told it is going to be er
 - Not: the other side cannot veto, extend or cancel.
 - Not: the other side cannot restore the story during the 30 days; it is refused, or restoring would be a veto.
 - Then it stops by itself when whoever started it no longer has a place in the story (a helper removed, an account closed). The story stays deleted.
-- Given someone in it is marked as remembered meanwhile, and whoever started it doesn't look after everyone in it (US-MEMORIAL-06), then nothing is erased on the day it was due: the job stops it then, and the story stays deleted. Until that day the notice still names the date and nobody but whoever started it can restore the story, although it will not be erased. That is a known defect.
+- Given someone in it is marked as remembered meanwhile, and whoever started it doesn't look after everyone in it (US-MEMORIAL-06), then it stops at once: the notice goes, and the story is a plain deleted one that its people can restore. Clearing the mark doesn't start it again (2026-12-26, `20261226010000_remembered_and_claims.sql`).
 - Not: stories with three or more profiles still cannot be purged this way (US-DELETE-04, -05, -15).
 - An account whose page was edited out of the story makes it wait, but is not told, because it can't open the story (until US-VERSION-11).
 
@@ -1660,7 +1660,7 @@ As Dev, with a claimed profile, I want to know whenever a story mentions me.
 As Dev I want Priya's story off my profile but not destroyed.
 - Given Dev hides a story from his timeline, then it no longer appears on Dev's profile for anyone, and still exists for its author and its other people.
 - Not: the author is not told. Decided 2026-12-12, replacing this story's first text, which had them told. Somebody who can open Dev's page can still notice that it is gone.
-- Then memories of the story leave Dev's page with it, and neither is in a book of Dev's page (US-EXPORT-03).
+- Then memories of the story leave Dev's page with it, and neither is in a book of Dev's page, whose screen says so without telling others whether there are any (US-EXPORT-03).
 - Not: this does not remove Dev's right to see it, or to request removal once that is built (US-DELETE-05).
 
 #### US-CONSENT-04 "This is about me" from someone who was not tagged
@@ -1762,7 +1762,7 @@ As Walter's family I want his profile to continue after him.
 - Question: should stories about a remembered profile be harder to erase, since the subject can no longer object or consent?
 - Answer: yes. One person can't permanently delete a story about someone who has died, unless they look after every page in it that anyone looks after. It can still be deleted, which can be undone.
 - Then a mark counts for 30 days after its owner clears it, so clearing it is no way round the rule.
-- Given someone is marked while a permanent delete is waiting, then by the same rule the daily job stops it on the day it was due, instead of erasing, and the story stays deleted. Until then the notice still shows the date (US-DELETE-09).
+- Given someone is marked while a permanent delete is waiting, then by the same rule it stops at once and the story stays deleted; not when whoever started it looks after everyone in it. If they stop looking after one of those people later, it stops then (US-DELETE-09).
 - Given a memory, then only its own people count, so its writer can still erase it when the original mentions someone who has died.
 - Not: erasing a whole page and closing an account keep their own rules, so a page's owner can still erase the stories only they can see.
 - Still to build: a way for the sides to agree. Until then such a story stays deleted.
@@ -1879,10 +1879,9 @@ As a user I want to download everything I can see so that the family holds a cop
 *Side: Archive · Priority: Next · Status: Built 2026-11-30, with photos since 2026-12-25 — "Make a book" (`src/app/person/[id]/book.tsx`, `src/domain/book.ts`)*
 
 As Sam I want Dad's timeline as one readable document to print for his birthday.
-- Given a page I own or help with, then the book is a PDF with every story on that person's page in the order it happened, with tellers, dates, the page's photo, and the stories' photos with their words.
+- Given a page I own or help with, then the book is a PDF with every story on that person's page in the order it happened, with tellers, whoever wrote a story down for its teller, dates, the page's photo, and the stories' photos with their words.
 - Given a photo does not load, then no book is made without saying so; I can try again, or choose "Make it without photos".
-- Not: stories that person keeps off their page, and memories of them, are not in it (US-CONSENT-03). The screen doesn't say so yet.
-- Not: it does not say who wrote a story down, only "Told by Dad" (US-MOD-05).
+- Not: stories that person keeps off their page, and memories of them, are not in it (US-CONSENT-03). The screen of my own book says so when there are any. For a page that somebody else has as their own it says so whether there are any or not, so it never tells that they keep one off.
 - Not: a reader without a role on the page cannot make it. They can save a copy of the stories they can read (US-EXPORT-01).
 - Not proven: how long a book with about 100 photos takes, and whether it finishes, on a real phone.
 
@@ -1992,11 +1991,11 @@ As a target I want harassment through a private ghost profile to have a remedy.
 - Then an account's rate of creating profiles and sending invitations is limited to a stated number per day.
 
 #### US-MOD-05 Nobody can speak in my voice unseen
-*Side: Both · Priority: MVP · Status: Partly built — who wrote it down is shown on the story's card and page, on Home and in a saved copy (US-HOME-07), but not on the card of a memory under a story, nor in a book. A setting for whether helpers may still tell stories as him is planned*
+*Side: Both · Priority: MVP · Status: Partly built — who wrote it down is shown everywhere since 2026-12-26 (US-HOME-07). A setting for whether helpers may still tell stories as him is planned*
 
 As Walter I want any story told "as" me to show who actually wrote it.
 - Given a story with a teller other than the writer's own profile, then every surface that shows the story shows "written down by <writer>".
-- Not yet: a memory's card under the story names only its teller, on screen and to VoiceOver (`MemoryCard` in `src/ui/Memories.tsx`), and a book prints only "Told by Dad" (`bookMeta` in `src/domain/book.ts`). There, a helper's words can pass for Walter's own.
+- Then that is its card and page, a memory's card under a story, Home, "About you", a saved copy, and a book: "Told by Dad, written down by Sam". VoiceOver says it too. A writer who has closed their account has no name left to show.
 - Given Walter has claimed his profile, then whether managers may still tell stories as him is his setting, off by default.
 - Not: there is no way to hide the writer.
 
@@ -2155,8 +2154,8 @@ As a writer interrupted mid-story I want my text back when I return.
 - Given another button opens Write about someone else, then the first story is under "Not finished yet", never overwritten.
 - Given I leave an edit or a memory with changes, then I am asked whether to keep or delete them. Changes that can't be kept (only people, date or photos) are said to be lost first.
 - Given I save or delete it, then the draft is gone.
-- Not: photos and the words on them are not kept. The composer says so, and leaving asks first where it can.
-- Not: a draft is stored only on this phone, for this account, not encrypted by the app and left out of iPhone backups. It is removed on sign-out, which says so first.
+- Not: photos and the words on them are not kept. The composer says so, and leaving asks first where it can. The draft remembers only that there were some: opened again, it says "Photos aren't kept, so add them again." until one is added (2026-12-26).
+- Not: a draft is stored only on this phone, for this account, not encrypted by the app and left out of iPhone backups. It is removed on sign-out, which says so first. Signing out and closing the account also say when something that is only on the screen would be lost: photos, words this phone couldn't keep, or people chosen for a story with no words yet (2026-12-26).
 - Not proven: that nothing is lost when iOS ends the app a moment after a word was dictated.
 
 #### US-OFFLINE-03 Write now, send when connected
@@ -2256,7 +2255,7 @@ Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts` when this
 | 17 | `transferOwnership` with an account id that does not exist fails on a foreign key and surfaces as `unknown`. Found also by the e2e suite. | Should be `invalid`. | US-CLAIM-01 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-CLAIM-01). |
 | 18 | Found by the e2e suite, not re-checked here: only spaces are trimmed, so a name or body of line breaks passes "not empty"; a range may end in the future; a fractional year, month or day fails as `unknown`. | Validation gaps. | US-COMPOSE-04, US-DATE-02, US-DATE-03 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-COMPOSE-04, US-DATE-02, US-DATE-03). |
 | 19 | Story audit events carry the story id but not the profiles involved. | "What happened to Dad's stories" cannot be answered from the trail after a purge. Found by the e2e suite. | US-OPS-02 | No | Open (e2e todo US-OPS-02). |
-| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No | Open. Who wrote it down is shown on the story's card and page, on Home and in a saved copy, but not on a memory's card under a story, nor in a book. |
+| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No | Open: no rule limits it. Who wrote it down is shown wherever the story is, since 2026-12-26 also on a memory's card and in a book. |
 | 21 | `docs/permissions.md` lists "View story (incl. deleted placeholder)" for owners and managers and says a former owner keeps no access. Both are true, but a former owner or removed manager keeps every story that involves their own profile, and may still edit it. | Correct by design (joint ownership) and worth stating in the matrix, since it surprises. | US-CLAIM-02, US-MANAGE-05 | No | By design. |
 
 ## 8. Feature ↔ story traceability
@@ -2321,7 +2320,7 @@ The feature list was built separately from the story list, from these sources: C
 | F54 | Circles: private, hold people not logins | G | Planned | US-AUD-05, -06, -12 |
 | F55 | "Show in feeds" toggle | G | Planned | US-AUD-11 |
 | F56 | Per-viewer controls: hide from my feed; fewer from a person | G | Planned | US-FEEDCTL-01, -02 |
-| F57 | Bylines: "about" and "written down by" | G | Partly built 2026-12-25: not on a memory's card under a story, nor in a book | US-HOME-07, US-MOD-05 |
+| F57 | Bylines: "about" and "written down by" | G | Built 2026-12-25; on a memory's card and in a book since 2026-12-26 | US-HOME-07, US-MOD-05 |
 | F58 | Calm design, no dark patterns, accessibility | P | Partly built: large text, VoiceOver names, targets and contrast; no notifications at all. Not proven on a real iPhone | US-A11Y-01 to -03, -09, US-NOTIF-01, -03 |
 | F59 | Validation metrics | P | Planned | US-SUSTAIN-05 |
 | F60 | Cost monitoring; no paid services without approval | A, CLAUDE.md | Planned | US-OPS-04 |

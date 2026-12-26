@@ -69,7 +69,7 @@ Every test file signs people in with codes. The e2e stack allows 300 in 5 minute
 
 The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed codes, then covers ghost profiles, mention-required stories, a story told by Dad about a person created inline, isolation between accounts, adding a manager, co-editing, delete/restore and handing a profile over. Results land in `e2e/artifacts/`: numbered checkpoint screenshots, `run.mp4`, `report.xml`, `metro.log`.
 
-The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`. Those in `e2e/flows/open-defects/` describe known defects and are **expected to fail**; each says what to do once it passes.
+The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`.
 
 Simulator quirks the flows handle (see `e2e/flows/common/`): the first tap after a screen loads can be swallowed, so `focus.yaml` re-taps until the field is focused; `hideKeyboard` doesn't work on iOS 27, so `dismiss_keyboard.yaml` presses Return. If text never appears, turn off the simulator's hardware keyboard.
 

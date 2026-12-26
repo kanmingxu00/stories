@@ -255,9 +255,16 @@ What was built and decided on the way. Migrations `20261225020000_photos.sql` an
 
 The owner asked for these to be decided without waiting. Each can be changed later without losing anything.
 
-1. **An unfinished story may remember one yes or no: that it had photos.** Not the photos, their words, or how many. Without it, someone who comes back to a story finds the photos gone and nothing that says so. *State: decided. In the code this was checked against (`df30bec`) an unfinished story did not remember it yet; it is for the other half of this batch.*
-2. **Signing out warns about photos that aren't saved, as it does about words.** *State: decided. At `df30bec` the question only named stories.*
+1. **An unfinished story may remember one yes or no: that it had photos.** Not the photos, their words, or how many. Without it, someone who comes back to a story finds the photos gone and nothing that says so. *State: built (`51d8cf7`, `9a03aa1`). A story opened again says "Photos aren't kept, so add them again." until one is added.*
+2. **Signing out warns about photos that aren't saved, as it does about words.** *State: built (`51d8cf7`, `9a03aa1`), also for words the phone couldn't keep, and before closing an account. Since `2c11af5` also when only people were chosen.*
 3. **The copy of your stories is one HTML file.** A person can read it in any browser, and the same content is inside it for a program, with a format name and a version number. No zip and no second file. *State: built.*
+
+### Closing what the review of the docs found (batch 5B)
+
+- **Marking someone as remembered stops a waiting permanent delete at once,** not on the day it was due (changes the 2026-12-25 line on SEC-7). The rule itself is the same, with the same exception for someone who looks after everyone in the story. It also stops when that person later stops looking after one of them. The trail names nobody as having stopped it, because nobody chose to. The daily job still checks for itself.
+- **"This is me" is refused with the real reason, to the person themselves only.** Whoever answers the request hears that the other already has a page of their own that can't be joined yet, and nothing about stories or helpers on it.
+- **A book says that stories kept off the page aren't in it, without telling on anyone.** "The teller is not told" (2026-12-12) would be broken by a line that appears only when there is such a story. So only your own book looks for them; for anybody else who has an account the line is always there. A page nobody has as their own says nothing.
+- **A book names whoever wrote a story down, by name, even when that is you,** because others read it.
 
 ### Only the owner can decide or do these
 

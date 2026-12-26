@@ -250,7 +250,7 @@ Decisions, statuses, permissions, README and round ledger for waves 2 and 3, fro
 7. **Where photos sit** when writing (between Story and Title) and reading (after the audience line).
 8. **Changing a face** is in the page's Settings, not "Edit details". Adding the first one stays on the page.
 9. **Save a copy** said photos can be saved from each story. They can't; the line points to the book.
-10. **Leave guard and photos.** Drafts keep words only, and the question says so.
+10. **Leave guard and photos.** Drafts keep words only, and the question says so. *(Corrected 2026-12-26: with one exception, a yes that there were photos (`hadPhotos`), so that a story opened again can say to add them again. Nothing else about them is kept.)*
 11. **NEW-8's "already belongs to someone" flag** would reveal who has an account (US-PRIVACY-03), which `seenBy` takes care not to do. No flag; the server's refusal is shown.
 12. **REL-2.** W's body rules are safe for stories (run), but memories still lost the second "@Mom" (run). `mentions.ts` is fixed too.
 13. **SEC-4's proposed fix** broke the person's memories, and **SEC-1's** would have opened every offer to anyone with its id. Both are replaced.
