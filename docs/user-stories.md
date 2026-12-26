@@ -1881,7 +1881,7 @@ As a user I want to download everything I can see so that the family holds a cop
 As Sam I want Dad's timeline as one readable document to print for his birthday.
 - Given a page I own or help with, then the book is a PDF with every story on that person's page in the order it happened, with tellers, whoever wrote a story down for its teller, dates, the page's photo, and the stories' photos with their words.
 - Given a photo does not load, then no book is made without saying so; I can try again, or choose "Make it without photos".
-- Not: stories that person keeps off their page, and memories of them, are not in it (US-CONSENT-03). The screen of my own book says so when there are any. For a page that somebody else has as their own it says so whether there are any or not, so it never tells that they keep one off.
+- Not: stories that person keeps off their page, and memories of them, are not in it (US-CONSENT-03). The screen of my own book says so when there are any, and that there may be some until it knows. The PDF itself doesn't say it. For a page that somebody else has as their own it says so whether there are any or not, so it never tells that they keep one off.
 - Not: a reader without a role on the page cannot make it. They can save a copy of the stories they can read (US-EXPORT-01).
 - Not proven: how long a book with about 100 photos takes, and whether it finishes, on a real phone.
 
@@ -1995,7 +1995,8 @@ As a target I want harassment through a private ghost profile to have a remedy.
 
 As Walter I want any story told "as" me to show who actually wrote it.
 - Given a story with a teller other than the writer's own profile, then every surface that shows the story shows "written down by <writer>".
-- Then that is its card and page, a memory's card under a story, Home, "About you", a saved copy, and a book: "Told by Dad, written down by Sam". VoiceOver says it too. A writer who has closed their account has no name left to show.
+- Then that is its card and page, a memory's card under a story, Home, "About you", a saved copy, and a book: "Told by Dad, written down by Sam". VoiceOver says it too. A writer who has closed their account has no name left to show, so only the teller is named.
+- Given I told a memory as myself and later said "that's me" about another page, then it still counts as my own words and nobody is said to have written it down. What I write as the earlier page after that says who wrote it, and so does all of it once somebody else has that page as their own (2026-12-26, `20261226010000_remembered_and_claims.sql`).
 - Given Walter has claimed his profile, then whether managers may still tell stories as him is his setting, off by default.
 - Not: there is no way to hide the writer.
 
