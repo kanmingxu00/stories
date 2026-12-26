@@ -11,6 +11,7 @@ import { sameOccurred } from '@/domain/draft';
 import { deserialize, serialize } from '@/domain/mentions';
 import { composeBody, openBody } from '@/domain/people';
 import { useDraft } from '@/drafts/useDraft';
+import { usePhotoSource } from '@/photos/usePhotoSource';
 import { calledPerson, useAddPerson } from '@/ui/addPerson';
 import { EmptyState, Screen } from '@/ui/components';
 import { KeptWords } from '@/ui/DraftList';
@@ -102,6 +103,10 @@ function askWhose(now: LiveStory): Promise<boolean> {
   );
 }
 
+/** In the same order, with the same words. Undefined: they stay as they are. */
+const samePhotos = (mine: StoryDraft['photos'], theirs: LiveStory['photos'] = []) =>
+  !mine || (mine.length === theirs.length && mine.every((p, i) => p.id === theirs[i].id && p.caption === theirs[i].caption.trim()));
+
 const ids = (c: Pick<ComposerInitial, 'about' | 'mentions' | 'tellerProfileId'>) =>
   [...new Set([...(c.about ?? []), ...c.mentions].map((p) => p.profileId))].filter((id) => id !== c.tellerProfileId).sort().join();
 
@@ -112,23 +117,25 @@ function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles
   const addPerson = useAddPerson();
   const connections = useConnections();
   const draft = useDraft(me.id, `edit:${s.id}`);
+  const photoSource = usePhotoSource();
   const { change, flush, finish } = draft;
 
   // The saved story as this composer shows it, and what that saves as again.
   const [start] = useState(() => {
     const view = s.isMemory ? { ...deserialize(s.body), about: [] } : openBody(s.body, s.tellerProfileId);
     const body = s.isMemory ? serialize(view.plain, view.mentions) : composeBody(view.plain, view.mentions, view.about);
-    return { tellerProfileId: s.tellerProfileId, title: s.title, occurred: s.occurred, ...view, body };
+    return { tellerProfileId: s.tellerProfileId, title: s.title, occurred: s.occurred, photos: s.photos, ...view, body };
   });
   const baseVersionId = draft.initial?.baseVersionId ?? s.currentVersionId;
 
   const [now, setNow] = useState<ComposerContent | null>(null);
+  const [photos, setPhotos] = useState(false);
   const [busy, setBusy] = useState(false);
   const isNew = (c: ComposerContent) => c.title.trim() !== start.title.trim() || c.plain.trim() !== start.plain.trim();
   const words = !!now && isNew(now);
   const other =
     !!now && (now.tellerProfileId !== start.tellerProfileId || !sameOccurred(now.occurred, start.occurred) || (!s.isMemory && ids(now) !== ids(start)));
-  const leaveNow = useComposerGuard({ busy, words, other, kept: !draft.failed, onDelete: () => void finish() });
+  const leaveNow = useComposerGuard({ busy, words, other, photos, kept: !draft.failed, onDelete: () => void finish() });
 
   if (draft.loading) return <Loading />;
 
@@ -153,11 +160,12 @@ function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles
     router.back();
   };
 
-  const same = (mine: StoryDraft, theirs: Pick<LiveStory, 'tellerProfileId' | 'title' | 'body' | 'occurred'>) =>
+  const same = (mine: StoryDraft, theirs: Pick<LiveStory, 'tellerProfileId' | 'title' | 'body' | 'occurred' | 'photos'>) =>
     mine.tellerProfileId === theirs.tellerProfileId &&
     mine.title.trim() === theirs.title.trim() &&
     mine.body.trim() === theirs.body.trim() &&
-    sameOccurred(mine.occurred, theirs.occurred);
+    sameOccurred(mine.occurred, theirs.occurred) &&
+    samePhotos(mine.photos, theirs.photos);
 
   const save = async (mine: StoryDraft) => {
     // Nothing changed: just close, as Cancel would.
@@ -177,7 +185,10 @@ function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles
 
   return (
     <StoryComposer
-      initial={draft.initial ?? start}
+      // An edit says which photos the story has; without knowing them it must not.
+      {...(s.photos ? photoSource : {})}
+      // Only words are kept on the phone: the photos are the story's own.
+      initial={draft.initial ? { ...draft.initial, photos: s.photos } : start}
       restored={draft.initial ? "Here's what you started." : undefined}
       kept={draft.kept}
       keepFailed={draft.failed}
@@ -196,18 +207,13 @@ function EditForm({ story: s, profiles, original }: { story: LiveStory; profiles
       }
       onCreatePerson={(name) => addPerson(calledPerson(name))}
       onAddMemoryTo={(id) => router.push({ pathname: '/story/[id]/memory', params: { id } })}
-      onContentChange={(next) => {
+      onContentChange={(next, some) => {
         setNow(next);
+        setPhotos(some);
         change(isNew(next) ? { ...next, saveKey: '', storyTitle: s.title, baseVersionId } : null);
       }}
-      onSubmit={async (mine) => {
-        setBusy(true);
-        try {
-          await save(mine);
-        } finally {
-          setBusy(false);
-        }
-      }}
+      onSaving={setBusy}
+      onSubmit={save}
     />
   );
 }

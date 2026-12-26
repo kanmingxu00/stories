@@ -67,6 +67,11 @@ const person = (over: Partial<ProfileSummary>): ProfileSummary => ({
 const mockSelf = person({ id: 'p-sam', name: 'Sam Rivera', isGhost: false, isSelf: true });
 const mockDad = person({ id: 'p-dad', name: 'Walter Rivera', label: 'Dad' });
 
+const mockPick = jest.fn();
+const mockUpload = jest.fn();
+jest.mock('@/photos/pick', () => ({ pickPhotos: (places: number) => mockPick(places) }));
+jest.mock('@/photos/usePhotoUrl', () => ({ usePhotoUrl: () => ({ source: null, state: 'loading', attempt: 0 }) }));
+const picked = { photos: [{ width: 4, height: 3, card: new ArrayBuffer(1), full: null, previewUri: 'file:///a.jpg' }], failed: 0 };
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(() => Promise.resolve()), error: null, isPending: false });
   return {
@@ -84,6 +89,7 @@ jest.mock('@/api/hooks', () => {
     useUnshareStory: idle,
     useProfiles: () => ({ data: [mockSelf, mockDad], error: null, refetch: jest.fn() }),
     useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft), error: null, isPending: false }),
+    useUploadPhoto: () => ({ mutateAsync: (photo: unknown) => mockUpload(photo) }),
     useCreateProfile: idle,
     useConnections: () => ({ data: [] }),
   };
@@ -143,6 +149,8 @@ beforeEach(async () => {
   mockPush.mockReset();
   mockDismissTo.mockReset();
   mockCreate.mockReset();
+  mockPick.mockReset().mockResolvedValue(picked);
+  mockUpload.mockReset().mockResolvedValue('up-1');
   mockMemories.current = [];
   mockStory.current = story();
 });
@@ -335,6 +343,61 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     expect(await screen.findByText('What you wrote')).toBeOnTheScreen();
     expect(screen.getByText('I sat on it every summer.')).toHaveProp('selectable', true);
     expect(screen.queryByTestId('submit-story')).toBeNull();
+  });
+
+  it('US-MEDIA-01: a memory takes photos; leaving says they are not kept, and it cannot be left while one uploads', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    mockParams.current = { id: 's1' };
+    mockCreate.mockResolvedValue('m9');
+    let done: (id: string) => void = () => {};
+    mockUpload.mockImplementation(() => new Promise((resolve) => (done = resolve)));
+    await render(<AddMemoryScreen />);
+    await fireEvent.press(await screen.findByTestId('add-photos'));
+    const leave = () => {
+      mockPrevent.current.callback?.({ data: { action: {} }, repeat: jest.fn() });
+      return alert.mock.calls.at(-1)?.slice(0, 2);
+    };
+    expect(mockPrevent.current.prevent).toBe(true);
+    expect(leave()).toEqual(['Leave without saving?', "Your changes won't be kept."]);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it every summer.');
+    expect(leave()).toEqual(['Keep what you wrote?', "Your story stays on this phone, and only you can see it. Photos and their words aren't kept."]);
+    await act(async () => void fireEvent.press(screen.getByTestId('submit-story')));
+    expect(leave()).toEqual(['Still saving', 'Photos can take a few minutes on a slow connection.']);
+    await act(async () => done('up-1'));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalled());
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 's1', photos: [{ id: 'up-1', caption: '' }] }));
+    alert.mockRestore();
+  });
+
+  it('US-MEDIA-01: leaving asks while the photos chosen are still on their way', async () => {
+    mockParams.current = { id: 's1' };
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await render(<AddMemoryScreen />);
+    const add = await screen.findByTestId('add-photos');
+    expect(mockPrevent.current.prevent).toBe(false);
+    await act(async () => void fireEvent.press(add));
+    expect(mockPrevent.current.prevent).toBe(true);
+    await fireEvent.press(screen.getByTestId('photos-stop'));
+    expect(mockPrevent.current.prevent).toBe(false);
+  });
+
+  it('US-OFFLINE-06: refused because the memory changed since: it can be saved as a new one, with its words kept', async () => {
+    mockParams.current = { id: 's1' };
+    await put('acc-sam', {
+      v: 1, id: 'memory:s1', savedAt: 1, saveKey: 'k-old', tellerProfileId: 'p-sam', title: '', plain: 'I sat on it.', mentions: [], about: [], occurred: null,
+    });
+    mockCreate
+      .mockRejectedValueOnce(new ApiError('invalid', 'This story was changed somewhere else since. Open it to change it, or start a new one.'))
+      .mockResolvedValue('m9');
+    await render(<AddMemoryScreen />);
+    await fireEvent.press(await screen.findByTestId('submit-story'));
+    await fireEvent.press(await screen.findByTestId('draft-start-new'));
+    expect(screen.getByTestId('story-body').props.value).toBe('I sat on it.');
+    await fireEvent.press(screen.getByTestId('submit-story'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({ saveKey: 'k-old' });
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('photos');
+    expect(mockCreate.mock.calls[1][0].saveKey).not.toBe('k-old');
   });
 
   it('CL-2: saving leaves without asking', async () => {

@@ -3,13 +3,14 @@ import { type ComponentRef, type RefObject, useEffect, useRef, useState } from '
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
 import type { Story } from '@/api/contract';
-import { useProfiles, useSearchStoriesPage } from '@/api/hooks';
+import { keys, useProfiles, useSearchStoriesPage } from '@/api/hooks';
 import { toPlainText } from '@/domain/mentions';
 import { Button, EmptyState, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { PeopleSection, PersonRow } from '@/ui/PersonRow';
 import { StoryCard } from '@/ui/story';
 import { radius, space, type, useTheme } from '@/ui/theme';
+import { useRefresh } from '@/ui/useRefresh';
 
 /**
  * The Search tab (RD-03). The route stays /people so links keep working.
@@ -135,6 +136,7 @@ function ResultsEnd({ stories }: { stories: ReturnType<typeof useSearchStoriesPa
 }
 
 export default function SearchScreen() {
+  const refresh = useRefresh();
   const t = useTheme();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const wantsFocus = focus === '1';
@@ -162,7 +164,7 @@ export default function SearchScreen() {
     <Screen
       tab
       title="Search"
-      onRefresh={() => Promise.all([profiles.refetch(), refetchStories.current?.()])}>
+      onRefresh={() => Promise.all([profiles.refetch(), refetchStories.current?.(), refresh(keys.photo())])}>
       <TextInput
         ref={field}
         testID="search-field"

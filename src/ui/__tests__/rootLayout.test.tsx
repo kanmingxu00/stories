@@ -80,14 +80,11 @@ describe('the root navigator', () => {
     }
   });
 
-  it.each(['/save-copy'] as const)(
-    'US-AUD-04: %s says it cannot be opened until it is built',
-    async (path) => {
-      await open('ready');
-      expect(screen.getByText('Home')).toBeOnTheScreen();
-      await act(async () => router.push(path));
-      expect(screen).toHavePathname(path);
-      expect(screen.getByText("We can't open this")).toBeOnTheScreen();
-    },
-  );
+  it('US-EXPORT-01: signed in, Save a copy opens', async () => {
+    await open('ready');
+    await act(async () => router.push('/save-copy'));
+    expect(screen).toHavePathname('/save-copy');
+    expect(screen.getByText('Save a copy')).toBeOnTheScreen();
+    expect(screen.getByTestId('make-copy')).toBeEnabled();
+  });
 });

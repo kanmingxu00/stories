@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { useProfiles, useStories } from '@/api/hooks';
+import { keys, useProfiles, useStories } from '@/api/hooks';
 import { AboutYou } from '@/ui/AboutYou';
 import { Button, Screen } from '@/ui/components';
 import { StarterQuestion } from '@/ui/NextStory';
@@ -12,6 +12,7 @@ import { StoryList } from '@/ui/story';
 import { useTheme } from '@/ui/theme';
 import { ThisWeek } from '@/ui/ThisWeek';
 import { WaitingBanner } from '@/ui/Waiting';
+import { useRefresh } from '@/ui/useRefresh';
 
 /** Beside the title; finding a person or a story lives in Search (RD-01). */
 function SearchButton() {
@@ -43,6 +44,7 @@ function SearchButton() {
 
 /** Home: one feed of the stories you can read, newest first (RD-01). */
 export default function HomeScreen() {
+  const refresh = useRefresh();
   const stories = useStories({ sort: 'created', direction: 'desc' });
   const profiles = useProfiles();
   const [bannerShown, setBannerShown] = useState(false);
@@ -63,7 +65,7 @@ export default function HomeScreen() {
   }
 
   return (
-    <Screen tab title="Stories" titleAction={<SearchButton />} onRefresh={() => stories.refetch()}>
+    <Screen tab title="Stories" titleAction={<SearchButton />} onRefresh={() => Promise.all([stories.refetch(), refresh(keys.photo())])}>
       <WaitingBanner onShownChange={setBannerShown} />
       <AboutYou onShownChange={setAboutYouShown} />
       {next}

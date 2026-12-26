@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
-import type { ProfileSummary } from '@/api/contract';
+import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import { begin, list, put, type Draft } from '@/drafts/store';
 
@@ -43,9 +43,15 @@ const mockPeople = [
   person({ id: 'me', name: 'Alex Rivera', isGhost: false, isSelf: true }),
   person({ id: 'dad', name: 'Walter Rivera', label: 'Dad' }),
 ];
+const mockPick = jest.fn();
+const mockUpload = jest.fn();
+jest.mock('@/photos/pick', () => ({ pickPhotos: (places: number) => mockPick(places) }));
+jest.mock('@/photos/usePhotoUrl', () => ({ usePhotoUrl: () => ({ source: null, state: 'loading', attempt: 0 }) }));
+const picked = { photos: [{ width: 4, height: 3, card: new ArrayBuffer(1), full: null, previewUri: 'file:///a.jpg' }], failed: 0 };
 jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: mockPeople, error: null, refetch: jest.fn() }),
   useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft) }),
+  useUploadPhoto: () => ({ mutateAsync: (photo: unknown) => mockUpload(photo) }),
   useCreateProfile: () => ({ mutateAsync: jest.fn() }),
   useConnections: () => ({ data: [] }),
   usePeopleInMyStories: () => ({ data: [] }),
@@ -77,6 +83,8 @@ let alert: jest.SpyInstance;
 beforeEach(async () => {
   mockPush.mockReset();
   mockCreate.mockReset();
+  mockPick.mockReset().mockResolvedValue(picked);
+  mockUpload.mockReset().mockResolvedValue('up-1');
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   await AsyncStorage.clear();
   await begin('acc-alex');
@@ -182,5 +190,174 @@ describe('US-OFFLINE-02: Not finished yet', () => {
     await act(async () => buttons[1].onPress?.());
     await waitFor(() => expect(screen.queryByText('The kite')).toBeNull());
     expect((await list('acc-alex')).map((d) => d.id)).toEqual(['memory:s1', 'new:k1']);
+  });
+});
+
+describe('US-MEDIA-01: photos and what is kept on the phone', () => {
+  const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+  const answer = (label: string) => act(async () => (alert.mock.calls.at(-1)![2] as AlertButton[]).find((b) => b.text === label)?.onPress?.());
+
+  it('US-MEDIA-01: a story is saved with its photo, and nothing about the photo is written on the phone', async () => {
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await fireEvent.changeText(screen.getByTestId('photo-caption-1'), 'The red kite');
+    await act(async () => mockBlur.current?.());
+    const raw = (await AsyncStorage.multiGet(await AsyncStorage.getAllKeys())).map(([, v]) => v).join();
+    expect(raw).toContain('He flew it.');
+    expect(raw).not.toMatch(/red kite|a\.jpg|photo/i);
+    mockCreate.mockResolvedValue('s1');
+    await tap('submit-story');
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ photos: [{ id: 'up-1', caption: 'The red kite' }] })));
+  });
+
+  // The first try may have saved the photos, with only its answer lost: [] would take them off.
+  it('US-OFFLINE-06: opened again after a restart, it says nothing about photos', async () => {
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    mockCreate.mockResolvedValue('s1');
+    await tap('submit-story');
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('photos');
+    expect(mockCreate.mock.calls[0][0].saveKey).toBe('k1');
+  });
+
+  it('US-MEDIA-01: a link asks before chosen photos are lost, with or without words', async () => {
+    await open();
+    await tap('add-photos');
+    mockParams.current = { about: 'dad' };
+    await screen.rerender(<CreateScreen />);
+    mockParams.current = {};
+    expect(alert).toHaveBeenCalledWith('Start a new story?', "The photos you chose and their words aren't kept.", [
+      expect.objectContaining({ text: 'Keep writing', style: 'cancel' }),
+      expect.objectContaining({ text: 'Start a new one' }),
+    ]);
+    expect(screen.getByTestId('photo-caption-1')).toBeOnTheScreen();
+    await answer('Start a new one');
+    expect(screen.queryByTestId('photo-caption-1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dad', selected: true })).toBeOnTheScreen();
+  });
+
+  it('US-MEDIA-01: so does "Start a new one"', async () => {
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    await tap('add-photos');
+    await tap('draft-start-new');
+    expect(body()).toBe('He flew it.');
+    await answer('Start a new one');
+    expect(body()).toBe('');
+    expect(await screen.findByTestId('draft-open-0')).toBeOnTheScreen();
+  });
+
+  it('US-MEDIA-01: while a photo uploads, a link opens at once and the draft cannot be opened; a failure says photos are not kept', async () => {
+    let fail: (e: Error) => void = () => {};
+    mockUpload.mockImplementation(() => new Promise((_, reject) => (fail = reject)));
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await act(async () => void fireEvent.press(screen.getByTestId('submit-story')));
+    mockParams.current = { prompt: 'starter' };
+    await screen.rerender(<CreateScreen />);
+    mockParams.current = {};
+    expect(alert).not.toHaveBeenCalled();
+    expect(body()).toBe('');
+    expect(screen.queryByTestId('draft-list')).toBeNull();
+    await act(async () => fail(new ApiError('network', 'x')));
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        "Your last story isn't saved yet",
+        "The story is kept on this phone. Its photos and their words aren't. To try again, open an empty Write and look under “Not finished yet”.",
+      ),
+    );
+    expect(await screen.findByTestId('draft-open-0')).toBeOnTheScreen();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  const follow = async (params: Record<string, string>) => {
+    mockParams.current = params;
+    await screen.rerender(<CreateScreen />);
+    mockParams.current = {};
+  };
+  const press = (id: string) => act(async () => void fireEvent.press(screen.getByTestId(id)));
+  const LOSES = "The photos you chose and their words aren't kept.";
+
+  it('US-MEDIA-01: photos still on their way are asked about too, by a link and by "Start a new one"', async () => {
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    await press('add-photos');
+    await tap('draft-start-new');
+    expect(alert).toHaveBeenLastCalledWith('Start a new story?', LOSES, expect.any(Array));
+    alert.mockClear();
+    await follow({ about: 'dad' });
+    expect(alert).toHaveBeenLastCalledWith('Start a new story?', LOSES, expect.any(Array));
+    expect(body()).toBe('He flew it.');
+  });
+
+  it('US-MEDIA-01: nothing unfinished is offered over photos still on their way', async () => {
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open({ prompt: 'starter' });
+    expect(await screen.findByTestId('draft-open-0')).toBeOnTheScreen();
+    await press('add-photos');
+    expect(screen.queryByTestId('draft-list')).toBeNull();
+  });
+
+  it('US-MEDIA-01: a story still uploading does not hide the photos of the next one, nor its end those being saved', async () => {
+    const ends: ((id: string) => void)[] = [];
+    mockUpload.mockImplementation(() => new Promise((resolve) => ends.push(resolve)));
+    mockCreate.mockResolvedValue('s1');
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await press('submit-story');
+    // The next one, while the first is on its way.
+    await follow({ about: 'dad' });
+    expect(alert).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He sang.');
+    await tap('add-photos');
+    await follow({ prompt: 'starter' });
+    expect(alert).toHaveBeenCalledWith('Start a new story?', LOSES, expect.any(Array));
+    expect(body()).toBe('He sang.');
+    alert.mockClear();
+    // The second is being saved when the first ends: its photos are not lost by a link.
+    await press('submit-story');
+    await act(async () => ends[0]('up-1'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    await follow({ prompt: 'starter' });
+    expect(alert).not.toHaveBeenCalled();
+    expect(body()).toBe('');
+    await act(async () => ends[1]('up-2'));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+  });
+
+  it('US-OFFLINE-06: opened again, a photo chosen and removed says nothing about photos', async () => {
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    await tap('add-photos');
+    await tap('photo-remove-1');
+    mockCreate.mockResolvedValue('s1');
+    await tap('submit-story');
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ saveKey: 'k1' })));
+    expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('photos');
+  });
+
+  it('US-OFFLINE-06: refused because the story changed since: the words stay, and "Start a new one" saves them under another key', async () => {
+    await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
+    await open();
+    const line = 'This story was changed somewhere else since. Open it to change it, or start a new one.';
+    mockCreate.mockRejectedValueOnce(new ApiError('invalid', line)).mockResolvedValue('s2');
+    await tap('submit-story');
+    expect(screen.getByTestId('composer-problem')).toHaveTextContent(`${line} What you wrote is kept on this phone.`);
+    await tap('draft-start-new');
+    expect(body()).toBe('He flew it.');
+    await act(async () => mockBlur.current?.());
+    const [kept] = await list('acc-alex');
+    expect(kept).toMatchObject({ id: 'new:k1', plain: 'He flew it.' });
+    expect(kept.saveKey).not.toBe('k1');
+    await tap('submit-story');
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+    expect(mockCreate.mock.calls[1][0].saveKey).toBe(kept.saveKey);
+    await waitFor(async () => expect(await list('acc-alex')).toEqual([]));
   });
 });

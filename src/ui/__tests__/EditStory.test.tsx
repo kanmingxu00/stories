@@ -38,6 +38,11 @@ const DAD = person({ id: 'dad', name: 'Walter Rivera', label: 'Dad' });
 const mockPeople: { current: ProfileSummary[] } = { current: [] };
 const mockConnections = [{ accountId: 'a', displayName: 'Priya', selfProfileId: 'priya' }];
 
+const mockPick = jest.fn();
+const mockUpload = jest.fn();
+jest.mock('@/photos/pick', () => ({ pickPhotos: (places: number) => mockPick(places) }));
+jest.mock('@/photos/usePhotoUrl', () => ({ usePhotoUrl: () => ({ source: null, state: 'loading', attempt: 0 }) }));
+const picked = { photos: [{ width: 4, height: 3, card: new ArrayBuffer(1), full: null, previewUri: 'file:///a.jpg' }], failed: 0 };
 jest.mock('@/api/hooks', () => ({
   useStory: (id: string) => ({
     isPending: false,
@@ -47,6 +52,7 @@ jest.mock('@/api/hooks', () => ({
   }),
   useProfiles: () => ({ isPending: false, data: mockPeople.current, error: null, refetch: jest.fn() }),
   useEditStory: () => ({ mutateAsync: (args: unknown) => mockEdit(args) }),
+  useUploadPhoto: () => ({ mutateAsync: (photo: unknown) => mockUpload(photo) }),
   useCreateProfile: () => ({ mutateAsync: jest.fn() }),
   useConnections: () => ({ data: mockConnections }),
   usePeopleInMyStories: () => ({ data: [] }),
@@ -98,6 +104,8 @@ const answer = (label: string) =>
 beforeEach(async () => {
   [mockBack, mockEdit, mockRefetch, mockDisable].forEach((m) => m.mockReset());
   mockEdit.mockResolvedValue(undefined);
+  mockPick.mockReset().mockResolvedValue(picked);
+  mockUpload.mockReset().mockResolvedValue('up-1');
   mockRefetch.mockImplementation(async (id: string) => ({ data: mockStories.current[id], error: null }));
   mockPeople.current = [ME, DAD];
   mockStories.current = { s1: story() };
@@ -316,5 +324,89 @@ describe('US-OFFLINE-02: leaving', () => {
     expect(alert.mock.calls[1].slice(0, 2)).toEqual(['Keep what you wrote?', 'It stays on this phone, and only you can see it.']);
     await screen.unmount();
     expect(await list('acc-alex')).toMatchObject([{ id: 'edit:s1', plain: 'Dad flew it high.', baseVersionId: 'v1', storyTitle: 'The kite' }]);
+  });
+});
+
+describe('US-MEDIA-03: changing the photos', () => {
+  const LAKE = { id: 'lake', caption: 'At the lake', width: 4, height: 3 };
+  const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+  const sent = () => mockEdit.mock.calls.at(-1)?.[0].draft.photos;
+
+  it('US-MEDIA-03: adding only a photo is a change: it asks before leaving, and saves', async () => {
+    mockStories.current = { s1: story({ photos: [] }) };
+    await open();
+    expect(mockLeave.current.prevent).toBe(false);
+    await tap('add-photos');
+    mockLeave.current.ask?.({ repeat: jest.fn() });
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Leave without saving?', "Your changes won't be kept."]);
+    await save();
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(sent()).toEqual([{ id: 'up-1', caption: '' }]);
+  });
+
+  it('US-MEDIA-03: leaving asks while the photos chosen are still on their way', async () => {
+    mockStories.current = { s1: story({ photos: [] }) };
+    mockPick.mockReturnValue(new Promise(() => {}));
+    await open();
+    await act(async () => void fireEvent.press(screen.getByTestId('add-photos')));
+    expect(mockLeave.current.prevent).toBe(true);
+  });
+
+  it('US-MEDIA-03: so are taking the last one off, and other words on it', async () => {
+    mockStories.current = { s1: story({ photos: [LAKE] }) };
+    await open();
+    await fireEvent.changeText(screen.getByTestId('photo-caption-1'), 'At the lake, 1962');
+    mockEdit.mockRejectedValueOnce(new ApiError('network', 'x'));
+    await save();
+    expect(sent()).toEqual([{ id: 'lake', caption: 'At the lake, 1962' }]);
+    await tap('photo-remove-1');
+    await save();
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(sent()).toEqual([]);
+  });
+
+  it('US-VERSION-02: with the photos as they were, Save just closes', async () => {
+    mockStories.current = { s1: story({ photos: [LAKE] }) };
+    await open();
+    await save();
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(mockEdit).not.toHaveBeenCalled();
+  });
+
+  it('US-OFFLINE-06: the same words and photos saved already closes; the same words with other photos asks', async () => {
+    mockStories.current = { s1: story({ photos: [] }) };
+    await open();
+    await tap('add-photos');
+    mockRefetch.mockResolvedValue({ data: story({ currentVersionId: 'v2', photos: [LAKE] }), error: null });
+    await tapSave();
+    await waitFor(() => expect(alert).toHaveBeenCalledWith('This story has changed', expect.any(String), expect.any(Array)));
+    await answer('Keep writing');
+    mockRefetch.mockResolvedValue({ data: story({ currentVersionId: 'v2', photos: [{ ...LAKE, id: 'up-1', caption: '' }] }), error: null });
+    await save();
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    expect(mockEdit).not.toHaveBeenCalled();
+    expect(mockUpload).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-OFFLINE-02: words kept from before come back with the photos the story has', async () => {
+    mockStories.current = { s1: story({ photos: [LAKE] }) };
+    await put('acc-alex', {
+      v: 1, id: 'edit:s1', savedAt: 1, saveKey: '', tellerProfileId: 'me', title: 'The kite', plain: 'Dad flew it high.',
+      mentions: [], about: [{ profileId: 'dad', display: 'Dad' }], occurred: { from: { year: 1962 } }, baseVersionId: 'v1',
+    });
+    await open();
+    expect(screen.getByTestId('photo-caption-1').props.value).toBe('At the lake');
+    await save();
+    await waitFor(() => expect(mockEdit).toHaveBeenCalled());
+    expect(sent()).toEqual([{ id: 'lake', caption: 'At the lake' }]);
+  });
+
+  it('US-MEDIA-03: when the story does not say which photos it has, nothing is said about them', async () => {
+    await open();
+    expect(screen.queryByTestId('add-photos')).toBeNull();
+    await write('Dad flew it high.');
+    await save();
+    await waitFor(() => expect(mockEdit).toHaveBeenCalled());
+    expect(mockEdit.mock.calls[0][0].draft).not.toHaveProperty('photos');
   });
 });

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 
-import { useMe, useProfiles, useWaiting } from '@/api/hooks';
+import { keys, useMe, useProfiles, useWaiting } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { ChangeName } from '@/ui/ChangeName';
@@ -10,8 +10,10 @@ import { LoadError } from '@/ui/ErrorState';
 import { PeopleSection } from '@/ui/PersonRow';
 import { space } from '@/ui/theme';
 import { WaitingList } from '@/ui/Waiting';
+import { useRefresh } from '@/ui/useRefresh';
 
 export default function YouScreen() {
+  const refresh = useRefresh();
   const me = useMeOrThrow();
   const account = useMe();
   const waiting = useWaiting();
@@ -20,7 +22,7 @@ export default function YouScreen() {
   const list = profiles.data ?? [];
 
   return (
-    <Screen tab title="You" onRefresh={() => Promise.all([waiting.refetch(), profiles.refetch(), account.refetch()])}>
+    <Screen tab title="You" onRefresh={() => Promise.all([waiting.refetch(), profiles.refetch(), account.refetch(), refresh(keys.photo())])}>
       <WaitingList />
       <Card>
         <Text variant="title">{me.displayName}</Text>

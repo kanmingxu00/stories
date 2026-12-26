@@ -79,6 +79,7 @@ jest.mock('@/api/hooks', () => {
     useUnshareStory: idle,
     useProfiles: () => ({ isPending: false, data: mockProfiles.current, error: null, refetch: jest.fn() }),
     useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft), error: null, isPending: false }),
+    useUploadPhoto: () => ({ mutateAsync: jest.fn() }),
     useEditStory: () => ({ mutateAsync: (args: unknown) => mockEdit(args), error: null, isPending: false }),
     useCreateProfile: idle,
     useConnections: () => ({ data: [] }),

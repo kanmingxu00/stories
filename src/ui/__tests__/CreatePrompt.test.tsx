@@ -45,6 +45,7 @@ const mockPeople: { current: ProfileSummary[] | undefined } = { current: [] };
 jest.mock('@/api/hooks', () => ({
   useProfiles: () => ({ data: mockPeople.current, error: null, refetch: jest.fn() }),
   useCreateStory: () => ({ mutateAsync: (draft: unknown) => mockCreate(draft) }),
+  useUploadPhoto: () => ({ mutateAsync: jest.fn() }),
   useCreateProfile: () => ({ mutateAsync: jest.fn() }),
   useConnections: () => ({ data: [] }),
   usePeopleInMyStories: () => ({ data: [] }),
