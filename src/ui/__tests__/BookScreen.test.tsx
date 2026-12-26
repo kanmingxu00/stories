@@ -98,11 +98,16 @@ describe('US-EXPORT-03: a person’s book', () => {
     expect(print.mock.calls[0][0].margins).toEqual({ top: 62, bottom: 62, left: 57, right: 57 });
   });
 
-  it('US-EXPORT-03: the cover is one page: its last height is a fixed one', async () => {
-    stories(story(1));
+  it('US-MOD-05: names whoever wrote a story down when its teller did not, by name even when that is me', async () => {
+    const wrote = (n: number, over: Partial<LiveStory>) => ({ ...story(n), createdByName: 'Sam', ...over }) as LiveStory;
+    stories(wrote(1, { writerIsTeller: false }), wrote(2, { writerIsTeller: false, createdByMe: true, createdByName: 'Alex' }), wrote(3, { writerIsTeller: true }));
     await open();
     await make();
-    expect([...html().split('<body')[0].matchAll(/\.cover \{ height: (\w+)/g)].at(-1)?.[1]).toBe('620px');
+    expect([...html().matchAll(/<div class="meta">(.*?)<\/div>/g)].map((m) => m[1])).toEqual([
+      '1960 · Told by Dad, written down by Sam',
+      '1960 · Told by Dad, written down by Alex',
+      '1960 · Told by Dad',
+    ]);
   });
 
   it('is handed over as a PDF, and not kept on the phone', async () => {
@@ -272,5 +277,92 @@ describe('US-EXPORT-03: the book is what can be read now, not when the screen op
     const at = ['Story 1', 'Story 2', 'Story 3'].map((t) => html().indexOf(`<h2>${t}</h2>`));
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(at).not.toContain(-1);
+  });
+});
+
+describe('US-EXPORT-03, US-CONSENT-03: stories kept off the page are not in the book', () => {
+  const MINE = "Stories you keep off your page, and memories of them, aren't in this book.";
+  const THEIRS = "Any stories Walter Rivera keeps off their page, and memories of them, aren't in this book.";
+  /** What the server answers: the page's own list, and every story with them in it that I can open. */
+  const lists = (onPage: LiveStory[], withThem: LiveStory[]) =>
+    mockApi.listStories.mockImplementation(async (p: { withProfileId?: string }) => ({ items: p.withProfileId ? withThem : onPage, nextCursor: null }));
+
+  it('my own book says so when I keep one off, and only then', async () => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: true, isGhost: false }));
+    lists([story(1)], [story(1), story(2)]);
+    const page = await open();
+    expect(await screen.findByText(MINE)).toBeOnTheScreen();
+    expect(screen.queryByText(/Story 2/)).toBeNull();
+    await make();
+    expect(html()).not.toContain('Story 2');
+    await page.unmount();
+    lists([story(1)], [story(1)]);
+    await open();
+    await act(async () => undefined);
+    expect(screen.queryByTestId('kept-off')).toBeNull();
+  });
+
+  it('says so too when that leaves no story at all', async () => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: true, isGhost: false }));
+    lists([], [story(1)]);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={client}>
+        <BookScreen />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(MINE)).toBeOnTheScreen();
+    expect(screen.queryByText('No stories yet')).toBeNull();
+  });
+
+  it.each([
+    ['with a story in it', [story(1)]],
+    ['with none', []],
+  ])('until it knows, my own book %s says nothing untrue', async (_, onPage) => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: true, isGhost: false }));
+    let answer!: () => void;
+    mockApi.listStories.mockImplementation((p: { withProfileId?: string }) =>
+      p.withProfileId
+        ? new Promise((done) => (answer = () => done({ items: [story(1), story(2)], nextCursor: null })))
+        : Promise.resolve({ items: onPage, nextCursor: null }),
+    );
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={client}>
+        <BookScreen />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Walter Rivera's book");
+    expect(screen.queryByText('No stories yet')).toBeNull();
+    if (onPage.length) expect(screen.getByTestId('kept-off')).toHaveTextContent("Any stories you keep off your page, and memories of them, aren't in this book.");
+    else expect(screen.getByTestId('book-loading')).toBeOnTheScreen();
+    await act(async () => answer());
+    expect(await screen.findByText(MINE)).toBeOnTheScreen();
+  });
+
+  it('the book of someone with their own account says the same whether they do or not, and never looks', async () => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: false, isGhost: false }));
+    lists([story(1)], [story(1), story(2)]);
+    await open();
+    expect(screen.getByText(THEIRS)).toBeOnTheScreen();
+    expect(mockApi.listStories.mock.calls.some(([p]) => p.withProfileId)).toBe(false);
+  });
+
+  it('a page nobody has as their own says nothing', async () => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: false, isGhost: true }));
+    stories(story(1));
+    await open();
+    expect(screen.queryByTestId('kept-off')).toBeNull();
+  });
+
+  it('a check that fails leaves the book as it is, and says it the general way', async () => {
+    mockApi.getProfile.mockResolvedValue(profile({ isSelf: true, isGhost: false }));
+    mockApi.listStories.mockImplementation(async (p: { withProfileId?: string }) => {
+      if (p.withProfileId) throw new Error('offline');
+      return { items: [story(1)], nextCursor: null };
+    });
+    await open();
+    expect(await screen.findByText("Any stories you keep off your page, and memories of them, aren't in this book.")).toBeOnTheScreen();
+    expect(screen.getByTestId('save-book')).not.toBeDisabled();
   });
 });

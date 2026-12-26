@@ -267,6 +267,7 @@ Stories checked only by the database tests (`supabase/tests/database`, `npm run 
 | ID | Behaviour | File | Status | Was |
 |---|---|---|---|---|
 | US-CONNECT-02 | the rule as the database enforces it | `story_seen_by.test.sql` | pgTAP | — |
-| US-HOME-07 | the rule as the database enforces it | `story_life.test.sql`, `written_down_by.test.sql` | pgTAP | — |
+| US-HOME-07 | the rule as the database enforces it | `remembered_and_claims.test.sql`, `story_life.test.sql`, `written_down_by.test.sql` | pgTAP | — |
 | US-MEMORIAL-03 | the rule as the database enforces it | `written_down_by.test.sql` | pgTAP | — |
+| US-MOD-05 | the rule as the database enforces it | `remembered_and_claims.test.sql` | pgTAP | — |
 | US-RESURF-02 | the rule as the database enforces it | `returning.test.sql` | pgTAP | — |

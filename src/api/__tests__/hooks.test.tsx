@@ -19,6 +19,7 @@ import {
   useRevokeManager,
   useSearchStoriesPage,
   useSetFace,
+  useSetRemembered,
   useShareStory,
   useStories,
   useStory,
@@ -212,6 +213,15 @@ describe('a permanent delete that waits 30 days', () => {
     expect(answer).toEqual({ erasesAt: '2027-01-24T00:00:00Z' });
     expect(stale(client, ['story', 's1'])).toBe(true);
     expect(stale(client, ['waiting'])).toBe(true);
+  });
+
+  it('US-DELETE-09: marking someone as remembered may stop one, so what is waiting is asked for again', async () => {
+    const { wrapper, storyInvalidated, client } = setup({ setRemembered: jest.fn(async () => undefined) });
+    client.setQueryData(['waiting'], { offers: [], requests: [], myRequests: [], goingStories: [] });
+    const { result } = await renderHook(() => useSetRemembered(), { wrapper });
+    await act(() => result.current.mutateAsync({ profileId: 'walter', remembered: true, year: 2020 }));
+    expect(storyInvalidated()).toBe(true);
+    expect(client.getQueryState(['waiting'])?.isInvalidated).toBe(true);
   });
 
   it('US-DELETE-03: a story that is gone is not asked for again', async () => {

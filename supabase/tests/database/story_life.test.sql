@@ -405,14 +405,15 @@ select pg_temp.as_user('mal');
 select is(pg_temp.story('hymn') @> '{"canPurge": true, "purgeBlocked": null, "purgeWaits": true}', true, 'US-MEMORIAL-06: for 30 days');
 select api.purge_story(pg_temp.id('hymn'));
 reset role;
--- Marked and cleared again while it waits: the job still stops.
+-- Marking stops it at once (remembered_and_claims.test.sql). The job checks by
+-- itself all the same, whatever the row says: here with a mark set and cleared.
 select pg_temp.as_user('mal');
 select api.set_remembered(pg_temp.id('nan'), true, null);
 select api.set_remembered(pg_temp.id('nan'), false);
 reset role;
-update app.stories set purge_after = now() - interval '1 minute' where id = pg_temp.id('hymn');
+update app.stories set purge_after = now() - interval '1 minute', purge_by = pg_temp.acc('mal') where id = pg_temp.id('hymn');
 select is(app.finish_story_purges(), 0, 'US-MEMORIAL-06: the job counts a mark cleared just now too');
--- Marked as remembered while it waits: the job stops instead.
+-- And with someone marked now.
 select pg_temp.as_user('anna');
 select set_config('t.gate', api.create_story(pg_temp.id('anna'), 'Gate', pg_temp.tok('Cal', 'cal') || ' hung a gate.', null)::text, true);
 reset role;
@@ -423,7 +424,7 @@ reset role;
 select pg_temp.as_user('anna');
 select api.set_remembered(pg_temp.id('cal'), true, null);
 reset role;
-update app.stories set purge_after = now() - interval '1 minute' where id = pg_temp.id('gate');
+update app.stories set purge_after = now() - interval '1 minute', purge_by = pg_temp.acc('mal') where id = pg_temp.id('gate');
 select is(app.finish_story_purges(), 0, 'US-MEMORIAL-06: the job erases nothing about someone marked as remembered since');
 select is((select (purge_after is null, purge_by is null, is_deleted)::text from app.stories where id = pg_temp.id('gate')), '(t,t,t)',
   'US-MEMORIAL-06: the story stays deleted, no longer waiting');

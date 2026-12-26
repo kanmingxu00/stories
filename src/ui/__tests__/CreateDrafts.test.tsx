@@ -5,7 +5,7 @@ import { AccessibilityInfo, Alert, type AlertButton } from 'react-native';
 import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import { begin, list, put, type Draft } from '@/drafts/store';
-import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
+import { peopleUnsaved, photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 
 // REL-1, NEW-1, US-OFFLINE-02: what was being written is still there after the app was closed.
 
@@ -269,6 +269,29 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     expect(photosUnsaved()).toBe(true);
     await screen.unmount();
     expect(photosUnsaved()).toBe(false);
+  });
+
+  it('US-AUTH-03: people chosen in Write with no words are known to be unsaved, until there are words, they are let go or it closes', async () => {
+    await open();
+    expect(peopleUnsaved()).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    expect(peopleUnsaved()).toBe(true);
+    // The phone keeps them with the words.
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    expect(peopleUnsaved()).toBe(false);
+    await fireEvent.changeText(screen.getByTestId('story-body'), '');
+    expect(peopleUnsaved()).toBe(true);
+    await fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    expect(peopleUnsaved()).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    await screen.unmount();
+    expect(peopleUnsaved()).toBe(false);
+  });
+
+  it('US-AUTH-03: someone a link chose is not a choice to lose', async () => {
+    await open({ about: 'dad' });
+    expect(screen.getByRole('button', { name: 'Dad', selected: true })).toBeOnTheScreen();
+    expect(peopleUnsaved()).toBe(false);
   });
 
   // The first try may have saved the photos, with only its answer lost: [] would take them off.

@@ -9,7 +9,7 @@ import { toPlainText } from '@/domain/mentions';
 import { Avatar } from './Avatar';
 import { Card, Row, SectionHeader, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
-import { CardPhotos, MentionText, photosSpoken, tellerName } from './story';
+import { CardPhotos, MentionText, photosSpoken, tellerName, writtenDownBy } from './story';
 import { space, useTheme } from './theme';
 
 /**
@@ -99,19 +99,27 @@ function MemoryCard({ memory }: { memory: LiveStory }) {
   const stacked = useStacked();
   const teller = memory.people.find((p) => p.isTeller);
   const who = tellerName(memory);
+  const writer = writtenDownBy(memory);
   const audience = storyAudienceLine(memory);
   const words = toPlainText(memory.body);
   const photos = photosSpoken(memory.photos);
   return (
     <Card
       onPress={() => router.push(`/story/${memory.id}`)}
-      accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${photos ? `${photos} ` : ''}${audience}`}>
+      accessibilityLabel={`Memory from ${who}${writer ? `, written down by ${writer}` : ''}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${photos ? `${photos} ` : ''}${audience}`}>
       {/* Beside the face at large text there is room for one word a line (G2.3). */}
       <Row stack style={{ gap: stacked ? space.sm : space.md }}>
         <Avatar name={teller?.displayName ?? who} size={32} photo={teller?.face} />
-        <Text variant="ui" style={{ fontWeight: '700', flexShrink: 1 }}>
-          {capitalise(who)}
-        </Text>
+        <View style={{ flexShrink: 1 }}>
+          <Text variant="ui" style={{ fontWeight: '700' }}>
+            {capitalise(who)}
+          </Text>
+          {writer ? (
+            <Text variant="caption" muted>
+              {`written down by ${writer}`}
+            </Text>
+          ) : null}
+        </View>
       </Row>
       <CardPhotos photos={memory.photos} />
       {memory.title ? <Text variant="heading">{memory.title}</Text> : null}

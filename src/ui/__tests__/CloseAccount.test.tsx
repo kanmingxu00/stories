@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import type { AccountClosure } from '@/api/contract';
 import CloseAccountScreen from '@/app/close-account';
 import YouScreen from '@/app/(tabs)/you';
-import { useUnsavedPhotos, useUnsavedWords } from '@/drafts/unsaved';
+import { useUnsavedPeople, useUnsavedPhotos, useUnsavedWords } from '@/drafts/unsaved';
 
 const mockPush = jest.fn();
 const mockRequest = jest.fn();
@@ -133,14 +133,15 @@ describe('US-SELF-07 closing an account', () => {
   });
 
   it('US-SELF-07: says first that what is open and not on the phone is lost, since closing takes it off the screen', async () => {
-    const Open = (has: { photos?: boolean; words?: boolean }) => {
+    const Open = (has: { photos?: boolean; words?: boolean; people?: boolean }) => {
+      useUnsavedPeople(!!has.people);
       useUnsavedPhotos(!!has.photos);
       useUnsavedWords(!!has.words);
       return <CloseAccountScreen />;
     };
     await render(<Open />);
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    const asked = async (has: { photos?: boolean; words?: boolean } = {}) => {
+    const asked = async (has: { photos?: boolean; words?: boolean; people?: boolean } = {}) => {
       await screen.rerender(<Open {...has} />);
       await fireEvent.press(screen.getByTestId('close-account-confirm'));
       return alert.mock.calls.at(-1)![1];
@@ -151,6 +152,7 @@ describe('US-SELF-07 closing an account', () => {
     expect(await asked({ photos: true })).toBe(`${plain} ${PHOTOS}`);
     expect(await asked({ photos: true, words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away. ${PHOTOS}`);
     expect(await asked({ words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away.`);
+    expect(await asked({ people: true })).toBe(`${plain} Your choice of people for a story isn't kept.`);
     alert.mockRestore();
   });
 

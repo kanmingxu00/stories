@@ -33,7 +33,7 @@ export const NOT_IN_COPY = [
  */
 export async function gatherStories(
   api: Pick<StoriesApi, 'listStories'>,
-  params: Pick<ListStoriesParams, 'profileId'>,
+  params: Pick<ListStoriesParams, 'profileId' | 'withProfileId'>,
   { pageSize = 50, isCancelled = () => false }: { pageSize?: number; isCancelled?: () => boolean } = {},
 ): Promise<LiveStory[]> {
   const stories = new Map<string, LiveStory>();

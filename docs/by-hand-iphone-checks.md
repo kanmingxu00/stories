@@ -45,7 +45,7 @@ If something doesn't do what it should, stop there and report it. Don't work aro
 2. Do the same with the largest text size (Settings, Accessibility, Display & Text Size, Larger Text).
 
 **Should happen:** "Done" is above the keyboard in every field and puts it away. The line you are typing is never hidden.
-**Known at the time of writing:** Title and Year may not have it yet (`docs/audits/2026-12-26-round-5.md`).
+**Look closely at** "Add your memory" and at Write after "Add a person": the keyboard is up at once, with "Done" already there. Seen in the Simulator on 2026-12-26, not on a phone.
 
 ## Signing in, and no signal
 
@@ -66,7 +66,9 @@ If something doesn't do what it should, stop there and report it. Don't work aro
 1. Start a story and leave it unfinished. Turn on airplane mode. You, Sign out.
 2. Turn airplane mode off and sign in as B, then as A again.
 
-**Should happen:** it asks first and says that the unfinished story will be deleted from this phone. You are signed out at once or within a few seconds. B sees nothing of A's. For A the unfinished story is gone.
+**Do it again** with a photo chosen and nothing written, and with only a person chosen.
+
+**Should happen:** it asks first and says what goes: that the unfinished story will be deleted from this phone, that photos that aren't saved will be lost, or that your choice of people won't be kept. You are signed out at once or within a few seconds. B sees nothing of A's. For A the unfinished story is gone.
 
 ## Photos
 
@@ -147,7 +149,7 @@ If something doesn't do what it should, stop there and report it. Don't work aro
 ## Leaving
 
 ### 20. Closing an account
-1. As B, You, "Close my account". Read it. Save a copy from there. Close it.
+1. As B, start a story in Write, with a photo. Then You, "Close my account". Read it. Save a copy from there. Close it.
 2. Close and open the app, then choose "Keep my account".
 
-**Should happen:** it says what stays, what goes, and the date. After keeping it, your stories, your pages and an unfinished story from before are back. Offers and requests that were waiting, and invite links nobody had used, have ended and must be made again.
+**Should happen:** it says what stays, what goes, and how long you have. The last question says that photos that aren't saved are lost right away. After keeping it, your stories, your pages and the words of the unfinished story are back; opened again, the story says to add its photos again. Offers and requests that were waiting, and invite links nobody had used, have ended and must be made again.

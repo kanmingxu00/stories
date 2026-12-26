@@ -4,7 +4,15 @@ import type { OccurredDate } from './types';
 
 /** A picture in the book: the picture itself as a data: address, never where it came from. */
 export type BookPhoto = { src: string; caption: string };
-type BookStory = { title: string; body: string; occurred: OccurredDate | null; tellerName: string; photos?: BookPhoto[] };
+type BookStory = {
+  title: string;
+  body: string;
+  occurred: OccurredDate | null;
+  tellerName: string;
+  /** Who wrote it down, when that isn't its teller (US-MOD-05). */
+  writerName?: string | null;
+  photos?: BookPhoto[];
+};
 export type Book = {
   title: string;
   subtitle?: string;
@@ -48,16 +56,24 @@ export function inBookOrder<T extends Pick<BookStory, 'occurred'>>(stories: T[])
   return [...stories].sort((a, b) => key(a) - key(b));
 }
 
-/** "1974 · Told by Alex", or "Told by Alex" with no date yet. */
-function bookMeta(s: Pick<BookStory, 'occurred' | 'tellerName'>): string {
+/** "1974 · Told by Dad, written down by Alex", without the date or the writer when there is none to name. */
+function bookMeta(s: Pick<BookStory, 'occurred' | 'tellerName' | 'writerName'>): string {
   const when = formatOccurred(s.occurred);
-  return when ? `${when} · Told by ${s.tellerName}` : `Told by ${s.tellerName}`;
+  // "Someone" is the server's name for an account that is closing.
+  const writer = s.writerName === 'Someone' ? 'someone' : s.writerName;
+  const told = `Told by ${s.tellerName}${writer ? `, written down by ${writer}` : ''}`;
+  return when ? `${when} · ${told}` : told;
 }
 
+/**
+ * The cover's height is fixed: on iPhone 90vh is taller than a page, which
+ * split it over two. This fits Letter and A4 inside the margins the book
+ * screen prints with.
+ */
 const CSS = `
 @page { margin: 22mm 20mm; }
 body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-height: 1.6; font-size: 14pt; }
-.cover { height: 90vh; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
+.cover { height: 620px; display: flex; flex-direction: column; justify-content: center; text-align: center; page-break-after: always; }
 .cover h1 { font-size: 34pt; font-weight: normal; margin: 0 0 8pt; }
 .cover p { color: #7a6f66; margin: 0; }
 .story { page-break-inside: avoid; margin: 0 0 28pt; }

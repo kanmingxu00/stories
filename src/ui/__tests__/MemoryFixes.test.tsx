@@ -217,7 +217,7 @@ describe('US-MEMORY-04 who sees a memory', () => {
     mockMemoryList.current = [priyasMemory];
     await render(<Memories storyId="s-root" />);
     mockScale.current = 1;
-    expect(StyleSheet.flatten(screen.getByText('You').parent!.props.style).flexDirection).toBe(direction);
+    expect(StyleSheet.flatten(screen.getByText('You').parent!.parent!.props.style).flexDirection).toBe(direction);
   });
 
   it('US-MEMORY-02: the list keeps the order it was given, says who told each one, and shows no counts', async () => {
@@ -235,6 +235,30 @@ describe('US-MEMORY-04 who sees a memory', () => {
     expect(screen.queryByText(/\d/)).toBeNull();
     await fireEvent.press(cards[1]);
     expect(mockPush).toHaveBeenCalledWith('/story/m2');
+  });
+
+  it('US-MOD-05: says who wrote it down when its teller did not, on screen and to VoiceOver', async () => {
+    const byKim = { ...priyasMemory, createdByMe: false, writerIsTeller: false, createdByName: 'Kim', people: [ALEX], seenBy: { people: [], others: [] } };
+    mockMemoryList.current = [
+      { ...byKim, id: 'm1' },
+      { ...byKim, id: 'm2', createdByMe: true },
+      { ...byKim, id: 'm3', writerIsTeller: true, createdByName: 'Alex Rivera' },
+    ];
+    await render(<Memories storyId="s-root" />);
+    expect(screen.getAllByText(/^written down by/).map((x) => x.props.children)).toEqual(['written down by Kim', 'written down by you']);
+    const said = 'I remember the water on the stairs. Only you can see this.';
+    expect(screen.getAllByRole('button').map((c) => c.props.accessibilityLabel)).toEqual([
+      `Memory from Alex Rivera, written down by Kim: ${said}`,
+      `Memory from Alex Rivera, written down by you: ${said}`,
+      `Memory from Alex Rivera: ${said}`,
+    ]);
+  });
+
+  it('US-MOD-05: a writer whose account is closing is "someone", also mid-sentence', async () => {
+    mockMemoryList.current = [{ ...priyasMemory, createdByMe: false, writerIsTeller: false, createdByName: 'Someone', people: [ALEX] }];
+    await render(<Memories storyId="s-root" />);
+    expect(screen.getByText('written down by someone')).toBeOnTheScreen();
+    expect(screen.getByRole('button').props.accessibilityLabel).toContain('Memory from Alex Rivera, written down by someone: ');
   });
 
   it("US-MEMORY-04: after saving, the note names whoever looks after the teller's own page", () => {

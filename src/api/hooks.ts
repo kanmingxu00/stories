@@ -401,7 +401,7 @@ export function useSetRemembered() {
     ({ profileId, remembered, year }, client) => {
       if (remembered && (year ?? Infinity) >= new Date().getFullYear() - 1)
         client.setQueryData<string[]>(keys.homeQuiet, (ids) => ids && [...ids.filter((id) => id !== profileId), profileId]);
-      return [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet];
+      return [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet, keys.waiting];
     },
   );
 }

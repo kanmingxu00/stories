@@ -23,5 +23,8 @@ function held() {
 /** Photos, or changes to them, that aren't saved. The phone never keeps those. */
 export const { some: photosUnsaved, useHeld: useUnsavedPhotos } = held();
 
+/** People chosen in a story with no words yet: the phone keeps a story from its first word. */
+export const { some: peopleUnsaved, useHeld: useUnsavedPeople } = held();
+
 /** Words the phone refused to keep. */
 export const { some: wordsUnsaved, useHeld: useUnsavedWords } = held();
