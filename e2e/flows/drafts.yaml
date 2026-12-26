@@ -1,0 +1,129 @@
+# Unfinished stories are kept on the phone (US-OFFLINE-02) and nothing needs an
+# "@" (US-A11Y-05): someone is chosen with a tap, the app is closed halfway,
+# and the words are there when it opens again. Saving takes the draft away;
+# starting another never replaces it; signing out says it will be deleted.
+# Needs the seeded fictional Rivera family (supabase/seed.sql, alex owns Dad).
+#   ./e2e/scripts/flow.sh e2e/flows/drafts.yaml
+appId: host.exp.Exponent
+name: Unfinished stories
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- tapOn: "Dad"
+- assertVisible:
+    id: "about-selected-0"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He whistled the same tune every morning."
+- extendedWaitUntil:
+    visible:
+      id: "draft-kept"
+    timeout: 10000
+
+# The app is closed, then opened again without clearing anything.
+- runFlow: common/reopen_app.yaml
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- extendedWaitUntil:
+    visible:
+      id: "draft-restored"
+    timeout: 10000
+- assertVisible: "He whistled the same tune every morning."
+- assertVisible:
+    id: "about-selected-0"
+
+# "Start a new one" loses nothing: it is in the list under the empty page.
+- tapOn:
+    id: "draft-start-new"
+- assertNotVisible:
+    id: "draft-restored"
+- scrollUntilVisible:
+    element:
+      id: "draft-open-0"
+    visibilityPercentage: 50
+    centerElement: true
+    timeout: 30000
+- assertVisible: "He whistled the same tune every morning\\. About Dad"
+- tapOn:
+    id: "draft-open-0"
+- extendedWaitUntil:
+    visible:
+      id: "draft-restored"
+    timeout: 10000
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Saved to Dad's stories."
+    timeout: 15000
+
+# Saved, so it is no longer unfinished: the list under an empty page is gone.
+- tapOn:
+    id: "write-another"
+- extendedWaitUntil:
+    visible:
+      id: "story-body"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "occurred-change"
+    centerElement: true
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "draft-list"
+- assertNotVisible: "He whistled the same tune every morning\\. About Dad"
+
+# Another is started and left.
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He never learned the second verse."
+- extendedWaitUntil:
+    visible:
+      id: "draft-kept"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- scrollUntilVisible:
+    element:
+      id: "sign-out"
+    centerElement: true
+- tapOn:
+    id: "sign-out"
+- extendedWaitUntil:
+    visible: "Stories you've started but not saved will be deleted from this phone."
+    timeout: 10000
+- tapOn: "Yes, sign out"
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- extendedWaitUntil:
+    visible:
+      id: "story-body"
+    timeout: 10000
+- assertNotVisible:
+    id: "draft-restored"
+- assertNotVisible: "He never learned the second verse.*"
+- assertNotVisible:
+    id: "draft-list"

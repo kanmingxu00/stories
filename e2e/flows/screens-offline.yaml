@@ -1,0 +1,42 @@
+# The last picture of the evidence pack: Save with no signal (US-OFFLINE-01).
+# e2e/scripts/screens.sh runs it right after screens.yaml, with the e2e
+# server's front door stopped, so the app is open on Write as Priya.
+appId: host.exp.Exponent
+name: Stories screens without a signal
+---
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "She taught me to float before I could swim."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- tapOn:
+    id: "submit-story"
+# Nobody is chosen yet, so it asks; someone connected is there without a signal.
+- extendedWaitUntil:
+    visible:
+      id: "picker-person-0"
+    timeout: 15000
+- tapOn:
+    id: "picker-person-0"
+- extendedWaitUntil:
+    notVisible:
+      id: "picker-cancel"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "composer-problem"
+    timeout: 40000
+- assertVisible: "Couldn't save yet\\..*"
+- takeScreenshot: 54-save-offline
+# The words are still there to read (US-OFFLINE-01). OPEN DEFECT: at the largest
+# text size this fails, because the error covers the whole page
+# (composer-problem in src/ui/StoryComposer.tsx). The picture is taken first.
+- scrollUntilVisible:
+    element: "She taught me to float before I could swim\\."
+    direction: UP
+    visibilityPercentage: 50
+    timeout: 20000

@@ -1,8 +1,8 @@
 # Guard for ACT-11, JOY-11, JOY-13, TAP-06, ACT-13 (People and You copy).
 # US-GHOST-01 / US-HOME-05: no deficit labels ("No account yet", "Just you so
 # far") and no per-person story tally on People or a person's page.
-# US-MANAGE-06 / US-EXPORT-03: You names the people you look after, each with
-# Make a book one tap away.
+# US-MANAGE-06 / US-EXPORT-03: You names the people you look after; each row
+# opens their page, which has Make a book.
 # US-GHOST-01: Add a person lands in a story about them.
 # Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad,
 # Grandma, Uncle Ray) and Metro on :8082 as in stories-improve O2. Part 2 signs
@@ -43,14 +43,16 @@ name: People and You
 - extendedWaitUntil:
     visible: "People you look after"
     timeout: 10000
-- assertVisible: "Dad"
-- assertVisible: "Grandma"
-- assertVisible: "Uncle Ray"
+- assertVisible: "Dad, Walter Rivera"
+- assertVisible: "Grandma, June Rivera"
+- assertVisible: "Uncle Ray, Ray Rivera"
 - assertNotVisible: ".*you own.*"
 - assertNotVisible: ".*you help with.*"
+# The row opens Dad's page, where Make a book is on the first screen.
+- assertNotVisible: "Make a book"
+- tapOn: "Dad, Walter Rivera"
 - tapOn:
-    text: "Make a book"
-    rightOf: "Dad"
+    id: "make-book"
 - extendedWaitUntil:
     visible:
       id: "save-book"
@@ -105,11 +107,17 @@ name: People and You
       id: "story-title"
     timeout: 10000
 - assertVisible: "Write a story"
-- assertVisible: "About:"
+- assertVisible:
+    id: "about-selected-0"
 - assertNotVisible: "Write a story about Grandma"
 
 # You now names her.
-- runFlow: common/dismiss_composer_keyboard.yaml
+# Write should open ready to type here but doesn't yet; close the keyboard if it does.
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: common/dismiss_composer_keyboard.yaml
 - runFlow:
     file: common/tab.yaml
     env:
@@ -117,6 +125,9 @@ name: People and You
 - extendedWaitUntil:
     visible: "People you look after"
     timeout: 10000
-- assertVisible: "Grandma"
-- assertVisible: "Make a book"
+- tapOn: "Grandma, June Rivera"
+- extendedWaitUntil:
+    visible:
+      id: "make-book"
+    timeout: 10000
 - runFlow: common/sign_out.yaml

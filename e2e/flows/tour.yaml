@@ -103,35 +103,26 @@ name: Stories tour
 - waitForAnimationToEnd
 - stopRecording
 
-# --- 03 A story about Dad (it must mention someone) ------------------------
+# --- 03 A story about Dad (he is already chosen) ----------------------------
 - startRecording: e2e/artifacts/03-story-about-dad
 - tapOn: "Dad(, .*)?"
 - tapOn: "Write a story about Dad"
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "Fishing at the lake"
+      ID: story-body
+- inputText: "We went fishing at five in the morning and caught nothing. Best morning of the summer, said Dad."
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-body
-- eraseText: 20
-- inputText: "We went fishing at five in the morning and caught nothing"
-- extendedWaitUntil:
-    visible: "Mention at least one other person with @ to post."
-    timeout: 5000
-- inputText: ". Best morning of the summer, said @Da"
-- tapOn: "Dad · Walter Rivera"
-- runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
+      ID: story-title
+- inputText: "Fishing at the lake"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
-    visible: ".*Told by you"
+    visible: "Told by you.*"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -148,15 +139,18 @@ name: Stories tour
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "Saturday biscuits"
+      ID: story-body
+- inputText: "Every Saturday @Gra"
+- runFlow: common/bar_ready.yaml
+- tapOn: "Grandma · June Rivera"
+- inputText: "made biscuits before anyone was awake."
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-body
-- inputText: "Every Saturday @Gra"
-- tapOn: "Grandma · June Rivera"
-- runFlow: common/dismiss_composer_keyboard.yaml
+      ID: story-title
+- inputText: "Saturday biscuits"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-change"
@@ -173,15 +167,12 @@ name: Stories tour
       ID: occurred-year
 - eraseText: 4
 - inputText: "1960"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
 - runFlow: common/dismiss_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
-    visible: "1960s · Told by Dad"
+    visible: "Told by Dad\\. Written down by you, the 1960s"
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -217,32 +208,38 @@ name: Stories tour
 # --- 06 Editing and history ---------------------------------------------------
 - startRecording: e2e/artifacts/06-editing-and-history
 - tapOn: "Story: Fishing at the lake\\..*"
-- tapOn:
-    id: "edit-story"
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Edit story"
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-title
 - eraseText: 30
 - inputText: "The fishing trip"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
 - runFlow: common/dismiss_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
-    visible: "History \\(2\\)"
+    visible: "The fishing trip"
     timeout: 10000
-- tapOn: "History \\(2\\)"
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "History"
 - extendedWaitUntil:
     visible: "Version 1"
     timeout: 10000
-- tapOn: "Restore this version"
+- tapOn: "Restore this version, version 1"
 - extendedWaitUntil:
-    visible: "Version 3 · current"
+    visible: "Version 3"
     timeout: 10000
+- assertVisible:
+    text: ".*current"
+    rightOf: "Version 3"
+- assertNotVisible: "Version 4"
 - waitForAnimationToEnd
 - stopRecording
 
@@ -254,6 +251,9 @@ name: Stories tour
       ROUTE: /
       TAB: Home
 - tapOn: "Story: Fishing at the lake\\..*"
+- tapOn:
+    id: "story-share"
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "share-email"
@@ -266,8 +266,9 @@ name: Stories tour
 - runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "share-story"
-- extendedWaitUntil:
-    visible: "Rhea"
+- scrollUntilVisible:
+    element: "Remove Rhea"
+    direction: UP
     timeout: 10000
 - waitForAnimationToEnd
 - stopRecording
@@ -285,10 +286,10 @@ name: Stories tour
 - assertNotVisible: "Story: Saturday biscuits\\..*"
 - tapOn: "Story: Fishing at the lake\\..*"
 - extendedWaitUntil:
-    visible: "Shared with you"
+    visible: "Alex.* shared this with you\\."
     timeout: 10000
 - assertNotVisible:
-    id: "edit-story"
+    id: "story-more"
 - scrollUntilVisible:
     element:
       id: "leave-story"
@@ -304,7 +305,8 @@ name: Stories tour
     env:
       EMAIL: ${A_EMAIL}
 - extendedWaitUntil:
-    visible: "Memories of the people in your life."
+    visible:
+      id: "home-search"
     timeout: 15000
 - runFlow:
     file: common/tab.yaml
@@ -312,6 +314,8 @@ name: Stories tour
       ROUTE: /people
       TAB: Search
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "access-email"
@@ -364,10 +368,10 @@ name: Stories tour
     visible: "Story: Saturday biscuits\\..*"
     timeout: 15000
 - tapOn: "Story: Saturday biscuits\\..*"
-- scrollUntilVisible:
-    element: "Delete"
-    centerElement: true
-- tapOn: "Delete"
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Delete story"
 - tapOn: "Delete story"
 - extendedWaitUntil:
     visible: "This story has been deleted."
@@ -392,10 +396,11 @@ name: Stories tour
     timeout: 15000
 - tapOn: "Story: Fishing at the lake\\..*"
 # Rhea has no nickname for Dad, so she sees his real name.
-- tapOn: "Walter Rivera"
+- tapOn: "Ask about Walter Rivera"
 - extendedWaitUntil:
-    visible: "Let me help"
+    visible: "What are you asking?"
     timeout: 10000
+- tapOn: "Let me help look after them"
 - runFlow:
     file: common/focus.yaml
     env:
@@ -428,6 +433,8 @@ name: Stories tour
     env:
       TAB: Search
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element: "Rhea helps look after it"
     centerElement: true
@@ -439,7 +446,6 @@ name: Stories tour
 - scrollUntilVisible:
     element:
       id: "give-profile"
-    direction: UP
     centerElement: true
 - tapOn:
     id: "give-profile"

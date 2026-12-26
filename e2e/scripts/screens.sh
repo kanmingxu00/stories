@@ -31,7 +31,9 @@ EXPO_PUBLIC_E2E_SUPABASE_URL=http://127.0.0.1:55321 \
 EXPO_PUBLIC_E2E_SUPABASE_PUBLISHABLE_KEY="$KEY" \
 CI=1 npx expo start --port 8082 --clear >"$OUT/metro.log" 2>&1 &
 METRO_PID=$!
+GATE=supabase_kong_stories_e2e
 restore_device() {
+  docker start "$GATE" >/dev/null 2>&1 || true
   xcrun simctl ui booted appearance light >/dev/null 2>&1 || true
   xcrun simctl ui booted content_size large >/dev/null 2>&1 || true
 }
@@ -61,11 +63,39 @@ for variant in $VARIANTS; do
   xcrun simctl ui booted appearance "$appearance"
   xcrun simctl ui booted content_size "$size"
   rm -rf "$OUT/$variant" "$OUT/maestro-$variant" && mkdir -p "$OUT/$variant"
+  ok=1
   if ! "$MAESTRO" test e2e/flows/screens.yaml \
       -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" "${invite[@]}" \
       --test-output-dir "$OUT/maestro-$variant" >"$OUT/maestro-$variant.log" 2>&1; then
     echo "   flow stopped early; see $OUT/maestro-$variant.log (screens up to that point are kept)"
     status=1
+    ok=0
+  fi
+  # Save with no signal: the same app, with the e2e server's front door stopped.
+  if [ "$ok" = 1 ]; then
+    docker stop "$GATE" >/dev/null
+    if ! "$MAESTRO" test e2e/flows/screens-offline.yaml \
+        --test-output-dir "$OUT/maestro-$variant/offline" >>"$OUT/maestro-$variant.log" 2>&1; then
+      echo "   54-save-offline, or the words staying in sight after it, failed; see $OUT/maestro-$variant.log"
+      status=1
+    fi
+    docker start "$GATE" >/dev/null
+    for _ in $(seq 1 60); do
+      [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:55321/auth/v1/health -H "apikey: $KEY" || true)" = 200 ] && break
+      sleep 1
+    done
+    # The signal is back: Save again saves it, once.
+    if ! "$MAESTRO" test e2e/flows/screens-back-online.yaml \
+        --test-output-dir "$OUT/maestro-$variant/back-online" >>"$OUT/maestro-$variant.log" 2>&1; then
+      echo "   saving again once back online failed; see $OUT/maestro-$variant.log"
+      status=1
+    fi
+    saved=$(docker exec supabase_db_stories_e2e psql -U postgres -At -c \
+      "select count(*) from app.story_versions where body like 'She taught me to float%'")
+    if [ "$saved" != 1 ]; then
+      echo "   the story saved again once back online is there $saved times, not once"
+      status=1
+    fi
   fi
   find "$OUT/maestro-$variant" -name '[0-9][0-9]-*.png' -exec cp {} "$OUT/$variant/" \; 2>/dev/null || true
   echo "   $(ls "$OUT/$variant" | wc -l | tr -d ' ') screens"
@@ -84,9 +114,10 @@ done
 | 01-sign-in | nobody | /sign-in | signed out |
 | 02-home-sam | Sam (manages Dad) | / | populated |
 | 03-story-coowner-sam | Sam | /story/[id] | a story Dad told, Grandma not openable |
-| 04-ask | Sam | /ask/[id] | asking about Grandma |
+| 04-ask | Sam | /ask/[id] | asking about Grandma, nothing chosen yet |
 | 05-ask-sent | Sam | /ask/[id] | after sending |
-| 06-memory-composer | Sam | /story/[id]/memory | adding a memory to Saturday mornings (sheet) |
+| 58-memory-opened | Sam | /story/[id]/memory | the memory sheet as it opens, before typing |
+| 06-memory-composer | Sam | /story/[id]/memory | adding a memory to Saturday mornings (sheet), keyboard up |
 | 07-memory-added | Sam | /story/[id] | right after adding the memory |
 | 10-home | Alex (owns Dad, Grandma, Uncle Ray) | / | populated, 1 thing waiting |
 | 11-home-scrolled | Alex | / | scrolled once |
@@ -94,27 +125,33 @@ done
 | 13-you-scrolled | Alex | /you | scrolled once |
 | 14-people | Alex | /people | populated |
 | 40-search-results | Alex | /people | searched "biscuits": story results |
-| 15-person … 18-person-bottom | Alex | /person/[id] | Dad's page, top to bottom |
+| 15-person … 17-person-scrolled-more | Alex | /person/[id] | Dad's page, top to bottom |
+| 57-person-settings | Alex | /person/[id]/settings | Settings for Dad's page |
 | 19-book | Alex | /person/[id]/book | Dad's book |
 | 20-give | Alex | /person/[id]/give | give Dad his profile |
-| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions) |
-| 41-invite-links | Alex | /story/[id] | invite links card, two links that still work |
+| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions); 22 only where the page is longer than the screen |
+| 55-story-share | Alex | /story/[id]/share | who can see it, from Share |
+| 41-invite-links | Alex | /story/[id]/share | further down: two links that still work |
+| 56-story-menu | Alex | /story/[id] | the More menu |
 | 23-history | Alex | /story/[id]/history | two versions |
 | 24-edit | Alex | /story/[id]/edit | editing |
 | 42-story-memory | Alex | /story/[id] | Saturday mornings with Sam's memory under it |
 | 43-memory-page | Alex | /story/[id] | the memory's own page ("A memory of …") |
 | 25-create | Alex | /create | empty composer |
-| 26-create-mention-picker | Alex | /create | typing @Da |
-| 27-create-ready, 28-create-scrolled | Alex | /create | ready to post |
-| 44-create-date | Alex | /create | no date yet: "Add when it happened" |
+| 53-person-picker | Alex | /create | "Someone else": who is this story about? |
+| 26-create-mention-picker | Alex | /create | typing @Da: names on top of the keyboard |
+| 27-create-ready, 28-create-scrolled | Alex | /create | ready to save; further down, no date yet: "Add when it happened" |
+| 59-create-date-open | Alex | /create | choosing when it happened, keyboard up |
+| 52-draft-list | Alex | /create | a story about Grandma just opened, the other one under "Not finished yet" |
+| 51-draft-restored | Alex | /create | the unfinished story opened again |
 | 29-person-new | Alex | /person/new | add a person |
 | 36-story-just-saved | Alex | /story/[id] | right after posting a story (T1 end) |
 | 37-delete-confirm | Alex | /story/[id] | delete confirmation |
 | 38-story-deleted | Alex | /story/[id] | deleted story |
-| 39-offer-pending | Alex | /person/[id] | offer to the new account pending |
+| 39-offer-pending | Alex | /person/[id]/settings | offer to the new account pending |
 | 45-close-account | Alex | /close-account | what stays, what goes, pages that need a home (not confirmed) |
 | 30-code | nobody | /sign-in | code sent |
-| 31-claim-card | new account | /welcome | "Alex added you as Walter Rivera" (tapped Not me) |
+| 31-claim-card | new account | /welcome | "Alex has been keeping stories about Walter Rivera" (then Not me) |
 | 31-welcome | new account | /welcome | first sign-in, name field |
 | 32-home-empty | Priya (new) | / | empty |
 | 33-people-empty | Priya | /people | empty |
@@ -125,6 +162,7 @@ done
 | 48-about-you | Priya | / | "About you": Alex wrote The swim about her |
 | 49-keep-off | Priya | /story/[id] | The swim, "On your page" card |
 | 50-kept-off | Priya | /story/[id] | after Keep off my page |
+| 54-save-offline | Priya | /create | Save with the server unreachable |
 TABLE
   echo
   for variant in default large-text dark; do

@@ -9,6 +9,8 @@ appId: host.exp.Exponent
     env:
       ID: email
 - inputText: ${EMAIL}
+# The page still moves with the keyboard at large text; a tap too soon misses.
+- waitForAnimationToEnd
 - tapOn:
     id: "send-code"
 - extendedWaitUntil:

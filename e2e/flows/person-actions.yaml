@@ -1,7 +1,7 @@
 # Guard for TAP-05, TAP-12, FN-03, FN-09, RD-05, RD-06 (person page actions).
-# US-EXPORT-03 / US-CLAIM-06: Make a book and Give are reachable from Dad's
-# page with no scroll, in one row under a profile header that says who looks
-# after them in words; order and filter sit behind one control; the pending
+# US-EXPORT-03 / US-CLAIM-06: Make a book is on Dad's page with no scroll,
+# under a profile header that says who looks after them in words; handing the
+# page over is one tap away in Settings, and a waiting offer is said on the page; order and filter sit behind one control; the pending
 # offer card leads with the person and says nothing was sent.
 # Needs the seeded fictional Rivera stack (supabase/seed.sql, alex owns Dad)
 # and Metro on :8082 as in stories-improve O2; run directly with
@@ -25,10 +25,10 @@ name: Person page actions
     timeout: 15000
 - assertVisible: "Looked after by you.*"
 
-# Both actions are on the first screen: tapOn with no scroll step before it.
+# On the first screen: no scroll step before it. Handing over isn't on the page.
 - assertVisible:
     id: "make-book"
-- assertVisible:
+- assertNotVisible:
     id: "give-profile"
 # Sort and filter are folded away until asked for.
 - assertNotVisible: "When it happened"
@@ -58,7 +58,15 @@ name: Person page actions
     point: "9%,9%"
 - waitForAnimationToEnd
 
-# US-CLAIM-06: give in one tap, then the honest pending card.
+# US-CLAIM-06: hand over from Settings, then the honest pending card.
+- tapOn:
+    id: "person-settings"
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "give-profile"
 - assertVisible: "We don't send them anything, so let them know.*"
@@ -75,6 +83,18 @@ name: Person page actions
 - assertVisible: "For .*@example.com"
 - assertVisible: "We don't send them anything.*"
 - assertNotVisible: ".*waiting for them to accept.*"
+# The page itself says it is waiting, and opens Settings.
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+- assertVisible: "Offered to Dad\\. Waiting for an answer\\."
+- tapOn:
+    id: "page-notice"
+- scrollUntilVisible:
+    element: "Cancel offer"
+    visibilityPercentage: 30
+    timeout: 20000
+    centerElement: true
 - tapOn: "Cancel offer"
 - extendedWaitUntil:
     visible:

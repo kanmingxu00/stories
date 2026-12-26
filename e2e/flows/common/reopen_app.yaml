@@ -1,0 +1,27 @@
+# Close the app completely and open it again as a person would, still signed in
+# and with what is kept on the phone (open_app.yaml clears both).
+appId: host.exp.Exponent
+---
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: exp://127.0.0.1:8082
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: "home-search"
+    timeout: 60000
+# Expo Go opens its developer menu over a project it has opened before.
+- extendedWaitUntil:
+    visible: "Fast refresh"
+    timeout: 4000
+    optional: true
+- runFlow:
+    when:
+      visible: "Fast refresh"
+    commands:
+      - tapOn:
+          point: "90%,49%"
+      - waitForAnimationToEnd

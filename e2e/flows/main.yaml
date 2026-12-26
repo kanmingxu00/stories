@@ -51,7 +51,18 @@ name: Stories end to end
 - assertVisible: "Write a story"
 - takeScreenshot: e2e/artifacts/03-composer-about-dad
 
-# --- A story about Dad: blocked until someone is mentioned -------------------
+# --- A story about Dad: Save asks who it is about when nobody is chosen -------
+# US-COMPOSE-02, US-A11Y-05: Dad is chosen already; take him off to be asked.
+- assertVisible:
+    id: "about-selected-0"
+# Write should open ready to type here but doesn't yet; close the keyboard if it does.
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: common/dismiss_composer_keyboard.yaml
+- tapOn:
+    id: "about-selected-0"
 - runFlow:
     file: common/focus.yaml
     env:
@@ -61,29 +72,30 @@ name: Stories end to end
     file: common/focus.yaml
     env:
       ID: story-body
-- eraseText: 20
-- inputText: "We went fishing at five in the morning"
+      DIR: UP
+- inputText: "We went fishing with Dad at five in the morning"
+- runFlow: common/bar_ready.yaml
+# Save is on the keyboard too (US-COMPOSE-05).
+- tapOn:
+    id: "submit-story-keyboard"
 - extendedWaitUntil:
-    visible: "Mention at least one other person with @ to post."
+    visible: "Who is this story about?"
     timeout: 10000
-- inputText: " with @Da"
-- tapOn: "Dad · Walter Rivera"
+- assertVisible: "In your story"
+- takeScreenshot: e2e/artifacts/04-who-is-it-about
+- tapOn: "Dad\\. Walter Rivera"
+# Choosing never saves by itself: it decides who can read it.
 - extendedWaitUntil:
-    visible: "About:"
+    visible:
+      id: "about-selected-0"
     timeout: 10000
-- takeScreenshot: e2e/artifacts/04-composer-with-mention
-- runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
     visible: "Fishing at the lake"
     timeout: 10000
 - extendedWaitUntil:
-    visible: ".*Told by you"
+    visible: "Told by you.*"
     timeout: 10000
 - takeScreenshot: e2e/artifacts/05-story-saved
 
@@ -97,18 +109,22 @@ name: Stories end to end
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "Saturday biscuits"
+      ID: story-body
+- inputText: "Every Saturday my mother @Grandma June"
+- runFlow: common/bar_ready.yaml
+- tapOn: "\\+ Add “Grandma June” as a new person"
+- extendedWaitUntil:
+    visible:
+      id: "about-selected-0"
+    timeout: 10000
+- inputText: "made biscuits before anyone was awake"
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-body
-- inputText: "Every Saturday my mother @Grandma June"
-- tapOn: "\\+ Add “Grandma June” as a new person"
-- extendedWaitUntil:
-    visible: "About:"
-    timeout: 10000
-- runFlow: common/dismiss_composer_keyboard.yaml
+      ID: story-title
+- inputText: "Saturday biscuits"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-change"
@@ -125,18 +141,15 @@ name: Stories end to end
       ID: occurred-year
 - eraseText: 4
 - inputText: "1960"
-- runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
     visible: "Saturday biscuits"
     timeout: 10000
 - extendedWaitUntil:
-    visible: "1960s · Told by Dad"
+    visible: "Told by Dad\\. Written down by you, the 1960s"
     timeout: 10000
 - takeScreenshot: e2e/artifacts/06-dad-told-story
 - runFlow: common/sign_out.yaml
@@ -164,7 +177,8 @@ name: Stories end to end
     env:
       EMAIL: ${A_EMAIL}
 - extendedWaitUntil:
-    visible: "Memories of the people in your life."
+    visible:
+      id: "home-search"
     timeout: 15000
 - extendedWaitUntil:
     visible: "Story: Saturday biscuits\\..*"
@@ -174,6 +188,8 @@ name: Stories end to end
     env:
       ROUTE: /people
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "access-email"
@@ -225,27 +241,26 @@ name: Stories end to end
     visible: "Story: Fishing at the lake\\..*"
     timeout: 15000
 - tapOn: "Story: Fishing at the lake\\..*"
-- tapOn:
-    id: "edit-story"
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Edit story"
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-title
 - eraseText: 30
 - inputText: "Fishing trip"
-- runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
     visible: "Fishing trip"
     timeout: 10000
-- extendedWaitUntil:
-    visible: "History \\(2\\)"
-    timeout: 10000
+- scrollUntilVisible:
+    element: ".*Last edited .* by you"
+    timeout: 30000
 - takeScreenshot: e2e/artifacts/10-sam-edited
 - runFlow: common/sign_out.yaml
 
@@ -258,13 +273,13 @@ name: Stories end to end
     visible: "Story: Fishing trip\\..*"
     timeout: 15000
 - tapOn: "Story: Fishing trip\\..*"
-- extendedWaitUntil:
-    visible: ".*Last edited .* by Sam"
-    timeout: 10000
 - scrollUntilVisible:
-    element: "Delete"
-    centerElement: true
-- tapOn: "Delete"
+    element: ".*Last edited .* by Sam"
+    timeout: 30000
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Delete story"
 - tapOn: "Delete story"
 - extendedWaitUntil:
     visible: "This story has been deleted."
@@ -274,9 +289,18 @@ name: Stories end to end
 - extendedWaitUntil:
     visible: "Fishing trip"
     timeout: 10000
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "History"
 - extendedWaitUntil:
-    visible: "History \\(4\\)"
+    visible: "Version 4"
     timeout: 10000
+# Written, edited, deleted, restored: nothing was saved twice (newest is on top).
+- assertNotVisible: "Version 5"
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
 - runFlow:
     file: common/tab.yaml
     env:
@@ -299,6 +323,8 @@ name: Stories end to end
 - tapOn:
     point: "9%,9%"
 - waitForAnimationToEnd
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -372,10 +398,6 @@ name: Stories end to end
       ID: story-body
 - inputText: "He packed a thermos of cocoa and forgot the bait."
 - runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

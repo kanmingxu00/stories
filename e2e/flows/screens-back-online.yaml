@@ -1,0 +1,27 @@
+# After screens-offline.yaml, with the e2e server answering again: tapping Save
+# once more saves the words that are still there, as one story (US-OFFLINE-01).
+# e2e/scripts/screens.sh runs it; the app is open on Write as Priya.
+appId: host.exp.Exponent
+name: Stories saved once the signal is back
+---
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "saved-note"
+    timeout: 40000
+- scrollUntilVisible:
+    # "About Alex." follows in the same text.
+    element: "She taught me to float before I could swim\\.[\\s\\S]*"
+    visibilityPercentage: 30
+    timeout: 60000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+# It has no title, so that is what its card is called. screens.sh counts it in
+# the database: a second card could be off screen at large text.
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Story: Untitled\\. Told by you.*"

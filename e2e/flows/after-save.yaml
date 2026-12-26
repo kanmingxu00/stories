@@ -26,24 +26,21 @@ name: After save next step
       id: "story-title"
     timeout: 10000
 - assertVisible: "Write a story"
-- assertVisible: "About:"
+# Dad is chosen already; nothing has to be typed with "@" (US-A11Y-05).
+- assertVisible:
+    id: "about-selected-0"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He taught me to whistle on the porch."
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-title
 - inputText: "Whistling on the porch"
-- runFlow:
-    file: common/focus.yaml
-    env:
-      ID: story-body
-- inputText: "taught me to whistle on the porch."
-- runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    visibilityPercentage: 30
-    centerElement: true
-    timeout: 60000
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 
@@ -67,7 +64,8 @@ name: After save next step
       id: "story-title"
     timeout: 10000
 - assertVisible: "Write a story"
-- assertVisible: "About:"
+- assertVisible:
+    id: "about-selected-0"
 - assertVisible: "Dad"
 
 # Opened later from Home there is no saved line. Then clean up.
@@ -85,14 +83,17 @@ name: After save next step
 - tapOn: "Story: Whistling on the porch.*"
 - extendedWaitUntil:
     visible:
-      id: "edit-story"
+      id: "story-more"
     timeout: 15000
 - assertNotVisible: "Saved to Dad's stories."
-- scrollUntilVisible:
-    element: "Delete"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- tapOn: "Delete"
+# His name isn't in the words, so the story says it in a last line of its own.
+- assertVisible: ".*About Dad\\."
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Delete story"
+- extendedWaitUntil:
+    visible: "Delete this story?"
+    timeout: 10000
 - tapOn: "Delete story"
 - waitForAnimationToEnd

@@ -1,0 +1,38 @@
+# EXPECTED TO FAIL until Write focuses Story when it opens about someone just
+# added (docs/design/round-5/spec-writing.md 3.8: "autofocus as today: about
+# someone"). From a person's page it does; after "Add a person" it doesn't.
+# When it passes: assert composer-keyboard-done in main.yaml after "Write a
+# story" and delete this file. US-COMPOSE-06
+#   ./e2e/scripts/flow.sh e2e/flows/open-defects/write-after-person.yaml
+appId: host.exp.Exponent
+name: Write is ready to type in after adding a person
+---
+- runFlow: ../common/open_app.yaml
+- runFlow:
+    file: ../common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: ../common/tab.yaml
+    env:
+      TAB: Home
+- runFlow:
+    file: ../common/go.yaml
+    env:
+      ROUTE: /person/new
+- runFlow:
+    file: ../common/focus.yaml
+    env:
+      ID: person-name
+- inputText: "Nina Rivera"
+- runFlow: ../common/dismiss_keyboard.yaml
+- tapOn:
+    id: "save-person"
+- extendedWaitUntil:
+    visible:
+      id: "about-selected-0"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000

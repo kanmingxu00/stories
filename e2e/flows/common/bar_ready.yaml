@@ -1,0 +1,15 @@
+# Run after typing in Story and before tapping anything on the bar above the
+# keyboard. Maestro's typing puts the on-screen keyboard away for a moment; the
+# bar drops with it and rises again, so a tap too soon lands on whatever is
+# there by then. Fails if the letter keyboard or the bar never comes back.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: "space"
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 5000
+- waitForAnimationToEnd

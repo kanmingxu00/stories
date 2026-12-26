@@ -31,19 +31,31 @@ name: Stories screens
     centerElement: true
 - takeScreenshot: 03-story-coowner-sam
 - tapOn: "Ask about June Rivera"
+- extendedWaitUntil:
+    visible:
+      id: "modal-cancel"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 04-ask
+# Nothing is chosen for them (NEW-8).
 - scrollUntilVisible:
-    element:
-      id: "send-ask"
+    element: "Let me help look after them"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- takeScreenshot: 04-ask
+- tapOn: "Let me help look after them"
 - runFlow:
     file: common/focus.yaml
     env:
       ID: ask-note
 - inputText: "I'm her granddaughter"
 - runFlow: common/dismiss_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "send-ask"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "send-ask"
 - scrollUntilVisible:
@@ -69,29 +81,21 @@ name: Stories screens
     centerElement: true
 - tapOn:
     id: "add-memory"
-- scrollUntilVisible:
-    element:
+# What it is added to must be in sight before anything is typed, at every text size.
+- extendedWaitUntil:
+    visible:
       id: "composer-adding-to"
-    # The sheet opens focused on the story field, already scrolled past this line.
-    direction: UP
-    visibilityPercentage: 50
-    centerElement: true
-    timeout: 20000
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 58-memory-opened
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-body
 - inputText: "She hid the first biscuit for whoever came down first."
+- runFlow: common/bar_ready.yaml
 - takeScreenshot: 06-memory-composer
 - runFlow: common/dismiss_composer_keyboard.yaml
-# Last thing on the sheet; at large text scrollUntilVisible gives up before it.
-- repeat:
-    while:
-      notVisible:
-        id: "submit-story"
-    times: 8
-    commands:
-      - scroll
 - tapOn:
     id: "submit-story"
 - waitForAnimationToEnd
@@ -182,6 +186,11 @@ name: Stories screens
     file: common/focus.yaml
     env:
       ID: search-field
+# The tap can leave the cursor inside the word, so use the field's own clear
+# button; erasing is for when it has no name.
+- tapOn:
+    text: "Clear text"
+    optional: true
 - eraseText: 20
 - runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
@@ -200,14 +209,45 @@ name: Stories screens
 - takeScreenshot: 16-person-scrolled
 - scroll
 - takeScreenshot: 17-person-scrolled-more
-- scroll
-- takeScreenshot: 18-person-bottom
+# Settings is in the top bar wherever the page is scrolled to.
+- tapOn:
+    id: "person-settings"
+- extendedWaitUntil:
+    visible: "Settings for .*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 57-person-settings
+- scrollUntilVisible:
+    element:
+      id: "give-profile"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "give-profile"
+- extendedWaitUntil:
+    visible:
+      id: "modal-cancel"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 20-give
+- tapOn:
+    id: "modal-cancel"
+- waitForAnimationToEnd
+- tapOn:
+    point: "9%,9%"
+- waitForAnimationToEnd
+# To the top, then down: at large text a swipe up can go straight past the button.
+- scrollUntilVisible:
+    element: "Walter Rivera"
+    visibilityPercentage: 30
+    timeout: 60000
+    direction: UP
 - scrollUntilVisible:
     element:
       id: "make-book"
     visibilityPercentage: 30
     timeout: 60000
-    direction: UP
     centerElement: true
 - tapOn:
     id: "make-book"
@@ -221,24 +261,6 @@ name: Stories screens
 - tapOn:
     point: "9%,9%"
 - waitForAnimationToEnd
-- scrollUntilVisible:
-    element:
-      id: "give-profile"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- tapOn:
-    id: "give-profile"
-- scrollUntilVisible:
-    element:
-      id: "send-offer"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- takeScreenshot: 20-give
-- tapOn:
-    id: "modal-cancel"
-- waitForAnimationToEnd
 - runFlow:
     file: common/tab.yaml
     env:
@@ -249,15 +271,28 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - tapOn: "Story: Fishing at the lake\\..*"
-- scrollUntilVisible:
-    element:
-      id: "edit-story"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- extendedWaitUntil:
+    visible:
+      id: "story-more"
+    timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 21-story
-- scroll
-- takeScreenshot: 22-story-scrolled
+# Only where the page is longer than the screen (large text): otherwise it is 21 again.
+- runFlow:
+    when:
+      notVisible:
+        id: "story-provenance"
+    commands:
+      - scroll
+      - takeScreenshot: 22-story-scrolled
+# Share: who can see it, then the links that still work.
+- tapOn:
+    id: "story-share"
+- extendedWaitUntil:
+    visible: "Who can see this"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 55-story-share
 - scrollUntilVisible:
     element:
       id: "open-invite"
@@ -265,16 +300,18 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 41-invite-links
-# Edit and History sit above the sharing card (TAP-R2-02).
-- scrollUntilVisible:
-    element:
-      id: "story-history"
-    direction: UP
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
 - tapOn:
-    id: "story-history"
+    id: "modal-cancel"
+- waitForAnimationToEnd
+# More: the iOS menu.
+- tapOn:
+    id: "story-more"
+- extendedWaitUntil:
+    visible: "Delete story"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 56-story-menu
+- tapOn: "History"
 - scrollUntilVisible:
     element: "Version 1"
     visibilityPercentage: 30
@@ -284,20 +321,15 @@ name: Stories screens
 - tapOn:
     point: "9%,9%"
 - waitForAnimationToEnd
-- scrollUntilVisible:
-    element:
-      id: "edit-story"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- tapOn:
-    id: "edit-story"
-- scrollUntilVisible:
-    element:
-      id: "story-body"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Edit story"
+- extendedWaitUntil:
+    visible:
+      id: "modal-cancel"
+    timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 24-edit
 - tapOn:
     id: "modal-cancel"
@@ -330,66 +362,128 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: Write
+- extendedWaitUntil:
+    visible: "Write a story"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 25-create
+# Who it is about, in the list that opens from "Someone else".
 - scrollUntilVisible:
     element:
-      id: "story-body"
+      id: "about-more"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- takeScreenshot: 25-create
+- tapOn:
+    id: "about-more"
+- extendedWaitUntil:
+    visible:
+      id: "picker-cancel"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 53-person-picker
+- tapOn:
+    id: "picker-cancel"
+- waitForAnimationToEnd
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-body
-- inputText: "Dad taught me to whistle with @Da"
-- scrollUntilVisible:
-    element: "Dad · Walter Rivera"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- inputText: "I learned to whistle from @Da"
+- extendedWaitUntil:
+    visible: "Dad · Walter Rivera"
+    timeout: 15000
+- runFlow: common/bar_ready.yaml
 - takeScreenshot: 26-create-mention-picker
 - tapOn: "Dad · Walter Rivera"
-- scrollUntilVisible:
-    element: "About:"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- extendedWaitUntil:
+    notVisible:
+      id: "mention-row"
+    timeout: 15000
 - runFlow: common/dismiss_composer_keyboard.yaml
 - takeScreenshot: 27-create-ready
 - scroll
-- takeScreenshot: 28-create-scrolled
 - scrollUntilVisible:
     element:
       id: "occurred-change"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- takeScreenshot: 44-create-date
-# T1 end: right after saving, then delete it (confirmation and deleted state).
+- takeScreenshot: 28-create-scrolled
+- tapOn:
+    id: "occurred-change"
+- extendedWaitUntil:
+    visible:
+      id: "occurred-year"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 59-create-date-open
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
     element:
-      id: "submit-story"
+      id: "occurred-remove"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
+- tapOn:
+    id: "occurred-remove"
+# A story started about someone else never replaces this one: it is listed, and opens again.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- scrollUntilVisible:
+    element: "Grandma(, .*)?"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Grandma(, .*)?"
+- scrollUntilVisible:
+    element: "Write a story about Grandma"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Write a story about Grandma"
+- extendedWaitUntil:
+    visible:
+      id: "about-selected-0"
+    timeout: 15000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "draft-open-0"
+    visibilityPercentage: 50
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 52-draft-list
+- tapOn:
+    id: "draft-open-0"
+- scrollUntilVisible:
+    element:
+      id: "draft-restored"
+    direction: UP
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: 51-draft-restored
+# T1 end: right after saving, then delete it (confirmation and deleted state).
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
     visible:
       id: "saved-note"
     timeout: 15000
+- waitForAnimationToEnd
 - takeScreenshot: 36-story-just-saved
-- scrollUntilVisible:
-    element: "Delete"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
-- tapOn: "Delete"
-- scrollUntilVisible:
-    element: "Delete this story?"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- runFlow:
+    file: common/story_menu.yaml
+    env:
+      ITEM: "Delete story"
+- extendedWaitUntil:
+    visible: "Delete this story?"
+    timeout: 15000
 - takeScreenshot: 37-delete-confirm
 - tapOn: "Delete story"
 - waitForAnimationToEnd
@@ -413,7 +507,14 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: Search
+- scrollUntilVisible:
+    element: "Dad(, .*)?"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "give-profile"
@@ -464,6 +565,8 @@ name: Stories screens
     env:
       ID: email
 - inputText: ${NEW_EMAIL}
+# The page still moves with the keyboard at large text; a tap too soon misses.
+- waitForAnimationToEnd
 - tapOn:
     id: "send-code"
 - scrollUntilVisible:
@@ -489,6 +592,12 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 31-claim-card
+- scrollUntilVisible:
+    element:
+      id: "claim-no"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
 - tapOn:
     id: "claim-no"
 - scrollUntilVisible:
@@ -551,11 +660,9 @@ name: Stories screens
 - takeScreenshot: 46-invite-code
 # Return is Done, like the button.
 - pressKey: Enter
-- scrollUntilVisible:
-    element: "Shared with you"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- extendedWaitUntil:
+    visible: "Alex.* shared this with you\\."
+    timeout: 15000
 - takeScreenshot: 47-invite-code-landed
 - runFlow:
     file: common/tab.yaml
@@ -573,35 +680,63 @@ name: Stories screens
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "The swim"
-# At large text the story field's centre sits under the keyboard; close it first.
-- runFlow: common/dismiss_keyboard.yaml
+      ID: story-body
+- inputText: "@Pri"
+- runFlow: common/bar_ready.yaml
+# At large text the row of names above the keyboard goes past the edge: swipe
+# until "Someone else" shows, then once more, as its edge alone can't be tapped.
+- runFlow:
+    when:
+      notVisible:
+        id: "mention-more"
+    commands:
+      - repeat:
+          while:
+            notVisible:
+              id: "mention-more"
+          times: 4
+          commands:
+            - swipe:
+                from:
+                  id: "mention-row"
+                direction: LEFT
+      - swipe:
+          from:
+            id: "mention-row"
+          direction: LEFT
+      - waitForAnimationToEnd
+- tapOn:
+    id: "mention-more"
+- scrollUntilVisible:
+    element: "Priya\\. You're connected.*"
+    visibilityPercentage: 30
+    timeout: 20000
+    centerElement: true
+- tapOn: "Priya\\. You're connected.*"
+- extendedWaitUntil:
+    visible:
+      id: "about-selected-0"
+    timeout: 15000
 - runFlow:
     file: common/focus.yaml
     env:
       ID: story-body
-- inputText: "@Pri"
-# At large text the connections section starts below the keyboard.
-- scrollUntilVisible:
-    element:
-      id: "mention-connections-label"
-    visibilityPercentage: 30
-    timeout: 20000
-- scrollUntilVisible:
-    element: "Priya( .*)?"
-    visibilityPercentage: 50
-    timeout: 20000
-    centerElement: true
-- tapOn: "Priya( .*)?"
-- inputText: " swam all the way across the lake."
+- inputText: "swam all the way across the lake."
+# At large text the title is a long way below the keyboard, and a swipe that
+# starts on a filled Story field moves its words, not the page (and brings the
+# keyboard back), so swipe from under it first.
 - runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- swipe:
+    start: "50%,68%"
+    end: "50%,25%"
+- waitForAnimationToEnd
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The swim"
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -642,3 +777,16 @@ name: Stories screens
     timeout: 60000
     centerElement: true
 - takeScreenshot: 50-kept-off
+
+# Opened once with a signal, so e2e/flows/screens-offline.yaml (run next, with
+# the server stopped) has Priya's people to choose from.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- scrollUntilVisible:
+    element:
+      id: "about-more"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true

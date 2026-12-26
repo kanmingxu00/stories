@@ -1,0 +1,42 @@
+# EXPECTED TO FAIL until src/ui/StoryComposer.tsx shows the bar when Story
+# focuses itself. US-COMPOSE-05: "Add your memory" opens with the keyboard up,
+# and nothing puts it away until the first letter is typed.
+# When it passes: move the check into memory-sheet.yaml and delete this file.
+#   ./e2e/scripts/flow.sh e2e/flows/open-defects/memory-keyboard-bar.yaml
+appId: host.exp.Exponent
+name: Done and Add memory when the memory sheet opens
+---
+- runFlow: ../common/open_app.yaml
+- runFlow:
+    file: ../common/sign_in.yaml
+    env:
+      EMAIL: sam@example.com
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
+- scrollUntilVisible:
+    element:
+      id: "add-memory"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "add-memory"
+- extendedWaitUntil:
+    visible:
+      id: "composer-adding-to"
+    timeout: 15000
+# The keyboard comes up by itself; the bar must come with it, before any typing.
+- extendedWaitUntil:
+    visible:
+      id: "space"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- assertVisible:
+    id: "submit-story-keyboard"
