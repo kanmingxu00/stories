@@ -29,6 +29,12 @@ export type Draft = {
   storyTitle?: string;
   /** Edit: the version it started from. */
   baseVersionId?: string;
+  /**
+   * Photos had been added to it. This one yes is all the phone ever keeps
+   * about them (owner decision 2026-12-26), so that opening it again can say
+   * to add them again.
+   */
+  hadPhotos?: true;
 };
 
 const DRAFTS = 'stories.draft.v1/';

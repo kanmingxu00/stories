@@ -4,6 +4,7 @@ import { Alert, View } from 'react-native';
 
 import type { PageNeedingHome } from '@/api/contract';
 import { useAccountClosure, useErasePage, useRequestAccountClosure } from '@/api/hooks';
+import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 import { Announced } from '@/ui/Announced';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
@@ -25,11 +26,18 @@ export default function CloseAccountScreen() {
   const needsHome = closure.data?.needsHome ?? [];
   const ready = closure.data !== undefined && needsHome.every((p) => p.isSelf && eraseOwn);
 
-  const confirmClose = () =>
-    Alert.alert('Close your account?', 'It closes in 14 days. Until then, sign in and choose Keep my account to stay.', [
+  const confirmClose = () => {
+    // The closing screen replaces everything, Write too. Stories kept on the phone come back if the account is kept.
+    const body = [
+      'It closes in 14 days. Until then, sign in and choose Keep my account to stay.',
+      wordsUnsaved() && "The story this phone couldn't keep a copy of is lost right away.",
+      photosUnsaved() && "Photos you've added or changed but not saved are lost right away.",
+    ];
+    Alert.alert('Close your account?', body.filter(Boolean).join(' '), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, close my account', style: 'destructive', onPress: () => request.mutate(eraseOwn) },
     ]);
+  };
 
   // Says exactly what api.erase_page does (CL-1).
   const confirmErase = (page: PageNeedingHome) =>

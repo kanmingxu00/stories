@@ -5,6 +5,7 @@ import { Alert, type AlertButton } from 'react-native';
 import { ApiError, type LiveStory, type ProfileSummary } from '@/api/contract';
 import EditStoryScreen from '@/app/story/[id]/edit';
 import { begin, list, put, type Draft } from '@/drafts/store';
+import { photosUnsaved } from '@/drafts/unsaved';
 
 const mockBack = jest.fn();
 const mockEdit = jest.fn();
@@ -363,6 +364,32 @@ describe('US-MEDIA-03: changing the photos', () => {
     await save();
     await waitFor(() => expect(mockBack).toHaveBeenCalled());
     expect(sent()).toEqual([]);
+  });
+
+  it('US-AUTH-03: an edit that changed only photos is known to be unsaved, until it is saved', async () => {
+    mockStories.current = { s1: story({ photos: [LAKE] }) };
+    await open();
+    expect(photosUnsaved()).toBe(false);
+    await fireEvent.changeText(screen.getByTestId('photo-caption-1'), 'At the lake, 1962');
+    expect(photosUnsaved()).toBe(true);
+    await save();
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    await screen.unmount();
+    expect(photosUnsaved()).toBe(false);
+  });
+
+  it("US-MEDIA-03: opened again, only photos added to it are asked for again, never the story's own", async () => {
+    mockStories.current = { s1: story({ photos: [LAKE] }) };
+    await open();
+    await write('Dad flew it high.');
+    await tap('photo-remove-1');
+    await screen.unmount();
+    await open();
+    expect(screen.getByText("Here's what you started.")).toBeOnTheScreen();
+    await tap('add-photos');
+    await screen.unmount();
+    await open();
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
   });
 
   it('US-VERSION-02: with the photos as they were, Save just closes', async () => {

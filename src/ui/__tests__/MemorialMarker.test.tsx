@@ -39,7 +39,6 @@ jest.mock('@/api/hooks', () => {
     useHomeQuiet: () => ({ data: undefined }),
     useSetHomeQuiet: () => ({ mutate: jest.fn(), isPending: false, error: null }),
     useProfiles: () => ({ data: [mockProfile.current], isPending: false, refetch: jest.fn() }),
-    useSearchStories: () => ({ data: undefined, error: null, refetch: jest.fn() }),
     useStories: () => ({ data: { pages: [] }, hasNextPage: false, isFetchingNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn() }),
     useCancelOffer: idle,
     useGrantManager: idle,

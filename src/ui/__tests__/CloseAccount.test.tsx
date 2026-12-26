@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import type { AccountClosure } from '@/api/contract';
 import CloseAccountScreen from '@/app/close-account';
 import YouScreen from '@/app/(tabs)/you';
+import { useUnsavedPhotos, useUnsavedWords } from '@/drafts/unsaved';
 
 const mockPush = jest.fn();
 const mockRequest = jest.fn();
@@ -128,6 +129,28 @@ describe('US-SELF-07 closing an account', () => {
     expect(body).toMatch(/14 days/);
     buttons!.find((b) => b.text === 'Yes, close my account')!.onPress!();
     expect(mockRequest).toHaveBeenCalledWith(false);
+    alert.mockRestore();
+  });
+
+  it('US-SELF-07: says first that what is open and not on the phone is lost, since closing takes it off the screen', async () => {
+    const Open = (has: { photos?: boolean; words?: boolean }) => {
+      useUnsavedPhotos(!!has.photos);
+      useUnsavedWords(!!has.words);
+      return <CloseAccountScreen />;
+    };
+    await render(<Open />);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const asked = async (has: { photos?: boolean; words?: boolean } = {}) => {
+      await screen.rerender(<Open {...has} />);
+      await fireEvent.press(screen.getByTestId('close-account-confirm'));
+      return alert.mock.calls.at(-1)![1];
+    };
+    const plain = await asked();
+    expect(plain).not.toMatch(/lost/);
+    const PHOTOS = "Photos you've added or changed but not saved are lost right away.";
+    expect(await asked({ photos: true })).toBe(`${plain} ${PHOTOS}`);
+    expect(await asked({ photos: true, words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away. ${PHOTOS}`);
+    expect(await asked({ words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away.`);
     alert.mockRestore();
   });
 

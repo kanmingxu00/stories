@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { AccessibilityInfo, Alert, type AlertButton } from 'react-native';
 
 import { ApiError, type ProfileSummary } from '@/api/contract';
 import CreateScreen from '@/app/(tabs)/create';
 import { begin, list, put, type Draft } from '@/drafts/store';
+import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 
 // REL-1, NEW-1, US-OFFLINE-02: what was being written is still there after the app was closed.
 
@@ -197,7 +198,7 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
   const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
   const answer = (label: string) => act(async () => (alert.mock.calls.at(-1)![2] as AlertButton[]).find((b) => b.text === label)?.onPress?.());
 
-  it('US-MEDIA-01: a story is saved with its photo, and nothing about the photo is written on the phone', async () => {
+  it('US-MEDIA-01: a story is saved with its photo, and the phone keeps only that it had one', async () => {
     await open({ about: 'dad' });
     await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
     await tap('add-photos');
@@ -205,10 +206,69 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     await act(async () => mockBlur.current?.());
     const raw = (await AsyncStorage.multiGet(await AsyncStorage.getAllKeys())).map(([, v]) => v).join();
     expect(raw).toContain('He flew it.');
-    expect(raw).not.toMatch(/red kite|a\.jpg|photo/i);
+    // Owner decision 2026-12-26: one yes, and nothing else about it.
+    expect(raw).toContain('"hadPhotos":true');
+    expect(raw.replace('"hadPhotos":true', '')).not.toMatch(/red kite|a\.jpg|photo|up-1|caption/i);
     mockCreate.mockResolvedValue('s1');
     await tap('submit-story');
     await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ photos: [{ id: 'up-1', caption: 'The red kite' }] })));
+  });
+
+  it('US-MEDIA-01: opened again, a story that had photos says to add them again; one that had none does not', async () => {
+    await open({ about: 'dad' });
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+    await tap('add-photos');
+    await screen.unmount();
+    await open();
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
+    expect(screen.queryByTestId('photo-caption-1')).toBeNull();
+    // Added again: the line has done its work, and doesn't come back when the writer takes the photo off.
+    const spoken = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockClear();
+    await tap('add-photos');
+    expect(screen.getByTestId('photo-caption-1')).toBeOnTheScreen();
+    expect(screen.queryByText(/add them again/)).toBeNull();
+    expect(screen.getByText("Here's the story you started.")).toBeOnTheScreen();
+    await tap('photo-remove-1');
+    expect(screen.queryByText(/add them again/)).toBeNull();
+    expect(spoken.mock.calls.map(([words]) => words).filter((words) => /you started/.test(words))).toEqual([]);
+    spoken.mockRestore();
+    // Nothing was lost this time.
+    await screen.unmount();
+    await open();
+    expect(screen.getByText("Here's the story you started.")).toBeOnTheScreen();
+    expect(screen.queryByText(/add them again/)).toBeNull();
+  });
+
+  it('US-AUTH-03: words the phone refuses to keep are known, until it keeps them or Write closes', async () => {
+    const setItem = jest.mocked(AsyncStorage.setItem);
+    const works = setItem.getMockImplementation()!;
+    setItem.mockRejectedValue(new Error('full'));
+    await open({ about: 'dad' });
+    const write = async (words: string) => {
+      await fireEvent.changeText(screen.getByTestId('story-body'), words);
+      await act(async () => mockBlur.current?.());
+    };
+    await write('He flew it.');
+    expect(await screen.findByTestId('draft-not-kept')).toBeOnTheScreen();
+    expect(wordsUnsaved()).toBe(true);
+    setItem.mockImplementation(works);
+    await write('He flew it high.');
+    expect(wordsUnsaved()).toBe(false);
+    setItem.mockRejectedValue(new Error('full'));
+    await write('He flew it.');
+    expect(wordsUnsaved()).toBe(true);
+    await screen.unmount();
+    expect(wordsUnsaved()).toBe(false);
+    setItem.mockImplementation(works);
+  });
+
+  it('US-AUTH-03: photos in Write are known to be unsaved, with no words, until it closes', async () => {
+    await open();
+    expect(photosUnsaved()).toBe(false);
+    await tap('add-photos');
+    expect(photosUnsaved()).toBe(true);
+    await screen.unmount();
+    expect(photosUnsaved()).toBe(false);
   });
 
   // The first try may have saved the photos, with only its answer lost: [] would take them off.

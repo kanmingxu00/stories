@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { get, isSending, list, put, remove, subscribe, type Draft } from './store';
+import { useUnsavedWords } from './unsaved';
 
 /** What a screen keeps; the store adds the id and the time. */
 export type DraftContent = Omit<Draft, 'v' | 'id' | 'savedAt'>;
@@ -19,6 +20,7 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
   const [initial, setInitial] = useState<Draft | null | undefined>(known);
   /** `kept`: the last write reached the phone. `failed`: the phone refused it. */
   const [state, setState] = useState<'none' | 'kept' | 'failed'>(known ? 'kept' : 'none');
+  useUnsavedWords(state === 'failed');
   /** Not written yet: what to keep, or null for "nothing worth keeping". Undefined: all written. */
   const waiting = useRef<DraftContent | null | undefined>(undefined);
   const since = useRef(0);
@@ -27,6 +29,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
   const onPhone = useRef(!!known);
   /** Whether there has been anything to keep: with nothing ever written there is nothing to remove. */
   const ever = useRef(!!known);
+  /** It had photos when it was last open, and none have been added since: that stays true of it. */
+  const lostPhotos = useRef(!!known?.hadPhotos);
   /** The write under way, so asking to flush twice waits for it. */
   const writing = useRef<Promise<void> | undefined>(undefined);
 
@@ -37,6 +41,7 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
       if (!live) return;
       onPhone.current = d !== null;
       ever.current ||= d !== null;
+      lostPhotos.current = !!d?.hadPhotos;
       setState(d ? 'kept' : 'none');
       setInitial(d);
     };
@@ -81,7 +86,8 @@ export function useDraft(userId: string, draftId: string, known?: Draft | null) 
       if (finished.current || (!content && !ever.current)) return;
       ever.current = true;
       if (timer.current === undefined) since.current = Date.now();
-      waiting.current = content;
+      if (!content || content.hadPhotos) lostPhotos.current = false;
+      waiting.current = content && lostPhotos.current ? { ...content, hadPhotos: true } : content;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), Math.max(0, Math.min(PAUSE_MS, since.current + LONGEST_MS - Date.now())));
     },

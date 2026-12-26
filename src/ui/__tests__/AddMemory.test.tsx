@@ -7,6 +7,7 @@ import CreateScreen from '@/app/(tabs)/create';
 import AddMemoryScreen from '@/app/story/[id]/memory';
 import StoryScreen from '@/app/story/[id]/index';
 import { begin, list, put } from '@/drafts/store';
+import { photosUnsaved } from '@/drafts/unsaved';
 import { Memories } from '@/ui/Memories';
 import { StoryComposer } from '@/ui/StoryComposer';
 
@@ -367,6 +368,18 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ replyTo: 's1', photos: [{ id: 'up-1', caption: '' }] }));
     alert.mockRestore();
+  });
+
+  it('US-MEDIA-01: a memory that had photos says to add them again, and counts as unsaved while it is open', async () => {
+    mockParams.current = { id: 's1' };
+    await render(<AddMemoryScreen />);
+    await fireEvent.press(await screen.findByTestId('add-photos'));
+    expect(photosUnsaved()).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('story-body'), 'I sat on it.');
+    await screen.unmount();
+    expect(photosUnsaved()).toBe(false);
+    await render(<AddMemoryScreen />);
+    expect(await screen.findByText("Photos aren't kept, so add them again.")).toBeOnTheScreen();
   });
 
   it('US-MEDIA-01: leaving asks while the photos chosen are still on their way', async () => {

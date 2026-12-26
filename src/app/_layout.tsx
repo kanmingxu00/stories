@@ -8,7 +8,7 @@ import { AppState, useColorScheme } from 'react-native';
 import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError } from '@/api/contract';
 import { defaultApis } from '@/api/default';
-import { keys, useCancelAccountClosure } from '@/api/hooks';
+import { keys, letGoOf, useCancelAccountClosure } from '@/api/hooks';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { useWaitingInvite } from '@/auth/useWaitingInvite';
@@ -44,7 +44,10 @@ export function makeQueryClient() {
         // Access ended while it was on screen: a failed reload keeps the last answer, so its words, photos and
         // faces would stay. Let go of it; the screen then says why. A lost signal still keeps what is there.
         // Never the account or the people list: a story being written stands on those (CL-1).
-        if (refused(error) && READ_BY_ACCESS.includes(query.queryKey[0] as string)) query.setState({ data: undefined });
+        if (refused(error) && READ_BY_ACCESS.includes(query.queryKey[0] as string)) {
+          query.setState({ data: undefined });
+          letGoOf(client, query.queryKey);
+        }
       },
     }),
     mutationCache: new MutationCache({ onError }),
