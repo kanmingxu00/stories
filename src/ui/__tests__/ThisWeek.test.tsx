@@ -463,5 +463,10 @@ describe('US-A11Y-01: at the largest text sizes', () => {
     await show();
     const row = screen.getByTestId('week-question-ask').parent!;
     expect(StyleSheet.flatten(row.props.style).flexDirection).toBe('column');
+    // And one under another, not one in the middle.
+    for (const id of ['week-question-ask', 'week-question-another']) {
+      const { style } = screen.getByTestId(id).props;
+      expect(StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style).alignItems).toBe('flex-start');
+    }
   });
 });

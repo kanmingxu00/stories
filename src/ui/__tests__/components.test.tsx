@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text as RNText } from 'react-native';
 
-import { ActionFooter, Button, Chip, EmptyState, Field, Screen, Segmented } from '@/ui/components';
+import { ActionFooter, Button, Chip, EmptyState, Field, Screen, Segmented, Text } from '@/ui/components';
 import { TAB_BAR_FALLBACK } from '@/ui/insets';
 import { palettes, radius, space, type } from '@/ui/theme';
 
@@ -221,6 +221,26 @@ describe('US-A11Y-03: the selected option stands out (VIS-12)', () => {
   });
 });
 
+describe('US-A11Y-01: the last line of wrapped words is never lost', () => {
+  // iOS draws "Write it dow" and an empty line when a text box comes out a pixel short of its lines.
+  const line = (name: string, most = Infinity, at = 3.571) => (flat(screen.getByText(name)).lineHeight as number) * Math.min(at, most) * 3;
+
+  it.each([1, 1.353, 1.786, 2.643, 3.143, 3.571])('US-A11Y-01: at text size %s every line is a whole number of pixels', async (scale) => {
+    mockFontScale(scale);
+    await render(
+      <>
+        <Button label="Write it down" onPress={() => {}} />
+        <Text variant="body">Words</Text>
+        <Text variant="title">Title</Text>
+        <Text maxFontSizeMultiplier={1.5}>Capped</Text>
+      </>,
+    );
+    const lines = [line('Write it down', undefined, scale), line('Words', undefined, scale), line('Title', 2.4, scale), line('Capped', 1.5, scale)];
+    for (const px of lines) expect(px).toBeCloseTo(Math.round(px), 4);
+    expect(lines[0]).toBeCloseTo(22 * scale * 3, -1);
+  });
+});
+
 describe('Screen: an action beside the title, and a footer that stays put', () => {
   const content = () => StyleSheet.flatten(screen.getByTestId('screen-scroll').props.contentContainerStyle) as { paddingBottom: number };
 
@@ -252,6 +272,13 @@ describe('Screen: an action beside the title, and a footer that stays put', () =
       </Screen>,
     );
     expect(content().paddingBottom).toBe(TAB_BAR_FALLBACK + space.xl);
+  });
+
+  it('US-COMPOSE-05: moves its content for the keyboard itself only when no bar rides on it', async () => {
+    const { rerender } = await render(<Screen>{null}</Screen>);
+    expect(screen.getByTestId('screen-scroll').props.automaticallyAdjustKeyboardInsets).toBe(true);
+    await rerender(<Screen keyboardBar={<RNText>Done</RNText>}>{null}</Screen>);
+    expect(screen.getByTestId('screen-scroll').props.automaticallyAdjustKeyboardInsets).toBe(false);
   });
 
   it.each([

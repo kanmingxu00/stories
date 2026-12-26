@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
 import { AboutYou, aboutYouStory } from '@/ui/AboutYou';
@@ -15,6 +16,12 @@ jest.mock('expo-image', () => {
 /** Every photo is there, drawn from its id. */
 jest.mock('@/photos/usePhotoUrl', () => ({
   usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+
+const mockScale = { current: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 3, fontScale: mockScale.current }),
 }));
 
 const mockPush = jest.fn();
@@ -101,6 +108,15 @@ describe('ACT-05: About you on Home', () => {
     expect(screen.queryByText(/lights went out/)).toBeNull();
     await fireEvent.press(screen.getByText('Read it'));
     expect(mockPush).toHaveBeenCalledWith('/story/new');
+  });
+
+  it.each([[1, 'row'], [3.5, 'column']])('US-A11Y-01: at text size %s the face and the words make a %s', async (scale, direction) => {
+    mockScale.current = scale;
+    given([story()]);
+    await render(<AboutYou />);
+    await act(async () => {});
+    mockScale.current = 1;
+    expect(StyleSheet.flatten(screen.getByText(/^Walter Rivera wrote about you/).parent!.props.style).flexDirection).toBe(direction);
   });
 
   it('hides stories you wrote yourself', async () => {

@@ -512,14 +512,22 @@ export function StoryComposer({
   };
 
   // Opened while a sheet is still closing ("Add a person"), iOS refuses the
-  // keyboard: ask again until something has it, for as long as that can take.
+  // keyboard: ask again until Story has it, for as long as that can take. Only
+  // its onFocus says so. React Native takes a field as focused once it is asked,
+  // and won't ask again before it is blurred.
   const story = useRef<ComponentRef<typeof TextInput>>(null);
+  const [writing, setWriting] = useState(false);
+  const hasKeyboard = useRef(false);
   const [focusStory] = useState(focusBody && !stacked);
   useEffect(() => {
     if (!focusStory) return;
     let left = 6;
     const timer = setInterval(() => {
-      if (TextInput.State.currentlyFocusedInput() || (left -= 1) < 0) return clearInterval(timer);
+      const field = TextInput.State.currentlyFocusedInput();
+      const elsewhere = pickerOpen.current || (field && field !== story.current);
+      if (hasKeyboard.current || elsewhere) return clearInterval(timer);
+      story.current?.blur();
+      if ((left -= 1) < 0) return clearInterval(timer);
       story.current?.focus();
     }, 250);
     return () => clearInterval(timer);
@@ -544,6 +552,22 @@ export function StoryComposer({
   // Only once the words are safe: starting another story leaves this one to the phone.
   const elseInstead = !restored && failed && kept && !empty && !!onStartNew;
   const audienceLine = <Text testID="composer-audience">{audience ?? audienceSentence([])}</Text>;
+  const names = active ? (
+    <MentionRow
+      typed={active.query}
+      picked={!!active.picked}
+      adding={adding}
+      people={people}
+      hidden={teller ? [teller] : []}
+      disabled={adding || busy}
+      onPick={(p) => {
+        ask();
+        pick(p);
+      }}
+      onAdd={addTyped}
+      onMore={openPicker}
+    />
+  ) : null;
   const numberOf = (chip: ChipState) => visible.filter((c) => c.on === chip.on).indexOf(chip);
 
   return (
@@ -551,6 +575,9 @@ export function StoryComposer({
       tab={screen.tab}
       title={screen.title}
       footer={
+        <>
+          {/* With a keyboard of its own (Bluetooth) nothing covers the screen, and there is no bar for these. */}
+          {writing ? names : null}
           <ActionFooter tab={screen.tab} testID="composer-footer">
             {/* At large text it would fill the screen: it is the last thing before Save instead (G2.3). */}
             {stacked ? null : audienceLine}
@@ -562,26 +589,12 @@ export function StoryComposer({
             ) : null}
             <Button testID="submit-story" label={saveLabel} maxFontSizeMultiplier={1.5} onPress={submit} disabled={!canSave} />
           </ActionFooter>
+        </>
       }
       // Save rides on the keyboard while typing in any field, so it is never hidden or a scroll away (iOS).
       keyboardBar={
             <View testID="composer-keyboard-bar" style={{ backgroundColor: t.surface, borderTopColor: t.border, borderTopWidth: 1 }}>
-              {active ? (
-                <MentionRow
-                  typed={active.query}
-                  picked={!!active.picked}
-                  adding={adding}
-                  people={people}
-                  hidden={teller ? [teller] : []}
-                  disabled={adding || busy}
-                  onPick={(p) => {
-                    ask();
-                    pick(p);
-                  }}
-                  onAdd={addTyped}
-                  onMore={openPicker}
-                />
-              ) : null}
+              {names}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
                 <Button testID="composer-keyboard-done" kind="ghost" small label="Done" align="start" maxFontSizeMultiplier={1.5} onPress={() => Keyboard.dismiss()} />
                 {/* "Saving photo 1 of 3…" wraps at large text instead of running off the edge. */}
@@ -709,6 +722,11 @@ export function StoryComposer({
             setMentions(followEdit(plain, text, mentions, cursor));
             setProblem(null);
           }}
+          onFocus={() => {
+            hasKeyboard.current = true;
+            setWriting(true);
+          }}
+          onBlur={() => setWriting(false)}
           onSelectionChange={onSelectionChange}
           selection={selection}
           placeholder="Type, or tap the microphone and speak."
@@ -731,11 +749,9 @@ export function StoryComposer({
           <Text testID="draft-not-kept" variant="caption" color="danger">
             This phone couldn&apos;t keep a copy. Save your story before you leave.
           </Text>
-        ) : kept && !empty ? (
+        ) : kept && !empty && !pictures.unsaved ? (
           <Text testID="draft-kept" variant="caption" muted>
-            {pictures.unsaved
-              ? "Your story is kept on this phone until you save. Photos and their words aren't, so add them just before you save."
-              : 'Kept on this phone until you save it.'}
+            Kept on this phone until you save it.
           </Text>
         ) : null}
       </View>
@@ -750,6 +766,12 @@ export function StoryComposer({
             void pictures.add();
           }}
         />
+      ) : null}
+      {/* Under the photos: over them at large text it would fill the screen where the new ones come (G2.3). */}
+      {kept && !keepFailed && !empty && pictures.unsaved ? (
+        <Text testID="draft-kept" variant="caption" muted>
+          {"Your story is kept on this phone until you save. Photos and their words aren't, so add them just before you save."}
+        </Text>
       ) : null}
 
       <Field

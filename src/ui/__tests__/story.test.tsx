@@ -353,6 +353,12 @@ describe('US-A11Y-02: a story with no title', () => {
     [`We fished with @[Dad](p:${DAD}) all day`, 'Story: We fished with Dad all day.'],
     ['“Come in!” she said. Then we ate.', 'Story: “Come in!” she said.'],
     ['One two three four five six seven eight nine ten eleven, twelve, thirteen fourteen fifteen.', 'Story: One two three four five six seven eight nine ten eleven, twelve…'],
+    ['Mr. Rivera taught us all to swim. We sank.', 'Story: Mr. Rivera taught us all to swim.'],
+    ['Dr. Smith came at night.', 'Story: Dr. Smith came at night.'],
+    ['We moved to St. Louis in 1962. It rained.', 'Story: We moved to St. Louis in 1962.'],
+    ['J. R. was loud. We laughed.', 'Story: J. R. was loud.'],
+    ['Walter Rivera Jr. was born at 5 a.m. Tuesday. It snowed.', 'Story: Walter Rivera Jr. was born at 5 a.m. Tuesday.'],
+    ['We lost. Then we won.', 'Story: We lost.'],
     ['', 'Story: Untitled.'],
   ])('US-A11Y-02: VoiceOver hears how %j begins', (body, starts) => {
     const label = storyCardLabel(story({ title: '', body }));

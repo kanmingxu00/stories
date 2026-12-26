@@ -24,6 +24,16 @@ import { maxFontScale, radius, space, STACK_FONT_SCALE, type, useTheme, type Pal
 
 type Variant = keyof typeof type;
 
+/**
+ * A line height that is a whole number of the screen's pixels once iOS has
+ * grown it with the text size. With part of a pixel in every line, a text box
+ * can come out one pixel too short for its last line, by where it sits on the
+ * page, and iOS then draws "Write it dow" and nothing under it (G2.3).
+ */
+export function wholeLine(lineHeight: number, scale: number, pixels: number): number {
+  return Math.round(lineHeight * scale * pixels) / pixels / scale;
+}
+
 export function Text({
   variant = 'ui',
   muted,
@@ -33,11 +43,14 @@ export function Text({
 }: TextProps & { variant?: Variant; muted?: boolean; color?: keyof Palette }) {
   const t = useTheme();
   const c = color ? t[color] : muted ? t.textMuted : t.text;
+  const { fontScale, scale: pixels } = useWindowDimensions();
+  const most = rest.maxFontSizeMultiplier ?? maxFontScale[variant];
+  const lineHeight = wholeLine(type[variant].lineHeight, most ? Math.min(most, fontScale) : fontScale, pixels);
   return (
     <RNText
       {...rest}
-      maxFontSizeMultiplier={rest.maxFontSizeMultiplier ?? maxFontScale[variant]}
-      style={[type[variant], { color: c }, style]}
+      maxFontSizeMultiplier={most}
+      style={[type[variant], { lineHeight, color: c }, style]}
     />
   );
 }

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { useState, type ComponentProps } from 'react';
-import { AccessibilityInfo, Keyboard, StyleSheet, TextInput } from 'react-native';
+import { createRef, useState, type ComponentProps, type ComponentRef } from 'react';
+import { AccessibilityInfo, Dimensions, Keyboard, StyleSheet, TextInput } from 'react-native';
 
 import { ApiError, type KnownPerson, type ProfileSummary, type StoryDraft } from '@/api/contract';
 import { audienceSentence } from '@/domain/audience';
@@ -331,6 +331,23 @@ describe('StoryComposer: "@" for those who know it', () => {
   });
 
   // REL-8, NEW-2
+  it('US-MENTION-01: with a keyboard of its own, that covers nothing, they are above Save while Story is typed in', async () => {
+    const { onSubmit } = await setup();
+    await fireEvent(input(), 'focus');
+    const text = 'With @Da';
+    await fireEvent.changeText(input(), text);
+    await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: text.length, end: text.length } } });
+    expect(screen.queryByTestId('composer-keyboard-bar')).toBeNull();
+    await fireEvent.press(row().getByText('Dad · Walter Rivera'));
+    await save();
+    expect((await saved(onSubmit)).body).toBe('With @[Dad](p:dad)');
+    await fireEvent.changeText(input(), text);
+    await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: text.length, end: text.length } } });
+    expect(row().getByText('Dad · Walter Rivera')).toBeOnTheScreen();
+    await fireEvent(input(), 'blur');
+    expect(screen.queryByTestId('mention-row')).toBeNull();
+  });
+
   it('US-MENTION-01: the words after a chosen name never bring it back or offer "Dad went"', async () => {
     await setup();
     await fireEvent.press(chip('Dad'));
@@ -622,6 +639,24 @@ describe('StoryComposer: Save', () => {
     expect(screen.getByTestId('composer-keyboard-bar')).toBeOnTheScreen();
   });
 
+  it('US-COMPOSE-05: the bar is there from the start when the keyboard is up already', async () => {
+    const up = jest.spyOn(Keyboard, 'metrics').mockReturnValue({ screenX: 0, screenY: Dimensions.get('window').height - 336, width: 390, height: 336 });
+    await setup(ready);
+    await fireEvent(screen.getByTestId('screen-scroll'), 'focus');
+    expect(screen.getByTestId('composer-keyboard-bar')).toBeOnTheScreen();
+    up.mockRestore();
+  });
+
+  it("US-COMPOSE-05: a field in the sheet over it doesn't move the page behind", async () => {
+    await setup(ready);
+    await raiseKeyboard();
+    await tap('about-more');
+    await lowerKeyboard();
+    const bubbles = { stopPropagation: jest.fn() };
+    await fireEvent(screen.getByTestId('picker-name'), 'focus', bubbles);
+    expect(bubbles.stopPropagation).toHaveBeenCalled();
+  });
+
   it('US-A11Y-01: the page scrolls, never the words in the field, and a swipe on them is not a tap', async () => {
     await setup(ready);
     expect(input().props).toMatchObject({ scrollEnabled: false, rejectResponderTermination: false });
@@ -636,21 +671,66 @@ describe('StoryComposer: Save', () => {
     for (const name of ['Dad · Walter Rivera', 'Someone else']) expect(row().getByText(name).props.maxFontSizeMultiplier).toBe(1.5);
   });
 
-  it('US-COMPOSE-06: opened about someone while a sheet still closes, it asks for the keyboard until it has it', async () => {
-    jest.useFakeTimers();
-    const has = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(null as never);
-    await setup({ focusBody: true });
-    await act(async () => void jest.advanceTimersByTime(300));
-    const asked = has.mock.calls.length;
-    expect(asked).toBeGreaterThan(0);
-    has.mockReturnValue({} as never);
-    await act(async () => void jest.advanceTimersByTime(300));
-    expect(has.mock.calls.length).toBe(asked + 1);
-    // It has it: no more asking, so Done keeps the keyboard down.
-    await act(async () => void jest.advanceTimersByTime(3000));
-    expect(has.mock.calls.length).toBe(asked + 1);
-    has.mockRestore();
-    jest.useRealTimers();
+  describe('US-COMPOSE-06: opened about someone while a sheet still closes', () => {
+    /** Every field here shares these. As on the phone: a field is taken as focused once asked, and isn't asked again until blurred. */
+    async function phone() {
+      const any = createRef<ComponentRef<typeof TextInput>>();
+      await render(<TextInput ref={any} />);
+      const { focus, blur } = any.current as unknown as Record<'focus' | 'blur', jest.Mock>;
+      await screen.unmount();
+      let now: unknown = null;
+      const asked = jest.fn();
+      jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockImplementation(() => now as never);
+      focus.mockImplementation(function (this: unknown) {
+        if (now === this) return;
+        now = this;
+        asked(this);
+      });
+      blur.mockImplementation(function (this: unknown) {
+        if (now === this) now = null;
+      });
+      return { asked, focused: () => now, tapElsewhere: () => void (now = {}) };
+    }
+    const wait = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+    beforeEach(() => void jest.useFakeTimers());
+    afterEach(() => {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    });
+
+    it('US-COMPOSE-06: Story is asked for the keyboard again until it has it', async () => {
+      const { asked } = await phone();
+      await setup({ focusBody: true });
+      await wait(1000);
+      expect(asked.mock.calls.length).toBeGreaterThan(2);
+      const tries = asked.mock.calls.length;
+      await fireEvent(input(), 'focus');
+      // It has it: no more asking, so Done keeps the keyboard down.
+      await wait(3000);
+      expect(asked).toHaveBeenCalledTimes(tries);
+    });
+
+    it('US-COMPOSE-06: gives up in the end, without believing it has the keyboard', async () => {
+      const { asked, focused } = await phone();
+      await setup({ focusBody: true });
+      await wait(10_000);
+      expect(asked).toHaveBeenCalledTimes(6);
+      expect(focused()).toBeNull();
+    });
+
+    it('US-COMPOSE-06: never takes it from another field, or from the sheet', async () => {
+      const { asked, tapElsewhere } = await phone();
+      await setup({ focusBody: true });
+      tapElsewhere();
+      await wait(3000);
+      expect(asked).not.toHaveBeenCalled();
+      await screen.unmount();
+      await phone();
+      await setup({ focusBody: true });
+      await tap('about-more');
+      await wait(3000);
+      expect(asked).not.toHaveBeenCalled();
+    });
   });
 
   it('US-OFFLINE-06: two presses at once save once, and nothing can be typed meanwhile', async () => {

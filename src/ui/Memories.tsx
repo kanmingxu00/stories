@@ -7,7 +7,7 @@ import { list, storyAudienceLine } from '@/domain/audience';
 import { toPlainText } from '@/domain/mentions';
 
 import { Avatar } from './Avatar';
-import { Card, SectionHeader, Text } from './components';
+import { Card, Row, SectionHeader, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
 import { CardPhotos, MentionText, photosSpoken, tellerName } from './story';
 import { space, useTheme } from './theme';
@@ -96,6 +96,7 @@ export function Memories({ storyId }: { storyId: string }) {
 }
 
 function MemoryCard({ memory }: { memory: LiveStory }) {
+  const stacked = useStacked();
   const teller = memory.people.find((p) => p.isTeller);
   const who = tellerName(memory);
   const audience = storyAudienceLine(memory);
@@ -105,12 +106,13 @@ function MemoryCard({ memory }: { memory: LiveStory }) {
     <Card
       onPress={() => router.push(`/story/${memory.id}`)}
       accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${photos ? `${photos} ` : ''}${audience}`}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+      {/* Beside the face at large text there is room for one word a line (G2.3). */}
+      <Row stack style={{ gap: stacked ? space.sm : space.md }}>
         <Avatar name={teller?.displayName ?? who} size={32} photo={teller?.face} />
         <Text variant="ui" style={{ fontWeight: '700', flexShrink: 1 }}>
           {capitalise(who)}
         </Text>
-      </View>
+      </Row>
       <CardPhotos photos={memory.photos} />
       {memory.title ? <Text variant="heading">{memory.title}</Text> : null}
       <MentionText body={memory.body} numberOfLines={6} />

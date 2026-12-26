@@ -64,6 +64,7 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #2b2622; line-heig
 .story h2 { font-size: 17pt; font-weight: normal; margin: 0 0 2pt; }
 .meta { color: #5f554d; font-size: 12pt; font-style: normal; margin: 0 0 10pt; }
 .story p { margin: 0 0 9pt; }
+.start { page-break-inside: avoid; }
 .face { width: 60mm; height: 60mm; border-radius: 50%; object-fit: cover; display: block; margin: 0 auto 10mm; }
 figure { margin: 0 0 10pt; page-break-inside: avoid; text-align: center; }
 figure img { max-width: 100%; max-height: 110mm; border-radius: 2mm; }
@@ -98,10 +99,13 @@ export function bookHtml(book: Book): string {
     .map((s) => {
       // The same order as the story's own page: the first photo, the words, the other photos.
       const [first, ...others] = (s.photos ?? []).map(figure);
+      const words = paragraphs(toPlainText(s.body));
+      // A story too tall for one page is broken anywhere, so its heading is kept with what comes first.
+      const start = first || words.slice(0, words.indexOf('</p>') + 4);
       return (
-        `<section class="story"><h2>${escapeHtml(storyHeading(s))}</h2>` +
-        `<div class="meta">${escapeHtml(bookMeta(s))}</div>` +
-        `${first ?? ''}${paragraphs(toPlainText(s.body))}${others.join('')}</section>`
+        `<section class="story"><div class="start"><h2>${escapeHtml(storyHeading(s))}</h2>` +
+        `<div class="meta">${escapeHtml(bookMeta(s))}</div>${start}</div>` +
+        `${first ? words : words.slice(start.length)}${others.join('')}</section>`
       );
     })
     .join('');

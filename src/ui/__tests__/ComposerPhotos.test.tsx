@@ -452,6 +452,16 @@ describe('US-MEDIA-01: saving with photos', () => {
     expect(screen.getByTestId('draft-kept')).toHaveTextContent(
       "Your story is kept on this phone until you save. Photos and their words aren't, so add them just before you save.",
     );
+    // Under the photos, so at large text the new ones are what is on the screen (G2.3).
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('"composer-photo-1"')).toBeGreaterThan(-1);
+    expect(json.indexOf('"draft-kept"')).toBeGreaterThan(json.indexOf('"composer-photo-1"'));
+  });
+
+  it('US-A11Y-01: the words of a photo never scroll inside their field, and a swipe on them is not a tap', async () => {
+    await setup();
+    await tap('add-photos');
+    expect(screen.getByTestId('photo-caption-1').props).toMatchObject({ scrollEnabled: false, rejectResponderTermination: false });
   });
 
   it('US-MEDIA-01: with a photo chosen the page is not empty, so nothing else is offered to open over it', async () => {

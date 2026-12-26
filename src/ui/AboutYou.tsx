@@ -121,7 +121,8 @@ function AboutYouCard({
   return (
     <View testID="about-you">
       <Card>
-        <Row style={{ alignItems: 'flex-start' }}>
+        {/* Beside the face at large text there is room for one word a line (G2.3). */}
+        <Row stack style={{ alignItems: 'flex-start' }}>
           {/* Whoever the line names first; a writer's face isn't sent. */}
           <Avatar name={writer ?? teller} photo={writer ? undefined : told?.face} />
           <Text variant="heading" style={{ flexShrink: 1 }}>

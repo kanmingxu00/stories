@@ -223,11 +223,22 @@ export function PagePhotos({ story, from, to }: { story: LiveStory; from: number
   });
 }
 
+/** A full stop that ends no sentence: "Mr.", "St.", an initial, "a.m.". */
+const SHORT = /(?:^|[^\p{L}\p{N}])(?:Mrs?|Ms|Mx|Dr|St|Jr|Sr|Prof|Rev|Fr|Capt|Sgt|Lt|Col|Gen|Mt|\p{L})\.$/u;
+
+/** Up to the end of its first sentence, or all of it. */
+function firstSentence(plain: string): string {
+  for (const end of plain.matchAll(/[.!?…](?=["'”’)]*(\s[^a-z]|$))["'”’)]*/g)) {
+    if (!SHORT.test(plain.slice(0, end.index + 1))) return plain.slice(0, end.index + end[0].length);
+  }
+  return plain;
+}
+
 /** How an untitled story begins, for VoiceOver: its first sentence, or about a dozen words of it. */
 function firstWords(body: string): string {
   const plain = toPlainText(body).replace(/\s+/g, ' ').trim();
   if (!plain) return 'Untitled.';
-  const sentence = plain.match(/^.*?[.!?…](?=["'”’)]*(\s[^a-z]|$))["'”’)]*/)?.[0] ?? plain;
+  const sentence = firstSentence(plain);
   const words = sentence.split(' ');
   if (words.length > 14) return `${words.slice(0, 12).join(' ').replace(/[,;:.\-–—]+$/, '')}…`;
   return /[.!?…]["'”’)]*$/.test(sentence) ? sentence : `${sentence}.`;
