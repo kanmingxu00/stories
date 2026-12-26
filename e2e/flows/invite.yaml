@@ -94,6 +94,7 @@ name: Invite link and code
       ID: story-body
 # People you're connected with are chosen in the list, which says what that lets them do.
 - inputText: "@Pri"
+- runFlow: common/bar_ready.yaml
 - tapOn:
     id: "mention-more"
 - extendedWaitUntil:

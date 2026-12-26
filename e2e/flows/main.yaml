@@ -69,6 +69,7 @@ name: Stories end to end
       ID: story-body
       DIR: UP
 - inputText: "We went fishing with Dad at five in the morning"
+- runFlow: common/bar_ready.yaml
 # Save is on the keyboard too (US-COMPOSE-05).
 - tapOn:
     id: "submit-story-keyboard"
@@ -105,6 +106,7 @@ name: Stories end to end
     env:
       ID: story-body
 - inputText: "Every Saturday my mother @Grandma June"
+- runFlow: common/bar_ready.yaml
 - tapOn: "\\+ Add “Grandma June” as a new person"
 - extendedWaitUntil:
     visible:

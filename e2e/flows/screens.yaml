@@ -386,6 +386,7 @@ name: Stories screens
 - extendedWaitUntil:
     visible: "Dad · Walter Rivera"
     timeout: 15000
+- runFlow: common/bar_ready.yaml
 - takeScreenshot: 26-create-mention-picker
 - tapOn: "Dad · Walter Rivera"
 - extendedWaitUntil:
@@ -672,7 +673,7 @@ name: Stories screens
     env:
       ID: story-body
 - inputText: "@Pri"
-- waitForAnimationToEnd
+- runFlow: common/bar_ready.yaml
 # At large text the row of names above the keyboard goes past the edge: swipe
 # until "Someone else" shows, then once more, as its edge alone can't be tapped.
 - runFlow:

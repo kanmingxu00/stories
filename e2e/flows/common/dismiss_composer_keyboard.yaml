@@ -4,8 +4,11 @@
 # bar, only the first step is needed.
 appId: host.exp.Exponent
 ---
-# After typing, the keyboard and its bar are still moving: a tap too soon misses.
-- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: bar_ready.yaml
 - runFlow:
     when:
       notVisible:

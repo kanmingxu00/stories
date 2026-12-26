@@ -140,6 +140,7 @@ name: Stories tour
     env:
       ID: story-body
 - inputText: "Every Saturday @Gra"
+- runFlow: common/bar_ready.yaml
 - tapOn: "Grandma · June Rivera"
 - inputText: "made biscuits before anyone was awake."
 - runFlow:
