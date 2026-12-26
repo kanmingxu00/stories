@@ -38,6 +38,14 @@ describe('when a link was made', () => {
     expect(madeWhen(new Date(2026, 11, 1, 10).toISOString(), NOW)).toBe('on Dec 1, 2026');
     expect(openLinkLine(link('i1', new Date(2026, 11, 13, 9)), NOW)).toBe('Link made today, works until Jan 12, 2027');
   });
+
+  it('US-INVITE-06: links made the same day look different: the time, to the second if it must', () => {
+    const [nine, ten, tenAgain] = [link('i1', new Date(2026, 11, 13, 9, 5, 1)), link('i2', new Date(2026, 11, 13, 10, 5, 1)), link('i3', new Date(2026, 11, 13, 10, 5, 30))];
+    const other = link('i4', new Date(2026, 11, 12, 9, 5));
+    const lines = (all: ReturnType<typeof link>[]) => all.map((l) => openLinkLine(l, NOW, all).replace(/\s/g, ' ').replace(/, works until .*/, ''));
+    expect(lines([nine, ten, other])).toEqual(['Link made today at 9:05 AM', 'Link made today at 10:05 AM', 'Link made yesterday']);
+    expect(lines([nine, ten, tenAgain])).toEqual(['Link made today at 9:05 AM', 'Link made today at 10:05:01 AM', 'Link made today at 10:05:30 AM']);
+  });
 });
 
 describe('US-INVITE-06 the links under Send a link', () => {
@@ -54,7 +62,8 @@ describe('US-INVITE-06 the links under Send a link', () => {
       joined: [{ acceptedByName: 'Priya', acceptedAt: new Date().toISOString() }],
     };
     await render(<InviteLinks storyId="s1" />);
-    expect(screen.getAllByText(/^Link made today, works until /)).toHaveLength(2);
+    const lines = screen.getAllByText(/^Link made today at .*, works until /).map((l) => l.props.children);
+    expect(new Set(lines).size).toBe(2);
     // CL-6: each Cancel link says which link it cancels, so VoiceOver can tell them apart.
     const names = screen.getAllByRole('button', { name: /^Cancel link made / }).map((b) => b.props.accessibilityLabel);
     expect(names).toHaveLength(2);

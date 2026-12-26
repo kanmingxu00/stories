@@ -8,6 +8,8 @@ import type { LocalPhoto } from '@/photos/prepare';
 import type { PhotoImage } from '@/photos/usePhotoUrl';
 import { StoryComposer } from '@/ui/StoryComposer';
 
+import { lowerKeyboard, raiseKeyboard } from './keyboard';
+
 const mockWindow = jest.fn();
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockWindow() }));
 const fontScale = (scale: number) => mockWindow.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: scale });
@@ -124,9 +126,10 @@ describe('US-MEDIA-01: photos on a story being written', () => {
       maxLength: 200,
       multiline: true,
       submitBehavior: 'blurAndSubmit',
-      inputAccessoryViewID: screen.getByTestId('story-body').props.inputAccessoryViewID,
     });
     expect(StyleSheet.flatten(field.props.style).minHeight).toBe(52);
+    await raiseKeyboard('photo-caption-1');
+    expect(screen.getByTestId('submit-story-keyboard')).toBeOnTheScreen();
   });
 
   it('US-MEDIA-01: four is the most, and removing one makes room', async () => {
@@ -197,7 +200,9 @@ describe('US-MEDIA-01: photos on a story being written', () => {
     expect(changed()).toBe(true);
     expect(screen.queryByText('Not finished yet')).toBeNull();
     expect(screen.getByTestId('submit-story')).toHaveTextContent('Getting your photos…');
+    await raiseKeyboard();
     expect(screen.getByTestId('submit-story-keyboard')).toHaveTextContent('Getting your photos…');
+    await lowerKeyboard();
     // Cancelled: as it was.
     await act(async () => ready({ photos: [], failed: 0 }));
     expect(changed()).toBe(false);
@@ -313,7 +318,9 @@ describe('US-MEDIA-01: saving with photos', () => {
     // The screen is told from the first photo on, so it can't be closed halfway.
     expect(onSaving.mock.calls).toEqual([[true]]);
     expect(screen.getByTestId('submit-story')).toHaveTextContent('Saving photo 1 of 2…');
+    await raiseKeyboard();
     expect(within(screen.getByTestId('composer-keyboard-bar')).getByTestId('submit-story-keyboard')).toHaveTextContent('Saving photo 1 of 2…');
+    await lowerKeyboard();
     expect(screen.getByTestId('add-photos')).toBeDisabled();
     expect(screen.getByTestId('photo-remove-1')).toBeDisabled();
     expect(screen.getByTestId('photo-caption-1').props.editable).toBe(false);
@@ -346,6 +353,7 @@ describe('US-MEDIA-01: saving with photos', () => {
     await tap('add-photos');
     await tap('occurred-change');
     dismiss.mockClear();
+    await raiseKeyboard('occurred-year');
     await act(async () => void fireEvent.press(screen.getByTestId('submit-story-keyboard')));
     expect(dismiss).toHaveBeenCalled();
     // A key already on its way to the field.
@@ -358,6 +366,7 @@ describe('US-MEDIA-01: saving with photos', () => {
 
   it('US-MEDIA-01: the long label gives way on the keyboard bar instead of running off it', async () => {
     await setup();
+    await raiseKeyboard();
     expect(StyleSheet.flatten(screen.getByTestId('submit-story-keyboard').parent?.props.style)).toMatchObject({ flexShrink: 1 });
   });
 

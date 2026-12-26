@@ -326,7 +326,7 @@ function AudienceLine({ story }: { story: LiveStory }) {
       accessibilityRole="button"
       accessibilityLabel={line}
       accessibilityHint="Shows everyone who can see it"
-      style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      style={({ pressed }) => ({ minHeight: 44, paddingVertical: space.sm, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
       <Text variant="ui" color="accent">
         {line}
       </Text>

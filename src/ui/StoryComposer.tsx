@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
-  InputAccessoryView,
   Keyboard,
   ScrollView,
   TextInput,
@@ -240,8 +239,6 @@ export function StoryComposer({
   const pictures = useComposerPhotos(initial.photos, { pickPhotos, uploadPhoto });
   const problem = trouble && typeof trouble !== 'string' ? saveProblem(trouble.failed, kept, submitLabel, pictures.unsaved) : trouble;
   const [picker, setPicker] = useState<{ n: number; open: boolean; typed: string } | null>(null);
-  // Unique per mounted composer: the Create tab can stay mounted under the edit modal.
-  const keyboardBarId = `composer-save-${useId()}`;
 
   // Everyone shown under "Who is it about?", in an order that never changes
   // while this is open: a slip is undone with the same tap. Everyone the text
@@ -514,6 +511,20 @@ export function StoryComposer({
     }
   };
 
+  // Opened while a sheet is still closing ("Add a person"), iOS refuses the
+  // keyboard: ask again until something has it, for as long as that can take.
+  const story = useRef<ComponentRef<typeof TextInput>>(null);
+  const [focusStory] = useState(focusBody && !stacked);
+  useEffect(() => {
+    if (!focusStory) return;
+    let left = 6;
+    const timer = setInterval(() => {
+      if (TextInput.State.currentlyFocusedInput() || (left -= 1) < 0) return clearInterval(timer);
+      story.current?.focus();
+    }, 250);
+    return () => clearInterval(timer);
+  }, [focusStory]);
+
   const onSelectionChange = (e: TextInputSelectionChangeEvent) => {
     setCursor(e.nativeEvent.selection.end);
     setSelection(undefined);
@@ -540,19 +551,20 @@ export function StoryComposer({
       tab={screen.tab}
       title={screen.title}
       footer={
-        <>
           <ActionFooter tab={screen.tab} testID="composer-footer">
             {/* At large text it would fill the screen: it is the last thing before Save instead (G2.3). */}
             {stacked ? null : audienceLine}
             {problem ? (
-              <Announced testID="composer-problem" color="danger">
+              // Grows as far as Save under it: any further at large text and it would cover the writer's words (G2.3).
+              <Announced testID="composer-problem" color="danger" maxFontSizeMultiplier={1.5}>
                 {problem}
               </Announced>
             ) : null}
             <Button testID="submit-story" label={saveLabel} maxFontSizeMultiplier={1.5} onPress={submit} disabled={!canSave} />
           </ActionFooter>
-          {/* Save rides on the keyboard while typing, so it is never hidden or a scroll away (iOS). */}
-          <InputAccessoryView nativeID={keyboardBarId}>
+      }
+      // Save rides on the keyboard while typing in any field, so it is never hidden or a scroll away (iOS).
+      keyboardBar={
             <View testID="composer-keyboard-bar" style={{ backgroundColor: t.surface, borderTopColor: t.border, borderTopWidth: 1 }}>
               {active ? (
                 <MentionRow
@@ -578,8 +590,6 @@ export function StoryComposer({
                 </View>
               </View>
             </View>
-          </InputAccessoryView>
-        </>
       }>
       {replyTo ? (
         <Text testID="composer-adding-to" variant="heading">
@@ -681,13 +691,17 @@ export function StoryComposer({
           Story
         </Text>
         <TextInput
+          ref={story}
           testID="story-body"
           accessibilityLabel="Story"
           multiline
+          // The page scrolls, never the words inside the field, and a swipe that starts on them is not a tap:
+          // at large text they fill the screen.
+          scrollEnabled={false}
+          rejectResponderTermination={false}
           editable={!busy}
           // Never at the largest sizes: it would scroll what this is about out of view (G2.3).
-          autoFocus={focusBody && !stacked}
-          inputAccessoryViewID={keyboardBarId}
+          autoFocus={focusStory}
           value={plain}
           onChangeText={(text) => {
             // Exactly as given: anything else would end dictation.
@@ -735,7 +749,6 @@ export function StoryComposer({
             Keyboard.dismiss();
             void pictures.add();
           }}
-          inputAccessoryViewID={keyboardBarId}
         />
       ) : null}
 
@@ -750,7 +763,6 @@ export function StoryComposer({
           setProblem(null);
         }}
         placeholder="The summer of the flood"
-        inputAccessoryViewID={keyboardBarId}
       />
 
       {replyTo ? (
@@ -812,7 +824,6 @@ export function StoryComposer({
             setProblem(null);
           }}
           onIncomplete={onIncomplete}
-          inputAccessoryViewID={keyboardBarId}
         />
       </View>
 
@@ -892,10 +903,10 @@ function MentionRow({
       keyboardShouldPersistTaps="always"
       contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm }}>
       {found.map((p) => (
-        <Chip key={p.id} label={calls(p) !== p.name ? `${calls(p)} · ${p.name}` : p.name} onPress={disabled ? undefined : () => onPick(p)} />
+        <Chip key={p.id} maxFontSizeMultiplier={1.5} label={calls(p) !== p.name ? `${calls(p)} · ${p.name}` : p.name} onPress={disabled ? undefined : () => onPick(p)} />
       ))}
-      {canAdd ? <Chip testID="mention-add" label={adding ? 'Adding…' : `+ Add “${query}” as a new person`} onPress={disabled ? undefined : () => onAdd(query)} /> : null}
-      <Chip testID="mention-more" label="Someone else" onPress={disabled ? undefined : () => onMore(name)} />
+      {canAdd ? <Chip testID="mention-add" maxFontSizeMultiplier={1.5} label={adding ? 'Adding…' : `+ Add “${query}” as a new person`} onPress={disabled ? undefined : () => onAdd(query)} /> : null}
+      <Chip testID="mention-more" maxFontSizeMultiplier={1.5} label="Someone else" onPress={disabled ? undefined : () => onMore(name)} />
     </ScrollView>
   );
 }

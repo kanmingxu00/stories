@@ -3,11 +3,11 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import type { LiveStory, Photo as StoryPhoto, Story, StoryPerson } from '@/api/contract';
 import { audienceLine, list, storyAudienceLine } from '@/domain/audience';
-import { parseBody } from '@/domain/mentions';
+import { parseBody, toPlainText } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
 
 import { Avatar } from './Avatar';
-import { Button, Card, Chip, Text, useStacked } from './components';
+import { Button, Card, Chip, Row, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
 import { Photo } from './Photo';
 import { space, useTheme } from './theme';
@@ -99,7 +99,8 @@ export function StoryTeller({ story }: { story: LiveStory }) {
   const told = `Told by ${tellerName(story)}`;
   const writer = writtenDownBy(story);
   const wrote = writer ? `written down by ${writer}` : '';
-  const under = capitalise([wrote, formatOccurred(story.occurred)].filter(Boolean).join(' · '));
+  // Only the words begin a sentence: "c. 1962" stays as it is everywhere else.
+  const under = [capitalise(wrote), formatOccurred(story.occurred)].filter(Boolean).join(' · ');
   const spoken = capitalise([wrote, spokenOccurred(story.occurred)].filter(Boolean).join(', '));
   const row = {
     minHeight: 44,
@@ -145,13 +146,15 @@ export function StoryTeller({ story }: { story: LiveStory }) {
 
 /** A feed post's header: the teller's face (or initials) and name, who wrote it down, then who it is about and when (RD-02). */
 function StoryCardHeader({ story }: { story: LiveStory }) {
+  // Beside the face at large text there is room for one word a line (G2.3).
+  const stacked = useStacked();
   const teller = story.people.find((p) => p.isTeller);
   const name = capitalise(tellerName(story));
   const writer = writtenDownBy(story);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+    <Row stack style={{ gap: stacked ? space.sm : space.md }}>
       <Avatar name={teller?.displayName ?? name} photo={teller?.face} />
-      <View style={{ flex: 1, flexShrink: 1 }}>
+      <View style={stacked ? undefined : { flex: 1 }}>
         <Text variant="ui" style={{ fontWeight: '700' }}>
           {name}
         </Text>
@@ -164,7 +167,7 @@ function StoryCardHeader({ story }: { story: LiveStory }) {
           {storyByline(story)}
         </Text>
       </View>
-    </View>
+    </Row>
   );
 }
 
@@ -220,12 +223,22 @@ export function PagePhotos({ story, from, to }: { story: LiveStory; from: number
   });
 }
 
+/** How an untitled story begins, for VoiceOver: its first sentence, or about a dozen words of it. */
+function firstWords(body: string): string {
+  const plain = toPlainText(body).replace(/\s+/g, ' ').trim();
+  if (!plain) return 'Untitled.';
+  const sentence = plain.match(/^.*?[.!?…](?=["'”’)]*(\s[^a-z]|$))["'”’)]*/)?.[0] ?? plain;
+  const words = sentence.split(' ');
+  if (words.length > 14) return `${words.slice(0, 12).join(' ').replace(/[,;:.\-–—]+$/, '')}…`;
+  return /[.!?…]["'”’)]*$/.test(sentence) ? sentence : `${sentence}.`;
+}
+
 /** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>" or "Memory: <title>". */
 export function storyCardLabel(story: LiveStory): string {
   const writer = writtenDownBy(story);
   const told = `told by ${tellerName(story)}${writer ? `, written down by ${writer}` : ''}.`;
   const parts = [
-    `${story.isMemory ? 'Memory' : 'Story'}: ${story.title || 'Untitled'}.`,
+    `${story.isMemory ? 'Memory' : 'Story'}: ${story.title ? `${story.title}.` : firstWords(story.body)}`,
     spokenOccurred(story.occurred) ? `${capitalise(spokenOccurred(story.occurred))}, ${told}` : capitalise(told),
     ...(story.photos?.length ? [photosSpoken(story.photos)] : []),
     storyAudienceLine(story),

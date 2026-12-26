@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -19,6 +19,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { screenBottomPadding, TAB_BAR_FALLBACK } from './insets';
+import { useKeyboardCover } from './useKeyboardCover';
 import { maxFontScale, radius, space, STACK_FONT_SCALE, type, useTheme, type Palette } from './theme';
 
 type Variant = keyof typeof type;
@@ -68,6 +69,7 @@ export function Screen({
   tab,
   children,
   footer,
+  keyboardBar,
   onRefresh,
 }: {
   title?: string;
@@ -78,6 +80,8 @@ export function Screen({
   children: ReactNode;
   /** Stays below the scrolling content; see ActionFooter, which clears the safe area. */
   footer?: ReactNode;
+  /** Takes the footer's place on top of the keyboard, whichever field is typed in (iOS). */
+  keyboardBar?: ReactNode;
   /** Enables pull-to-refresh. */
   onRefresh?: () => Promise<unknown>;
 }) {
@@ -94,13 +98,15 @@ export function Screen({
         }
       }
     : undefined;
+  const barred = !!keyboardBar && Platform.OS === 'ios';
+  const { covered, onFocus } = useKeyboardCover(barred);
   return (
-    <View style={{ flex: 1, backgroundColor: t.background }}>
+    <View style={{ flex: 1, backgroundColor: t.background }} onFocus={barred ? onFocus : undefined}>
       <ScrollView
         testID="screen-scroll"
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} /> : undefined}
         contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
-        automaticallyAdjustKeyboardInsets
+        automaticallyAdjustKeyboardInsets={!barred}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -109,20 +115,23 @@ export function Screen({
           paddingBottom: footer ? space.xl : screenBottomPadding({ tab, safeBottom: insets.bottom }),
           gap: space.lg,
         }}>
-        {title ? (
+        {title || subtitle ? (
           <View style={{ gap: space.xs }}>
-            <View style={styles.titleRow}>
-              <Text variant="display" accessibilityRole="header" style={{ flexShrink: 1 }}>
-                {title}
-              </Text>
-              {titleAction}
-            </View>
+            {title ? (
+              <View style={styles.titleRow}>
+                <Text variant="display" accessibilityRole="header" style={{ flexShrink: 1 }}>
+                  {title}
+                </Text>
+                {titleAction}
+              </View>
+            ) : null}
             {subtitle ? <Text muted>{subtitle}</Text> : null}
           </View>
         ) : null}
         {children}
       </ScrollView>
-      {footer}
+      <View style={covered > 0 ? styles.hidden : undefined}>{footer}</View>
+      {barred ? <View style={covered > 0 ? { paddingBottom: covered } : styles.hidden}>{keyboardBar}</View> : null}
     </View>
   );
 }
@@ -245,11 +254,14 @@ export function Chip({
   label,
   selected,
   onPress,
+  maxFontSizeMultiplier,
   testID,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
+  /** Caps the label's growth, for chips pinned over the content. */
+  maxFontSizeMultiplier?: number;
   testID?: string;
 }) {
   const t = useTheme();
@@ -258,7 +270,7 @@ export function Chip({
   // A chip that does nothing is just a name, so it must not look tappable (D9).
   if (!onPress && !selected) {
     return (
-      <Text testID={testID} style={{ fontWeight: '600', paddingVertical: space.sm }}>
+      <Text testID={testID} maxFontSizeMultiplier={maxFontSizeMultiplier} style={{ fontWeight: '600', paddingVertical: space.sm }}>
         {label}
       </Text>
     );
@@ -282,7 +294,9 @@ export function Chip({
           ✓
         </Text>
       ) : null}
-      <Text style={{ color: selected ? t.accentText : t.mention, fontWeight: '600', flexShrink: 1 }}>{label}</Text>
+      <Text maxFontSizeMultiplier={maxFontSizeMultiplier} style={{ color: selected ? t.accentText : t.mention, fontWeight: '600', flexShrink: 1 }}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -337,6 +351,31 @@ export function Segmented<T extends string>({
   );
 }
 
+/**
+ * A text field on one line, drawing its own example text. iOS keeps the size of
+ * the field's earlier use for its own, so at large text it came out tiny and cut
+ * off at the bottom edge; that one stays for VoiceOver, unseen.
+ */
+export function LineInput({ style, placeholder, ...rest }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>> }) {
+  const { paddingHorizontal } = StyleSheet.flatten(style) ?? {};
+  return (
+    <View>
+      <TextInput rejectResponderTermination={false} {...rest} placeholder={placeholder} placeholderTextColor="transparent" style={[{ fontSize: type.ui.fontSize }, style]} />
+      {placeholder && !rest.value ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[StyleSheet.absoluteFill, { justifyContent: 'center', paddingHorizontal }]}>
+          <Text muted numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.3} style={{ lineHeight: undefined }}>
+            {placeholder}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function Field({
   label,
   hint,
@@ -346,25 +385,24 @@ export function Field({
   ...rest
 }: TextInputProps & { label: string; hint?: string; error?: string }) {
   const t = useTheme();
+  const box: StyleProp<TextStyle> = [
+    styles.input,
+    multiline && { minHeight: 180, textAlignVertical: 'top' },
+    { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.inputBorder },
+    style,
+  ];
   return (
     <View style={{ gap: space.xs }}>
       <Text variant="overline" muted>
         {label}
       </Text>
-      <TextInput
-        {...rest}
-        multiline={multiline}
-        accessibilityLabel={label}
-        placeholderTextColor={t.textMuted}
-        style={[
-          // One line: a line height would push the words to the bottom of the box on iOS (VIS-6).
-          multiline ? type.body : { fontSize: type.ui.fontSize, minHeight: 48 },
-          styles.input,
-          multiline && { minHeight: 180, textAlignVertical: 'top' },
-          { color: t.text, backgroundColor: t.surface, borderColor: error ? t.danger : t.inputBorder },
-          style as StyleProp<TextStyle>,
-        ]}
-      />
+      {multiline ? (
+        // The page scrolls, not the words inside the field, and a swipe on them is not a tap.
+        <TextInput scrollEnabled={false} rejectResponderTermination={false} {...rest} multiline accessibilityLabel={label} placeholderTextColor={t.textMuted} style={[type.body, box]} />
+      ) : (
+        // One line: a line height would push the words to the bottom of the box on iOS (VIS-6).
+        <LineInput {...rest} accessibilityLabel={label} style={[{ minHeight: 48 }, box]} />
+      )}
       {error ? (
         <Announced variant="caption" color="danger">
           {error}
@@ -434,6 +472,7 @@ export function Row({
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   actionFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,

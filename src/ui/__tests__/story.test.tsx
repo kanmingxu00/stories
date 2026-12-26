@@ -15,6 +15,9 @@ import {
   writtenDownBy,
 } from '@/ui/story';
 
+const mockUseWindowDimensions = jest.fn(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ __esModule: true, default: () => mockUseWindowDimensions() }));
+
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ router: { push: (...a: unknown[]) => mockPush(...a) } }));
 
@@ -324,4 +327,41 @@ describe('US-SELF-04: the teller’s face', () => {
     expect(faces()).toEqual([]);
     expect(screen.getByText('D', HIDDEN)).toBeTruthy();
   });
+});
+
+describe('US-A11Y-01: the header of a card at large text', () => {
+  it('US-A11Y-01: the face goes above the words, which then have the whole width', async () => {
+    const row = () => {
+      let node = screen.getByText('about Grandma June · c. 1962').parent!;
+      while (flat(node).flexDirection === undefined) node = node.parent!;
+      return flat(node).flexDirection;
+    };
+    const june = story({ people: [...story().people, { id: JUNE, displayName: 'Grandma June', isTeller: false, isSelf: false, canOpen: true }] });
+    const { unmount } = await render(<StoryCard story={june} />);
+    expect(row()).toBe('row');
+    await unmount();
+    mockUseWindowDimensions.mockReturnValueOnce({ width: 390, height: 844, scale: 3, fontScale: 3.1 }).mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 3.1 });
+    await render(<StoryCard story={june} />);
+    expect(row()).toBe('column');
+    mockUseWindowDimensions.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+  });
+});
+
+describe('US-A11Y-02: a story with no title', () => {
+  it.each([
+    ['He whistled.', 'Story: He whistled.'],
+    [`We fished with @[Dad](p:${DAD}) all day`, 'Story: We fished with Dad all day.'],
+    ['“Come in!” she said. Then we ate.', 'Story: “Come in!” she said.'],
+    ['One two three four five six seven eight nine ten eleven, twelve, thirteen fourteen fifteen.', 'Story: One two three four five six seven eight nine ten eleven, twelve…'],
+    ['', 'Story: Untitled.'],
+  ])('US-A11Y-02: VoiceOver hears how %j begins', (body, starts) => {
+    const label = storyCardLabel(story({ title: '', body }));
+    expect(label.startsWith(`${starts} `)).toBe(true);
+    expect(label).toContain('told by Dad');
+  });
+});
+
+it('US-DATE-01: under its teller, a date with nobody else who wrote it stays "c. 1962"', async () => {
+  await render(<StoryTeller story={story({ writerIsTeller: true })} />);
+  expect(screen.getByText('c. 1962')).toBeOnTheScreen();
 });

@@ -274,3 +274,28 @@ describe('Screen: an action beside the title, and a footer that stays put', () =
     });
   });
 });
+
+describe('US-A11Y-01: example text in a field on one line', () => {
+  const example = () => screen.queryByText('Dad', { includeHiddenElements: true });
+  it('US-A11Y-01: is drawn by the app at the size of what is typed, and goes once something is', async () => {
+    const { rerender } = await render(<Field label="Name" placeholder="Dad" value="" />);
+    const field = screen.getByLabelText('Name');
+    expect(flat(example()!)).toMatchObject({ fontSize: type.ui.fontSize, color: palettes.light.textMuted });
+    expect(flat(field).fontSize).toBe(type.ui.fontSize);
+    // iOS's own stays for VoiceOver, unseen; ours isn't read as well.
+    expect(field.props).toMatchObject({ placeholder: 'Dad', placeholderTextColor: 'transparent' });
+    expect(screen.queryByText('Dad')).toBeNull();
+    await rerender(<Field label="Name" placeholder="Dad" value="Pop" />);
+    expect(example()).toBeNull();
+  });
+});
+
+it('US-VERSION-02: a page with only a line under its header still shows the line', async () => {
+  await render(
+    <Screen subtitle="Every change is kept.">
+      <RNText>Words</RNText>
+    </Screen>,
+  );
+  expect(screen.getByText('Every change is kept.')).toBeOnTheScreen();
+  expect(screen.queryByRole('header')).toBeNull();
+});

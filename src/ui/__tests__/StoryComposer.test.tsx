@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { useState, type ComponentProps } from 'react';
-import { AccessibilityInfo, Keyboard } from 'react-native';
+import { AccessibilityInfo, DeviceEventEmitter, Keyboard, StyleSheet, TextInput } from 'react-native';
 
 import { ApiError, type KnownPerson, type ProfileSummary, type StoryDraft } from '@/api/contract';
 import { audienceSentence } from '@/domain/audience';
 import { StoryComposer, type ComposerContent } from '@/ui/StoryComposer';
+
+import { lowerKeyboard, raiseKeyboard } from './keyboard';
 
 const mockUseWindowDimensions = jest.fn();
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -44,12 +46,16 @@ async function setup(extra: Partial<Props> = {}) {
 const input = () => screen.getByTestId('story-body');
 const story = () => input().props.value as string;
 async function type(text: string) {
+  // "@" is answered on top of the keyboard.
+  if (text.includes('@')) await raiseKeyboard();
   await fireEvent.changeText(input(), text);
   await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: text.length, end: text.length } } });
 }
 const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
 const chip = (name: string) => screen.getByRole('button', { name });
-const save = () => tap('submit-story');
+/** Whichever Save is on the screen: the keyboard has its own. */
+const saveButton = () => (screen.queryByTestId('submit-story') ? 'submit-story' : 'submit-story-keyboard');
+const save = () => tap(saveButton());
 const saved = async (fn: jest.Mock, n = 1) => {
   await waitFor(() => expect(fn).toHaveBeenCalledTimes(n));
   return fn.mock.calls[n - 1][0] as StoryDraft;
@@ -301,6 +307,7 @@ describe('StoryComposer: who may be added when editing (SEC-2, owner answer 1)',
     await type('Dad sang.');
     await save();
     expect(screen.queryByTestId('person-picker')).toBeNull();
+    await lowerKeyboard();
     expect(screen.getByTestId('composer-problem')).toHaveTextContent('Choose who this story is about.');
     await fireEvent.press(chip('Walter'));
     await save();
@@ -382,11 +389,12 @@ describe('StoryComposer: "@" for those who know it', () => {
       void fireEvent.press(row().getByText('+ Add “June” as a new person'));
       void fireEvent.press(screen.getByTestId('submit-story-keyboard'));
     });
-    for (const id of ['submit-story', 'submit-story-keyboard']) {
+    expect(screen.getByTestId('mention-add')).toHaveTextContent('Adding…');
+    for (const id of ['submit-story-keyboard', 'submit-story']) {
       expect(screen.getByTestId(id)).toBeDisabled();
       expect(screen.getByTestId(id)).toHaveTextContent('Adding…');
+      await lowerKeyboard();
     }
-    expect(screen.getByTestId('mention-add')).toHaveTextContent('Adding…');
     await save();
     expect(onSubmit).not.toHaveBeenCalled();
     await act(async () => answer('june'));
@@ -425,6 +433,7 @@ describe('StoryComposer: "@" for those who know it', () => {
     // The keyboard would cover it.
     expect(dismiss).toHaveBeenCalled();
     dismiss.mockRestore();
+    await lowerKeyboard();
     expect(screen.getByTestId('composer-problem')).toHaveTextContent("Couldn't add them. Check your connection and try again.");
     expect(story()).toBe('@Ray');
   });
@@ -575,14 +584,16 @@ describe('StoryComposer: Save', () => {
   it('US-COMPOSE-05: Done and Save ride on the keyboard for all four fields', async () => {
     const { onSubmit } = await setup({ ...ready, initial: { ...ready.initial, occurred: { from: { year: 2003, month: 7, day: 12 } } } });
     await tap('occurred-change');
-    const bar = screen.getByTestId('composer-keyboard-bar');
-    let host = bar.parent;
-    while (host && !host.props.nativeID) host = host.parent;
-    const id = host!.props.nativeID;
-    expect(id).toBeTruthy();
-    for (const field of [input(), screen.getByTestId('story-title'), screen.getByTestId('occurred-year'), screen.getByLabelText('Day')]) {
-      expect(field.props.inputAccessoryViewID).toBe(id);
+    for (const field of ['story-body', 'story-title', 'occurred-year', 'occurred-day']) {
+      expect(screen.queryByTestId('composer-keyboard-bar')).toBeNull();
+      expect(screen.getByTestId('submit-story')).toBeOnTheScreen();
+      await raiseKeyboard(field);
+      expect(screen.getByTestId('composer-keyboard-done')).toBeOnTheScreen();
+      // One Save at a time: the one at the bottom is under the keyboard.
+      expect(screen.queryByTestId('submit-story')).toBeNull();
+      if (field !== 'occurred-day') await lowerKeyboard();
     }
+    const bar = screen.getByTestId('composer-keyboard-bar');
     const dismiss = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     await fireEvent.press(within(bar).getByTestId('composer-keyboard-done'));
     expect(dismiss).toHaveBeenCalled();
@@ -591,13 +602,55 @@ describe('StoryComposer: Save', () => {
     await saved(onSubmit);
   });
 
+  it('US-COMPOSE-05: the bar sits on the keyboard, and only for a field of its own screen', async () => {
+    await setup(ready);
+    // A sheet over this one has the keyboard.
+    await raiseKeyboard();
+    await lowerKeyboard();
+    await act(async () => void DeviceEventEmitter.emit('keyboardWillChangeFrame', { duration: 0, easing: 'keyboard', endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 } }));
+    expect(screen.queryByTestId('composer-keyboard-bar')).toBeNull();
+    await raiseKeyboard();
+    expect(StyleSheet.flatten(screen.getByTestId('composer-keyboard-bar').parent?.props.style)).toMatchObject({ paddingBottom: 336 });
+  });
+
+  it('US-A11Y-01: the page scrolls, never the words in the field, and a swipe on them is not a tap', async () => {
+    await setup(ready);
+    expect(input().props).toMatchObject({ scrollEnabled: false, rejectResponderTermination: false });
+  });
+
+  it('US-A11Y-01: at large text a failed save leaves room for the words, and so do the names on the keyboard', async () => {
+    fontScale(3.1);
+    await setup({ ...ready, kept: true, onSubmit: jest.fn(async () => Promise.reject(new ApiError('network', 'x'))) });
+    await save();
+    expect(screen.getByTestId('composer-problem').props.maxFontSizeMultiplier).toBe(1.5);
+    await type('Dad sang. @D');
+    for (const name of ['Dad · Walter Rivera', 'Someone else']) expect(row().getByText(name).props.maxFontSizeMultiplier).toBe(1.5);
+  });
+
+  it('US-COMPOSE-06: opened about someone while a sheet still closes, it asks for the keyboard until it has it', async () => {
+    jest.useFakeTimers();
+    const has = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue(null as never);
+    await setup({ focusBody: true });
+    await act(async () => void jest.advanceTimersByTime(300));
+    const asked = has.mock.calls.length;
+    expect(asked).toBeGreaterThan(0);
+    has.mockReturnValue({} as never);
+    await act(async () => void jest.advanceTimersByTime(300));
+    expect(has.mock.calls.length).toBe(asked + 1);
+    // It has it: no more asking, so Done keeps the keyboard down.
+    await act(async () => void jest.advanceTimersByTime(3000));
+    expect(has.mock.calls.length).toBe(asked + 1);
+    has.mockRestore();
+    jest.useRealTimers();
+  });
+
   it('US-OFFLINE-06: two presses at once save once, and nothing can be typed meanwhile', async () => {
     let done: () => void = () => {};
     const onSubmit = jest.fn(() => new Promise<void>((resolve) => (done = resolve)));
     await setup({ ...ready, onSubmit });
     await act(async () => {
-      void fireEvent.press(screen.getByTestId('submit-story'));
-      void fireEvent.press(screen.getByTestId('submit-story-keyboard'));
+      void fireEvent.press(screen.getByTestId(saveButton()));
+      void fireEvent.press(screen.getByTestId(saveButton()));
     });
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(input().props.editable).toBe(false);

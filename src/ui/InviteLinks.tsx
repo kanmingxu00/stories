@@ -22,12 +22,17 @@ export function madeWhen(ts: string, now: Date = new Date()): string {
   return `on ${formatTimestamp(ts)}`;
 }
 
-export function openLinkLine(link: OpenInvite, now: Date = new Date()): string {
-  return `Link made ${madeWhen(link.createdAt, now)}, works until ${formatTimestamp(link.expiresAt)}`;
-}
-
 const timeOf = (ts: string, seconds = false) =>
   new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+
+/** What the row says. `all`: with others made the same day, the time tells them apart, to the second if it must. */
+export function openLinkLine(link: OpenInvite, now: Date = new Date(), all: OpenInvite[] = []): string {
+  const when = (l: OpenInvite) => madeWhen(l.createdAt, now);
+  const sameDay = all.filter((l) => l !== link && when(l) === when(link));
+  const sameMinute = sameDay.some((l) => timeOf(l.createdAt) === timeOf(link.createdAt));
+  const at = sameDay.length > 0 ? ` at ${timeOf(link.createdAt, sameMinute)}` : '';
+  return `Link made ${when(link)}${at}, works until ${formatTimestamp(link.expiresAt)}`;
+}
 
 /**
  * A VoiceOver name for each row's Cancel link that starts with the words on
@@ -82,13 +87,13 @@ export function InviteLinks({ storyId }: { storyId: string }) {
   const joined = invites.data?.joined ?? [];
   const cancelLabels = cancelLinkLabels(open);
   return (
-    <View style={{ gap: space.xs }}>
+    <View style={{ gap: space.md }}>
       <Button testID="invite-link" label="Send a link" disabled={invite.isPending} onPress={send} />
       {invites.isError ? <LoadError what="links" onRetry={() => invites.refetch()} /> : null}
       {open.map((link, i) => (
         <Row key={link.id} stack testID="open-invite" style={{ justifyContent: 'space-between' }}>
           <Text muted style={{ flexShrink: 1 }}>
-            {openLinkLine(link)}
+            {openLinkLine(link, undefined, open)}
           </Text>
           <Button
             kind="secondary"

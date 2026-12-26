@@ -8,6 +8,8 @@ import PersonSettingsScreen from '@/app/person/[id]/settings';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import { StoryComposer } from '@/ui/StoryComposer';
 
+import { raiseKeyboard } from './keyboard';
+
 /**
  * Round-2 small polish (audit 2026-12-12): TAP-R2-01, TAP-R2-03, FN-R2-03,
  * VC-R2-07, VC-R2-08, JOY-R2-03, VC-R2-09.
@@ -135,7 +137,7 @@ describe('TAP-R2-01: the give sheet sends on Return', () => {
 });
 
 describe('TAP-R2-03: Save rides on the keyboard from the title too', () => {
-  it('title and story share the keyboard bar', async () => {
+  it('US-COMPOSE-05: the title has the same bar', async () => {
     await render(
       <StoryComposer
         initial={{ tellerProfileId: 'me', title: '', plain: '', mentions: [], occurred: occurredFromTimestamp('2026-12-01T00:00:00Z') }}
@@ -145,9 +147,8 @@ describe('TAP-R2-03: Save rides on the keyboard from the title too', () => {
         onSubmit={async () => {}}
       />,
     );
-    const title = screen.getByTestId('story-title').props.inputAccessoryViewID;
-    expect(title).toBeTruthy();
-    expect(screen.getByTestId('story-body').props.inputAccessoryViewID).toBe(title);
+    await raiseKeyboard('story-title');
+    expect(screen.getByTestId('submit-story-keyboard')).toBeOnTheScreen();
   });
 });
 

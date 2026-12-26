@@ -436,6 +436,16 @@ describe('History', () => {
     expect(mockRestore).toHaveBeenCalledWith({ storyId: 's1', versionId: 'v3' });
   });
 
+  it('US-VERSION-01: says what History is for, and "by you" in the middle of a sentence', async () => {
+    mockHistory.current = [version(3, { editedByMe: false, editorName: null }), version(2), version(1)];
+    mockStory.current = story();
+    await render(<HistoryScreen />);
+    expect(screen.getByText('Every change is kept. Restoring copies an old version forward.')).toBeOnTheScreen();
+    expect(screen.getByText(/^Edited by someone on /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Edited by you on /)).toBeOnTheScreen();
+    expect(screen.getByText(/^Written by you on /)).toBeOnTheScreen();
+  });
+
   it('US-VERSION-03: says nothing about versions that are missing', async () => {
     mockHistory.current = [version(4), version(2)];
     mockStory.current = story({ versionCount: 4 });
