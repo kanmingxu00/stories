@@ -9,10 +9,17 @@ appId: host.exp.Exponent
     env:
       ID: email
 - inputText: ${EMAIL}
-# The page still moves with the keyboard at large text; a tap too soon misses.
+# Return sends it. At large text the button is under the keyboard, and Maestro
+# may tap it just as the keyboard comes back.
+- pressKey: Enter
 - waitForAnimationToEnd
-- tapOn:
-    id: "send-code"
+- runFlow:
+    when:
+      visible: "Email me a code"
+    commands:
+      - tapOn:
+          id: "send-code"
+          optional: true
 - extendedWaitUntil:
     visible: "We sent a 6-digit code.*"
     timeout: 15000
