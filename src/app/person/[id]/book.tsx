@@ -21,8 +21,6 @@ import { space } from '@/ui/theme';
 
 /** In points (22 and 20 mm). expo-print on iPhone takes no notice of the page's own @page rule. */
 const MARGINS = { top: 62, bottom: 62, left: 57, right: 57 };
-/** On iPhone 90vh is taller than a page, which split the cover over two. This fits Letter and A4 inside those margins. */
-const COVER = '<style>.cover { height: 620px; }</style></head>';
 const STORIES_FAILED = "Couldn't get the latest stories, so the book isn't made yet. Check your connection and try again.";
 const PHOTOS_FAILED = "Some photos didn't load, so the book isn't made yet. Check your connection and try again.";
 const BOOK_FAILED = "Couldn't make the book. Please try again.";
@@ -51,6 +49,20 @@ export default function BookScreen() {
     queryFn: () => gatherStories(api, { profileId: id }),
   });
 
+  // Stories someone keeps off their own page aren't in its book (US-CONSENT-03).
+  // My own book looks for them. For someone else with an account it says the
+  // same whether there are any or not: that they keep one off is not told.
+  const isMine = profile.data?.isSelf === true;
+  const keptOff = useQuery({
+    queryKey: [...keys.book(id), 'kept-off'],
+    queryFn: async () => {
+      const withMe = await gatherStories(api, { withProfileId: id });
+      const onPage = new Set((await gatherStories(api, { profileId: id })).map((s) => s.id));
+      return withMe.filter((s) => !onPage.has(s.id));
+    },
+    enabled: isMine,
+  });
+
   if (profile.isPending || all.isPending) {
     return (
       <Screen title="Book">
@@ -74,6 +86,15 @@ export default function BookScreen() {
 
   const name = profile.data.name;
   const stories = all.data;
+  const missing = isMine
+    ? keptOff.data?.length
+      ? "Stories you keep off your page, and memories of them, aren't in this book."
+      : keptOff.error
+        ? "Any stories you keep off your page, and memories of them, aren't in this book."
+        : null
+    : profile.data.isGhost === false
+      ? `Any stories ${name} keeps off their page, and memories of them, aren't in this book.`
+      : null;
 
   const make = async (withPhotos: boolean) => {
     const closed = open.current.signal;
@@ -132,13 +153,14 @@ export default function BookScreen() {
           body: s.body,
           occurred: s.occurred,
           tellerName: s.people.find((p) => p.isTeller)?.displayName ?? 'someone',
+          writerName: s.writerIsTeller === false ? s.createdByName : null,
           photos: (s.photos ?? []).flatMap((p): BookPhoto[] => {
             const src = pictures.get(p.id);
             return src ? [{ src, caption: p.caption }] : [];
           }),
         })),
       });
-      file = (await Print.printToFileAsync({ html: html.replace('</head>', () => COVER), margins: MARGINS })).uri;
+      file = (await Print.printToFileAsync({ html, margins: MARGINS })).uri;
       file = nameFile(file, `${name.replace(/[/:\\]/g, '-')}'s stories.pdf`);
       const canShare = await Sharing.isAvailableAsync();
       if (closed.aborted) return;
@@ -160,7 +182,7 @@ export default function BookScreen() {
   return (
     <Screen title={`${name}'s book`}>
       {stories.length === 0 ? (
-        <EmptyState title="No stories yet" body="Tell one and it will be in the book." />
+        <EmptyState title={missing ? 'No stories in this book' : 'No stories yet'} body={missing ?? 'Tell one and it will be in the book.'} />
       ) : (
         <>
           <Card>
@@ -168,6 +190,11 @@ export default function BookScreen() {
             <Text muted>
               {stories.length} {stories.length === 1 ? 'story' : 'stories'}, in the order they happened
             </Text>
+            {missing ? (
+              <Text testID="kept-off" muted>
+                {missing}
+              </Text>
+            ) : null}
           </Card>
           <Button
             testID="save-book"

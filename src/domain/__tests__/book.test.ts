@@ -18,6 +18,27 @@ describe('bookHtml', () => {
     expect(html).not.toContain('(p:p1)');
   });
 
+  it('US-MOD-05: says who wrote a story down when its teller did not, with or without a date', () => {
+    const html = bookHtml({
+      title: 'T',
+      stories: [
+        { ...story, tellerName: 'Dad', writerName: 'Sam <b>' },
+        { ...story, occurred: null, tellerName: 'Dad', writerName: 'Sam' },
+        { ...story, tellerName: 'Dad', writerName: null },
+      ],
+    });
+    expect([...html.matchAll(/<div class="meta">(.*?)<\/div>/g)].map((m) => m[1])).toEqual([
+      '1974 · Told by Dad, written down by Sam &lt;b&gt;',
+      'Told by Dad, written down by Sam',
+      '1974 · Told by Dad',
+    ]);
+  });
+
+  // On iPhone 90vh is taller than a page.
+  it('US-EXPORT-03: the cover has a fixed height that fits one page', () => {
+    expect([...bookHtml({ title: 'T', stories: [] }).matchAll(/\.cover \{ height: (\w+)/g)].map((m) => m[1])).toEqual(['620px']);
+  });
+
   it('keeps the order it is given', () => {
     const html = bookHtml({ title: 'T', stories: [story, { ...story, title: 'Second' }] });
     expect(html.indexOf('The boat')).toBeLessThan(html.indexOf('Second'));

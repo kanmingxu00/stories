@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 
 import type { PageNeedingHome } from '@/api/contract';
 import { useAccountClosure, useErasePage, useRequestAccountClosure } from '@/api/hooks';
-import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
+import { peopleUnsaved, photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 import { Announced } from '@/ui/Announced';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
@@ -31,6 +31,7 @@ export default function CloseAccountScreen() {
     const body = [
       'It closes in 14 days. Until then, sign in and choose Keep my account to stay.',
       wordsUnsaved() && "The story this phone couldn't keep a copy of is lost right away.",
+      peopleUnsaved() && "Your choice of people for a story isn't kept.",
       photosUnsaved() && "Photos you've added or changed but not saved are lost right away.",
     ];
     Alert.alert('Close your account?', body.filter(Boolean).join(' '), [

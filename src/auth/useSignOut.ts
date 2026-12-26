@@ -3,9 +3,10 @@ import { Alert } from 'react-native';
 
 import { useApis } from '@/api/ApiProvider';
 import { draftOwner, list, pause, resume, wipe } from '@/drafts/store';
-import { photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
+import { peopleUnsaved, photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
 
 const UNSAVED = "Stories you've started but not saved will be deleted from this phone.";
+const PEOPLE = "Your choice of people for a story won't be kept.";
 const PHOTOS = "Photos you've added or changed but not saved will be lost.";
 
 /** Whether signing out would delete anything someone wrote. Undefined: the phone can't tell. */
@@ -46,8 +47,11 @@ export function useSignOut(): { askToSignOut: () => Promise<void>; signOut: () =
     }
   };
 
+  const lost = (drafts: boolean) =>
+    [(drafts || wordsUnsaved()) && UNSAVED, peopleUnsaved() && PEOPLE, photosUnsaved() && PHOTOS].filter(Boolean).join(' ') || undefined;
+
   const ask = (drafts: boolean) =>
-    Alert.alert('Sign out?', [(drafts || wordsUnsaved()) && UNSAVED, photosUnsaved() && PHOTOS].filter(Boolean).join(' ') || undefined, [
+    Alert.alert('Sign out?', lost(drafts), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, sign out', style: 'destructive', onPress: () => void leave() },
     ]);

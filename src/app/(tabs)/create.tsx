@@ -8,6 +8,7 @@ import { useMeOrThrow } from '@/auth/SessionProvider';
 import { mentionedIds } from '@/domain/mentions';
 import { newKey } from '@/drafts/newKey';
 import { isSending, list, remove, setSending, type Draft } from '@/drafts/store';
+import { useUnsavedPeople } from '@/drafts/unsaved';
 import { useDraft, useDrafts } from '@/drafts/useDraft';
 import { useSaveKey } from '@/drafts/useSaveKey';
 import { usePhotoSource } from '@/photos/usePhotoSource';
@@ -231,11 +232,17 @@ function Writing({
   const subject = asked && people.find((p) => p.id === asked.profileId);
   const prompt = promptText(promptKey, subject ? (subject.label ?? subject.name) : (asked?.display ?? null));
 
+  // Chosen here by the writer: who a link opened this about can be opened again.
+  const given = seed.draft ? [] : (initial.about ?? []).map((p) => p.profileId);
+  const [onlyPeople, setOnlyPeople] = useState(false);
+  useUnsavedPeople(onlyPeople);
+
   const latest = useRef<{ now: ComposerContent; photos: boolean } | null>(null);
   const onContentChange = (now: ComposerContent, photos: boolean) => {
     latest.current = { now, photos };
     const has = !!(now.title.trim() || now.plain.trim());
     onWords(has, photos);
+    setOnlyPeople(!has && now.about.some((p) => !given.includes(p.profileId)));
     saveKey.current = keyFor(now);
     change(has ? { ...now, saveKey: saveKey.current, prompt: promptKey } : null);
   };

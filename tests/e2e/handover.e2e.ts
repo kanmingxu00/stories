@@ -311,7 +311,8 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       const rid = await bea.api.requestProfile(lookalike, 'claim');
       expect(await refusal(alma.api.respondRequest(rid, true))).toEqual({
         kind: 'invalid',
-        message: "Your own profile already has stories. Joining two profiles into one isn't possible yet.",
+        // Said to Alma, so nothing about what is on Bea's own page.
+        message: "They already have a page of their own that can't be joined with this one yet.",
       });
       expect((await alma.api.getProfile(lookalike)).role).toBe('owner');
 
@@ -319,6 +320,10 @@ describe('OFFER, REQ: handing profiles over and asking for them', () => {
       const sent = await alma.api.offerProfile(lookalike, bea.email, 'claim', true);
       expect((await bea.api.waiting()).offers.find((o) => o.id === sent.id)).toMatchObject({ kind: 'claim', selfHasStories: true });
       expect((await cole.api.waiting()).offers.every((o) => !o.selfHasStories)).toBe(true);
+      expect(await refusal(bea.api.respondOffer(sent.id, true))).toEqual({
+        kind: 'invalid',
+        message: "Your own profile already has stories. Joining two profiles into one isn't possible yet.",
+      });
       await alma.api.cancelOffer(sent.id);
     });
   });
