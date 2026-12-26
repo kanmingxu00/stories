@@ -63,7 +63,9 @@ export function writtenDownBy(story: LiveStory): string | null {
   if (story.writerIsTeller) return null;
   const teller = story.people.find((p) => p.isTeller);
   if (story.createdByMe) return teller?.isSelf ? null : 'you';
-  return story.writerIsTeller === false ? story.createdByName : null;
+  if (story.writerIsTeller !== false) return null;
+  // The server's name for an account that is closing; it is always said mid-sentence.
+  return story.createdByName === 'Someone' ? 'someone' : story.createdByName;
 }
 
 /** "about Grandma June and you": who the story is about besides its teller, or ''. */

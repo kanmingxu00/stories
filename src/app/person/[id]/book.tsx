@@ -89,7 +89,7 @@ export default function BookScreen() {
   const missing = isMine
     ? keptOff.data?.length
       ? "Stories you keep off your page, and memories of them, aren't in this book."
-      : keptOff.error
+      : keptOff.isPending || keptOff.error
         ? "Any stories you keep off your page, and memories of them, aren't in this book."
         : null
     : profile.data.isGhost === false
@@ -181,7 +181,9 @@ export default function BookScreen() {
 
   return (
     <Screen title={`${name}'s book`}>
-      {stories.length === 0 ? (
+      {stories.length === 0 && isMine && keptOff.isPending ? (
+        <ActivityIndicator testID="book-loading" />
+      ) : stories.length === 0 ? (
         <EmptyState title={missing ? 'No stories in this book' : 'No stories yet'} body={missing ?? 'Tell one and it will be in the book.'} />
       ) : (
         <>

@@ -25,12 +25,15 @@ describe('bookHtml', () => {
         { ...story, tellerName: 'Dad', writerName: 'Sam <b>' },
         { ...story, occurred: null, tellerName: 'Dad', writerName: 'Sam' },
         { ...story, tellerName: 'Dad', writerName: null },
+        // What the server calls an account that is closing.
+        { ...story, tellerName: 'Dad', writerName: 'Someone' },
       ],
     });
     expect([...html.matchAll(/<div class="meta">(.*?)<\/div>/g)].map((m) => m[1])).toEqual([
       '1974 · Told by Dad, written down by Sam &lt;b&gt;',
       'Told by Dad, written down by Sam',
       '1974 · Told by Dad',
+      '1974 · Told by Dad, written down by someone',
     ]);
   });
 

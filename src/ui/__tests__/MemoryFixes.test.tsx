@@ -254,6 +254,13 @@ describe('US-MEMORY-04 who sees a memory', () => {
     ]);
   });
 
+  it('US-MOD-05: a writer whose account is closing is "someone", also mid-sentence', async () => {
+    mockMemoryList.current = [{ ...priyasMemory, createdByMe: false, writerIsTeller: false, createdByName: 'Someone', people: [ALEX] }];
+    await render(<Memories storyId="s-root" />);
+    expect(screen.getByText('written down by someone')).toBeOnTheScreen();
+    expect(screen.getByRole('button').props.accessibilityLabel).toContain('Memory from Alex Rivera, written down by someone: ');
+  });
+
   it("US-MEMORY-04: after saving, the note names whoever looks after the teller's own page", () => {
     expect(memorySavedText(original.people, priyasMemory.seenBy)).toBe(
       'Your memory is under the story. Only Alex Rivera and Walter Rivera, and whoever looks after them, will see it. Kim, who looks after your page, will see it too.',

@@ -59,7 +59,9 @@ export function inBookOrder<T extends Pick<BookStory, 'occurred'>>(stories: T[])
 /** "1974 · Told by Dad, written down by Alex", without the date or the writer when there is none to name. */
 function bookMeta(s: Pick<BookStory, 'occurred' | 'tellerName' | 'writerName'>): string {
   const when = formatOccurred(s.occurred);
-  const told = `Told by ${s.tellerName}${s.writerName ? `, written down by ${s.writerName}` : ''}`;
+  // "Someone" is the server's name for an account that is closing.
+  const writer = s.writerName === 'Someone' ? 'someone' : s.writerName;
+  const told = `Told by ${s.tellerName}${writer ? `, written down by ${writer}` : ''}`;
   return when ? `${when} · ${told}` : told;
 }
 

@@ -4,7 +4,7 @@
 -- Everyone here is fictional. Run: npm run test:db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(44);
 
 insert into auth.users (id, email, aud, role, email_confirmed_at) values
   ('5b000000-0000-4000-8000-000000000001', 'anna@test.local', 'authenticated', 'authenticated', now()),
@@ -74,10 +74,17 @@ reset role;
 -- ---------------------------------------------------------------------------
 -- US-DELETE-09, US-MEMORIAL-06: it stops when they are marked
 -- ---------------------------------------------------------------------------
+-- Two sessions can't be run here, so this looks for the lock itself: a mark, or
+-- a helper leaving, waits for an erase being started, and then sees it.
+create function pg_temp.held(k text) returns boolean language sql as $$
+  select bool_and(xmax <> 0) from app.profile_access where profile_id = pg_temp.id(k)
+$$;
+select is(pg_temp.held('gran'), false, 'fixture: nothing holds who looks after Gran');
 select pg_temp.as_user('mal');
 select isnt(pg_temp.begin_erase('quilt'), null, 'fixture: Mal is erasing a story about Gran in 30 days');
 select isnt(pg_temp.begin_erase('gate'), null, 'fixture: and one about Cal');
 reset role;
+select is(pg_temp.held('gran'), true, 'US-DELETE-09: starting an erase holds who looks after the people in it, so a mark made meanwhile is not missed');
 select pg_temp.as_user('anna');
 select isnt(pg_temp.begin_erase('loom'), null, 'fixture: Anna, who looks after everyone in it, is erasing another about Gran');
 select is(pg_temp.going('quilt') ->> 'byName', 'Mal', 'fixture: Anna is told about Mal''s');
@@ -111,6 +118,10 @@ select api.set_remembered(pg_temp.id('gran'), false);
 reset role;
 select is(pg_temp.waits('loom'), true, 'US-MEMORIAL-06: marking again or clearing the mark stops nothing that may go on');
 select is(pg_temp.stops('quilt'), array[null]::uuid[], 'US-DELETE-12: nor is anything stopped twice');
+
+-- One that has just finished, or was stopped by somebody else, isn't stopped again.
+select app.stop_purge(null, pg_temp.id('quilt'));
+select is(pg_temp.stops('quilt'), array[null]::uuid[], 'US-DELETE-12: and the trail never names a stop that stopped nothing');
 
 -- Clearing the mark brings no erase back.
 select pg_temp.as_user('mal');
@@ -188,6 +199,52 @@ select throws_ok($$ select api.respond_request(pg_temp.id('ask'), true) $$, '220
   'They already have a page of their own that can''t be joined with this one yet.', 'US-CLAIM-08: and the owner hears the same as before, either way');
 reset role;
 select is((select self_profile_id from app.accounts where id = pg_temp.acc('kit')), pg_temp.id('kit'), 'US-CLAIM-07: nothing has changed hands');
+
+-- ---------------------------------------------------------------------------
+-- US-MOD-05, US-HOME-07: a memory told as themselves before "that's me"
+-- ---------------------------------------------------------------------------
+create function pg_temp.own_words(who text) returns jsonb language plpgsql as $$
+declare v jsonb;
+begin
+  perform pg_temp.as_user(who);
+  v := api.get_story(pg_temp.id('sled')) -> 'writerIsTeller';
+  reset role;
+  return v;
+end $$;
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('5b000000-0000-4000-8000-000000000004', 'ivy@test.local', 'authenticated', 'authenticated', now());
+create or replace function pg_temp.acc(who text) returns uuid language sql immutable as $$
+  select ('5b000000-0000-4000-8000-00000000000' || array_position(array['anna', 'mal', 'kit', 'ivy'], who))::uuid
+$$;
+select pg_temp.as_user('ivy');
+select set_config('t.ivy', api.complete_onboarding('Ivy', 'Ivy Marsh') ->> 'selfProfileId', true);
+reset role;
+select pg_temp.as_user('anna');
+select set_config('t.ivys', api.create_profile('I. Marsh')::text, true);
+select set_config('t.snow', api.create_story(pg_temp.id('anna'), 'Snow', pg_temp.tok('I.', 'ivys') || ' slid.', null)::text, true);
+select api.share_story(pg_temp.id('snow'), 'ivy@test.local');
+select set_config('t.ivyoffer', api.offer_profile(pg_temp.id('ivys'), 'ivy@test.local', 'claim', true) ->> 'id', true);
+reset role;
+select pg_temp.as_user('ivy');
+select set_config('t.sled', api.add_memory(pg_temp.id('snow'), pg_temp.id('ivy'), '', 'I built the sled.', null)::text, true);
+reset role;
+select is(pg_temp.own_words('ivy'), 'true'::jsonb, 'fixture: Ivy tells a memory as herself');
+select pg_temp.as_user('ivy');
+select lives_ok($$ select api.respond_offer(pg_temp.id('ivyoffer'), true) $$, 'fixture: and then says another page is her');
+reset role;
+select is((select self_profile_id from app.accounts where id = pg_temp.acc('ivy')), pg_temp.id('ivys'), 'fixture: which is now her own');
+select is(pg_temp.own_words('ivy'), 'true'::jsonb, 'US-MOD-05: the memory is still in her own words, not written down by somebody');
+select is(pg_temp.own_words('anna'), 'true'::jsonb, 'US-MOD-05: for the others too');
+
+-- Written as that page only after it stopped being hers: that is told.
+update app.profiles set was_self_until = was_self_until - interval '1 hour' where id = pg_temp.id('ivy');
+select is(pg_temp.own_words('anna'), 'false'::jsonb, 'US-MOD-05: what she writes as that page later says who wrote it');
+update app.profiles set was_self_until = was_self_until + interval '1 hour' where id = pg_temp.id('ivy');
+-- Somebody else has that page as their own now: her words must not pass for theirs.
+update app.accounts set self_profile_id = pg_temp.id('ivy') where id = pg_temp.acc('mal');
+select is(pg_temp.own_words('anna'), 'false'::jsonb, 'US-MOD-05: nor do her words pass for those of whoever has the page now');
+update app.accounts set self_profile_id = pg_temp.id('mal') where id = pg_temp.acc('mal');
+select is((select was_self_of from app.profiles where id = pg_temp.id('ivys')), null, 'US-MOD-05: a page someone has now is nobody''s earlier one');
 
 select ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'app' and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))),
