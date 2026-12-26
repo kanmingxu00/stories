@@ -2,7 +2,7 @@
 
 Status: proposal for the owner, written 2026-11-25 against `main` at `abed469` and the designs on `origin/design/revamp-canvas`. Everything marked **New** or **Open question** is a proposal, not a decision. This catalogue records no decisions of its own; it applies the ten the owner delegated on 2026-11-25 (see section 5).
 
-Statuses and texts were checked against the merged code of round 5 on 2026-12-26 (`docs/audits/2026-12-26-round-5.md`). Sections 1 to 4, 9.1, 10 and 12 are left as they were written on 2026-11-25; where they say "today", they mean that day.
+On 2026-12-26 the stories that round 5 changed were checked against its merged code (`docs/audits/2026-12-26-round-5.md`). The other Built stories were read again, and those about consent, invites, closing an account and email addresses were compared with the code. The rest were not checked line by line: for them, the tests that carry their ID are the evidence (`tests/e2e/coverage.md`). Sections 1 to 4, 9.1, 10 and 12 are left as they were written on 2026-11-25; where they say "today", they mean that day.
 
 Every story is written so it can become an integration test. Everyone named is fictional.
 
@@ -102,10 +102,10 @@ Standing cast for criteria: Alex owns ghost profiles Dad (Walter), Grandma (June
 
 | | Built | Partly built | Planned | New | Open question | Total |
 |---|---|---|---|---|---|---|
-| MVP | 96 | 8 | 2 | 0 | 3 | 109 |
-| Next | 40 | 11 | 28 | 24 | 18 | 121 |
+| MVP | 94 | 10 | 2 | 0 | 3 | 109 |
+| Next | 39 | 12 | 28 | 24 | 18 | 121 |
 | Later | 1 | 0 | 6 | 13 | 12 | 32 |
-| Total | 137 | 19 | 36 | 37 | 33 | 262 |
+| Total | 134 | 22 | 36 | 37 | 33 | 262 |
 
 By side: Both 148, Archive 89, Social 25. The Social count is low because most social stories also serve the archive and are marked Both; the 25 are the ones with no archive purpose of their own (feed controls, reactions, notifications, connections).
 
@@ -236,7 +236,8 @@ As someone who wants out I want to close my account so that my login and persona
 - Given a page I own has no helper (my own page included), then it is listed as needing a home, with "Hand over" (or, for my own page, "Ask someone to help") and "Erase this page" behind a confirmation; "Close my account" stays disabled, and the server refuses `requestAccountClosure` with kind `invalid`.
 - Given I erase a page, then the stories on it that no one else can see are erased; a story that has other people's pages in it stays with them.
 - When I confirm, then `me().closesAfter` is 14 days away, every other call is refused, others see "Someone" for my name and no new offers reach me, and my pending offers and requests end without a refusal.
-- Given I sign in during the 14 days, then I see "Your account is set to close on <date>" with "Keep my account" and "Sign out"; keeping it restores everything as it was.
+- Given I sign in during the 14 days, then I see "Your account is set to close on <date>" with "Keep my account" and "Sign out"; keeping it brings back my stories, my pages, my helper roles and an unfinished story on this phone.
+- Not: keeping it does not bring back what ended when I confirmed: offers and requests that were waiting, to or from me, and invite links nobody had used. They have to be made again. The screen says beforehand that they end right away.
 - Then after the 14 days each page with a helper has passed to the earliest helper, my access, connections, account and login are gone, and my stories are still readable by the people in them with my saved teller name.
 - Not: nothing claims backups are erased, and nothing says "forever".
 - Not: a stranger or the closing account can't finish a closure; only the scheduled job can.
@@ -464,7 +465,7 @@ As Alex I want to record Dad's story as Dad told it so that it reads as his and 
 - Given Alex owns Dad and Grandma, when Alex calls `createStory({ tellerProfileId: dadId, body: '… @[Mom](p:<grandmaId>) …' })`, then the story's teller is Dad, `createdByName` is "Alex" and `createdByMe` is true for Alex.
 - Given Sam manages Dad, then Sam can also create a story with Dad as teller.
 - Not: Robin, or Sam using Grandma as teller, fails with kind `forbidden` and the message "You can only tell stories as people you own or manage."
-- Then the writer's name is always shown beside a story told as someone else: "written down by Alex" (US-HOME-07).
+- Then "written down by Alex" is shown on the story's card and page, on Home and in a saved copy (US-HOME-07). A person's book does not say it yet (US-MOD-05).
 
 #### US-COMPOSE-04 Limits on title and body
 *Side: Both · Priority: MVP · Status: Built — `createStory`, `editStory`*
@@ -633,7 +634,8 @@ As a writer I want to attach a photo so that a quick story about a friend or an 
 
 As a subject of a photo I want it unreachable by anyone who cannot see the story.
 - Given a story Robin cannot see, when Robin asks for the photo's file directly, then it is refused, with the same answer as for a file that does not exist.
-- Then the server is asked **every time** a picture is opened. Given Sam could see the story and is then removed as a manager, or a reader is taken off, then the next open is refused at once. There is no time during which an old link goes on working.
+- Then the server is asked **every time** a picture is downloaded. Given Sam could see the story and is then removed as a manager, or a reader is taken off, then the next download is refused at once. There is no time during which an old link goes on working.
+- Then a picture that phone had already opened can show again from its memory without asking, until the story or page is loaded again, the account signs out or the app closes. *From reading the code; not tried on a phone.*
 - Not: nobody can make a link to a photo that works for someone else, list the files, or overwrite or delete one.
 - Not: seeing a photo does not let anyone use it in another story.
 - Then the app keeps opened pictures in memory only, not on the phone's disk. A picture already on someone's screen, or a screenshot, cannot be taken back.
@@ -651,8 +653,9 @@ As a steward I want media versioned and erased with the story.
 *Side: Archive · Priority: Next · Status: Built 2026-12-25 — one field, "Who's in it, and where? (optional)", up to 200 characters*
 
 As a writer I want to say who is in the picture and where so that screen-reader users and future readers know what they are looking at.
-- Given a photo with words, then they are shown under it on the story's page, VoiceOver reads them there and on the card, and the book has them.
-- Given none, then VoiceOver says "Photo, no description yet".
+- Given a photo with words, then they are shown under it on the story's page, VoiceOver reads them there, and the book has them.
+- Then on a card VoiceOver reads the first photo's words only: "With a photo: …", or "With 3 photos. First: …". With no words it says "With a photo." or "With 3 photos."
+- Given a photo without words on the story's page, then VoiceOver says "Photo, no description yet", or "Photo 1 of 3, no description yet" when there are several.
 - Not: search does not look in these words, and a saved copy has no photos or their words.
 
 #### US-MEDIA-05 Record someone telling the story
@@ -806,7 +809,7 @@ As a user with several circles I want chips for "Everyone", one circle, or "Just
 
 As a reader I want to know whose story it is and who wrote it down so that voice and authorship are never confused.
 - Given the teller wrote it, then the card reads "<teller> · about <others>" and names nobody else.
-- Given someone else wrote it down, then the card and the story's page say "written down by <writer>" ("by you" for me), and VoiceOver reads the same.
+- Given someone else wrote it down, then the story's card and page say "written down by <writer>" ("by you" for me), and VoiceOver reads the same.
 - Given I can open the teller's page, then on the story's page the line opens that page; otherwise it is plain text.
 
 #### US-HOME-08 What is new about each of my people
@@ -817,7 +820,7 @@ As a steward I want a line per person ("2 new stories · Sam added a memory") so
 - The number of new items is private to me. It is a to-read count, not a popularity count.
 
 #### US-HOME-09 Deleted stories leave the feed
-*Side: Both · Priority: Next · Status: Partly built — readers get no words, people or date of a deleted story (US-DELETE-14); the card itself stays in the list as "This story has been deleted."*
+*Side: Both · Priority: Next · Status: Partly built — readers get no words, people or date of when it happened for a deleted story (US-DELETE-14, which says what is still sent); the card itself stays in the list as "This story has been deleted."*
 
 As a reader without manager rights I want a deleted story to vanish from my feed.
 - Given a story is deleted, then readers who are not owners or managers of an involved profile no longer see it in Home; opening an old link shows "This story has been deleted." and no content.
@@ -887,10 +890,11 @@ As a reader I want Sam's line "in his version it was a pike" shown under Alex's 
 - Not: neither is labelled correct. There is no vote and no "resolved" state.
 
 #### US-MEMORY-03 Add a memory in the voice of someone I look after
-*Side: Archive · Priority: Next · Status: Built — the memory sheet's "Who is telling this?" (`createStory` with `replyTo`)*
+*Side: Archive · Priority: Next · Status: Partly built — the memory sheet's "Who is telling this?" (`createStory` with `replyTo`); the memory's card under the story does not say who wrote it down*
 
 As Sam I want to record "Dad says it was a pike" as Dad's memory, written down by Sam.
 - Given I manage Dad, then I can choose Dad as the teller of the added memory, and it is shown as Dad's, written down by Sam.
+- As built: the memory's own page says "written down by Sam". Its card under the story, where most people read it, shows only "Dad", also to VoiceOver (US-MOD-05).
 - Not: I cannot choose a teller I do not manage.
 
 #### US-MEMORY-04 Who can see an added memory
@@ -1034,7 +1038,7 @@ As a writer I want to narrow or widen who can see a story.
 - Question: the designs list "Who can see this" under "For everyone · you're in this story". May any involved party change the audience, or only the writer?
 - Options: (a) only the writer; (b) anyone involved may narrow, only the writer may widen; (c) anyone involved may do either.
 - Holds for any option: an involved party can always reduce a story's reach as far as it concerns them, through objection (US-CONSENT-03) if not directly.
-- Answer as built: (b), with "the writer" read as whoever owns or helps look after the page that tells the story. A reader may only remove themselves.
+- Answer as built: (b), with "the writer" read as whoever owns or helps look after the page that tells the story. A reader may remove only a share with a page they own or help look after. That ends it for everyone who reads through that page, so a helper can end it for the page's owner.
 
 #### US-AUD-10 Private by default
 *Side: Both · Priority: MVP · Status: Built — a new story is seen only by the people in it and whoever looks after them*
@@ -1149,11 +1153,12 @@ As a subject of stories I want notification previews to hide content by default.
 ### 6.18 Invitations (INVITE)
 
 #### US-INVITE-01 Invite one person who was there
-*Side: Both · Priority: MVP · Status: Built 2026-12-12 — `api.create_story_invite` + iOS share sheet; `src/app/invite/[token].tsx`*
+*Side: Both · Priority: MVP · Status: Partly built 2026-12-12 — `api.create_story_invite` + iOS share sheet; `src/app/invite/[token].tsx`. Nothing tells me that Sam joined unless I look*
 
 As Alex in my first week I want to invite Sam from the fishing story so that the app stops being only mine.
 - Given a story mentioning Dad, when I choose "Invite someone who was there", then I can send an invitation through the share sheet to one person, saying in plain words what they are invited to.
 - Given Sam accepts and signs up, then Sam can see that story through the role or audience I chose, and I am told Sam joined.
+- As built: the link lets Sam read that one story, no other role can be chosen. "Joined with a link: Sam" stands beside the story's links for 30 days (US-INVITE-06). There is no notice on Home or anywhere else.
 - Not: the invitation does not upload my contacts and cannot be sent in bulk.
 
 #### US-INVITE-02 An invitation is single-use, expiring and specific
@@ -1164,6 +1169,7 @@ As an inviter I want a link that works once, for a limited time, for one stated 
 - Given the expiry has passed, then it fails and the inviter can issue another.
 - Given an invitation for one purpose (manage, claim, connect, read), then accepting it grants only that.
 - Not: a forwarded link accepted by an unintended person is visible to the inviter, who can undo the grant.
+- As built: a link has one purpose, reading one story. Helping and handing over are offers to an email (US-INVITE-04). Undoing the grant ends the reading; the connection that accepting made stays (US-CONNECT-04).
 
 #### US-INVITE-03 Land on what I was invited to
 *Side: Social · Priority: Next · Status: Built 2026-12-12 — a link or code from before sign-up is kept on the device and accepted once the account is ready, then the story opens (`src/auth/pendingInvite.ts`, `src/app/_layout.tsx`; Maestro `e2e/flows/invite.yaml`)*
@@ -1375,7 +1381,7 @@ As Walter I want the profile Alex built to be my profile, not a second one besid
 - Given Walter signs up through the offer, then he ends with exactly one profile marked as himself.
 - Not: an ordinary handover to someone who is not the represented person (US-CLAIM-01) does not link "this is me". The offer states which kind it is.
 - Not: a profile marked as passed away cannot be claimed (US-MEMORIAL-01).
-- Not: it is refused when Walter's own page already has stories, because joining two pages is not built (US-CLAIM-08). Memories don't count.
+- Not: it is refused when Walter's own page already has stories, or when someone else helps look after it, because joining two pages is not built (US-CLAIM-08). Memories don't count. Known defect: in the second case the server still answers "Your own profile already has stories", which is not true.
 
 #### US-CLAIM-08 Claiming merges the profile I already had
 *Side: Both · Priority: MVP · Status: Planned — refused today, with "Joining two profiles into one isn't possible yet."*
@@ -1578,7 +1584,8 @@ As the other person in a two-person story I want to be told it is going to be er
 - Given the 30 days pass with no undo, then every version is erased and `getStory` and `storyHistory` return `not_found` for everyone.
 - Not: the other side cannot veto, extend or cancel.
 - Not: the other side cannot restore the story during the 30 days; it is refused, or restoring would be a veto.
-- Then it stops by itself when whoever started it no longer has a place in the story (a helper removed, an account closed), or when someone in it is marked as remembered meanwhile. The story stays deleted.
+- Then it stops by itself when whoever started it no longer has a place in the story (a helper removed, an account closed). The story stays deleted.
+- Given someone in it is marked as remembered meanwhile, and whoever started it doesn't look after everyone in it (US-MEMORIAL-06), then nothing is erased on the day it was due: the job stops it then, and the story stays deleted. Until that day the notice still names the date and nobody but whoever started it can restore the story, although it will not be erased. That is a known defect.
 - Not: stories with three or more profiles still cannot be purged this way (US-DELETE-04, -05, -15).
 - An account whose page was edited out of the story makes it wait, but is not told, because it can't open the story (until US-VERSION-11).
 
@@ -1615,6 +1622,7 @@ As anyone in a deleted story I want its text to stop being sent to phones, not m
 - Given a deleted story, when anyone, including an owner or manager of an involved profile, calls `getStory` or `listStories`, then the item has `isDeleted` true and no title, body or date.
 - Then owners and managers of involved profiles can still read earlier content through `storyHistory`, and restore from it, until permanent delete.
 - Then its people are told who was in it, not who told it; readers are given none of its people. It is listed as undated, so its place says nothing about when it happened.
+- Still sent to its people and its readers: who wrote it down, who deleted it, and when each was done. A reader is also sent who shared it. So a writer who told it as themselves can be recognised, though nothing says that they told it.
 - Not: readers without a role get the tombstone only and no history (US-AUD-04).
 - The one exception: a deleted memory still tells its own teller's side that it is theirs, so that they can restore or erase it.
 
@@ -1630,11 +1638,13 @@ As a person edited out of a group story I want it to remain a group story for th
 ### 6.24 Tag objection and consent (CONSENT)
 
 #### US-CONSENT-01 Tell me when I am written about
-*Side: Both · Priority: MVP · Status: Built 2026-12-12 — in-app "About you" card on Home, no push yet*
+*Side: Both · Priority: MVP · Status: Partly built 2026-12-12 — "About you" on Home (`src/ui/AboutYou.tsx`), for my own page only; whoever looks after someone else's page is not told*
 
 As Dev, with a claimed profile, I want to know whenever a story mentions me.
 - Given Priya publishes a story mentioning Dev, then Dev is notified and the story is in Dev's "new since" list with its audience shown.
 - Given Dev's profile is a ghost, then the notice goes to its owner and managers.
+- As built: Home names the newest story from the last 14 days that someone else wrote about me, one at a time, until I say "Got it" on this phone. The story's page says who can see it; the notice doesn't. It says nothing about a memory that mentions me.
+- Not built: the second line. A new story about a page I look after is on Home like any other story, with no notice. There is no "new since" list (US-HOME-03) and no push.
 
 #### US-CONSENT-02 Approve first, or object afterwards
 *Side: Both · Priority: MVP · Status: Open question*
@@ -1649,8 +1659,9 @@ As Dev, with a claimed profile, I want to know whenever a story mentions me.
 
 As Dev I want Priya's story off my profile but not destroyed.
 - Given Dev hides a story from his timeline, then it no longer appears on Dev's profile for anyone, and still exists for its author and its other people.
-- Then the author is told the story no longer appears on Dev's timeline, without an invitation to argue.
-- Not: this does not remove Dev's right to see it or to request removal.
+- Not: the author is not told. Decided 2026-12-12, replacing this story's first text, which had them told. Somebody who can open Dev's page can still notice that it is gone.
+- Then memories of the story leave Dev's page with it, and neither is in a book of Dev's page (US-EXPORT-03).
+- Not: this does not remove Dev's right to see it, or to request removal once that is built (US-DELETE-05).
 
 #### US-CONSENT-04 "This is about me" from someone who was not tagged
 *Side: Both · Priority: Later · Status: Planned*
@@ -1751,7 +1762,7 @@ As Walter's family I want his profile to continue after him.
 - Question: should stories about a remembered profile be harder to erase, since the subject can no longer object or consent?
 - Answer: yes. One person can't permanently delete a story about someone who has died, unless they look after every page in it that anyone looks after. It can still be deleted, which can be undone.
 - Then a mark counts for 30 days after its owner clears it, so clearing it is no way round the rule.
-- Given someone is marked while a permanent delete is waiting, then it stops and the story stays deleted.
+- Given someone is marked while a permanent delete is waiting, then by the same rule the daily job stops it on the day it was due, instead of erasing, and the story stays deleted. Until then the notice still shows the date (US-DELETE-09).
 - Given a memory, then only its own people count, so its writer can still erase it when the original mentions someone who has died.
 - Not: erasing a whole page and closing an account keep their own rules, so a page's owner can still erase the stories only they can see.
 - Still to build: a way for the sides to agree. Until then such a story stays deleted.
@@ -1812,11 +1823,12 @@ As someone who shares a story with a profile that has lost its owner I want to b
 - To state before build: what happens when two eligible accounts request, or when someone notified objects within the 30 days. The decision gives the notice period but not its effect.
 
 #### US-SUCCESSION-06 Closing or losing an account never leaves a profile with no owner
-*Side: Archive · Priority: MVP · Status: Partly built — closing an account in the app always finds a home for each page or erases it (US-SELF-07). A login deleted at the auth provider, or by the operator, still leaves pages with no owner*
+*Side: Archive · Priority: MVP · Status: Partly built — closing an account in the app is refused until each page has a home or is to be erased (US-SELF-07). A page whose last helper leaves or closes too during the 14 days ends with no owner, and so does one whose owner's login is deleted at the auth provider or by the operator*
 
 As the archive I want it to be impossible for a profile to have neither an owner nor the unstewarded status.
 - Given any account removal path (user request, operator action, deletion at the auth provider), then every profile it owned has an accepted new owner, or has passed to its longest-serving manager, or is unstewarded, before the account is removed.
 - Given two managers, then "longest-serving" is the one whose current grant is oldest; a manager who left and returned counts from their return.
+- Not yet: the 14 days of closing. A home is checked when closing is asked for, not again at the end. If the last helper has gone by then, the page stays, looked after by nobody (decided 2026-12-13, rather than block the closure). If nobody has access to anyone in a story about them, nobody can see it.
 - Not yet: deleting the login row outside the app cascades to the account and its access rows, leaving its profiles with no owner and, where it was the only one with access, stories nobody can see (section 7, item 9).
 
 #### US-SUCCESSION-07 A successor can say no
@@ -1867,8 +1879,10 @@ As a user I want to download everything I can see so that the family holds a cop
 *Side: Archive · Priority: Next · Status: Built 2026-11-30, with photos since 2026-12-25 — "Make a book" (`src/app/person/[id]/book.tsx`, `src/domain/book.ts`)*
 
 As Sam I want Dad's timeline as one readable document to print for his birthday.
-- Given a page I own or help with, then the book is a PDF with every story of that person in the order it happened, with tellers, dates, the page's photo, and the stories' photos with their words.
+- Given a page I own or help with, then the book is a PDF with every story on that person's page in the order it happened, with tellers, dates, the page's photo, and the stories' photos with their words.
 - Given a photo does not load, then no book is made without saying so; I can try again, or choose "Make it without photos".
+- Not: stories that person keeps off their page, and memories of them, are not in it (US-CONSENT-03). The screen doesn't say so yet.
+- Not: it does not say who wrote a story down, only "Told by Dad" (US-MOD-05).
 - Not: a reader without a role on the page cannot make it. They can save a copy of the stories they can read (US-EXPORT-01).
 - Not proven: how long a book with about 100 photos takes, and whether it finishes, on a real phone.
 
@@ -1978,10 +1992,11 @@ As a target I want harassment through a private ghost profile to have a remedy.
 - Then an account's rate of creating profiles and sending invitations is limited to a stated number per day.
 
 #### US-MOD-05 Nobody can speak in my voice unseen
-*Side: Both · Priority: MVP · Status: Partly built — who wrote it down is always shown (US-HOME-07); a setting for whether helpers may still tell stories as him is planned*
+*Side: Both · Priority: MVP · Status: Partly built — who wrote it down is shown on the story's card and page, on Home and in a saved copy (US-HOME-07), but not on the card of a memory under a story, nor in a book. A setting for whether helpers may still tell stories as him is planned*
 
 As Walter I want any story told "as" me to show who actually wrote it.
 - Given a story with a teller other than the writer's own profile, then every surface that shows the story shows "written down by <writer>".
+- Not yet: a memory's card under the story names only its teller, on screen and to VoiceOver (`MemoryCard` in `src/ui/Memories.tsx`), and a book prints only "Told by Dad" (`bookMeta` in `src/domain/book.ts`). There, a helper's words can pass for Walter's own.
 - Given Walter has claimed his profile, then whether managers may still tell stories as him is his setting, off by default.
 - Not: there is no way to hide the writer.
 
@@ -2029,7 +2044,7 @@ As any email owner I want it impossible to test whether my address is registered
 #### US-PRIVACY-05 Other accounts' email addresses are never shown
 *Side: Both · Priority: MVP · Status: Built — `getProfile`, `getStory`, `storyHistory`, `me`*
 
-- Given any response other than `me()`, then it contains no email address. `owner`, `managers`, `createdByName`, `lastEditorName` and `editorName` carry display names only.
+- Given any response other than `me()`, then it contains no email address, except one the caller typed into an offer: the page shows it back to them while the offer waits, and for 30 days after a refusal. An offer to someone picked by name shows the name only. `owner`, `managers`, `createdByName`, `lastEditorName` and `editorName` carry display names only.
 - `me()` returns only the caller's own email.
 
 #### US-PRIVACY-06 No directory of people
@@ -2181,7 +2196,7 @@ As a writer on a bad connection I want to tap Save again without ending up with 
 - Given each of: onboarding, profile created, profile updated, manager added, manager removed, ownership transferred, story created, edited, deleted, restored, purged; then one audit row is written with actor, action and the profile or story id.
 - Then failed or refused calls write no row.
 - Not: audit rows contain no story text. No client function reads them.
-- Gap: `setLabel` writes no audit row, which is reasonable since a label is private; this should be stated in `docs/permissions.md`.
+- Not: `setLabel` writes no audit row, because a label is private (`docs/permissions.md`).
 
 #### US-OPS-02 See what happened on a profile I own
 *Side: Both · Priority: Next · Status: Planned*
@@ -2241,7 +2256,7 @@ Found by reading `supabase/migrations/*.sql` and `src/api/supabase.ts` when this
 | 17 | `transferOwnership` with an account id that does not exist fails on a foreign key and surfaces as `unknown`. Found also by the e2e suite. | Should be `invalid`. | US-CLAIM-01 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-CLAIM-01). |
 | 18 | Found by the e2e suite, not re-checked here: only spaces are trimmed, so a name or body of line breaks passes "not empty"; a range may end in the future; a fractional year, month or day fails as `unknown`. | Validation gaps. | US-COMPOSE-04, US-DATE-02, US-DATE-03 | No | Fixed (`20261126000000_rules_hardening.sql`; e2e US-COMPOSE-04, US-DATE-02, US-DATE-03). |
 | 19 | Story audit events carry the story id but not the profiles involved. | "What happened to Dad's stories" cannot be answered from the trail after a purge. Found by the e2e suite. | US-OPS-02 | No | Open (e2e todo US-OPS-02). |
-| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No | Open. Who wrote it down is always shown since 2026-12-25. |
+| 20 | A manager can tell stories as a profile after its person has claimed it. | Writing in the voice of a living account-holder. The byline data exists; no rule limits it. | US-MOD-05 | No | Open. Who wrote it down is shown on the story's card and page, on Home and in a saved copy, but not on a memory's card under a story, nor in a book. |
 | 21 | `docs/permissions.md` lists "View story (incl. deleted placeholder)" for owners and managers and says a former owner keeps no access. Both are true, but a former owner or removed manager keeps every story that involves their own profile, and may still edit it. | Correct by design (joint ownership) and worth stating in the matrix, since it surprises. | US-CLAIM-02, US-MANAGE-05 | No | By design. |
 
 ## 8. Feature ↔ story traceability
@@ -2306,7 +2321,7 @@ The feature list was built separately from the story list, from these sources: C
 | F54 | Circles: private, hold people not logins | G | Planned | US-AUD-05, -06, -12 |
 | F55 | "Show in feeds" toggle | G | Planned | US-AUD-11 |
 | F56 | Per-viewer controls: hide from my feed; fewer from a person | G | Planned | US-FEEDCTL-01, -02 |
-| F57 | Bylines: "about" and "written down by" | G | Built 2026-12-25 | US-HOME-07, US-MOD-05 |
+| F57 | Bylines: "about" and "written down by" | G | Partly built 2026-12-25: not on a memory's card under a story, nor in a book | US-HOME-07, US-MOD-05 |
 | F58 | Calm design, no dark patterns, accessibility | P | Partly built: large text, VoiceOver names, targets and contrast; no notifications at all. Not proven on a real iPhone | US-A11Y-01 to -03, -09, US-NOTIF-01, -03 |
 | F59 | Validation metrics | P | Planned | US-SUSTAIN-05 |
 | F60 | Cost monitoring; no paid services without approval | A, CLAUDE.md | Planned | US-OPS-04 |
@@ -2537,7 +2552,7 @@ Cast: Alex owns Dad, Grandma, Ray. Sam manages Dad. Robin is unrelated. Error ki
 | US-PRIVACY-01 | read and story-write functions | — | Real and random ids give same `not_found` kind and message, for stories and profiles, including deleted stories | ISO-03, -06 |
 | US-PRIVACY-02 | profile-write functions, `createStory` | — | Real and random ids give same `forbidden` kind and message; nothing changes | ISO-04 |
 | US-PRIVACY-04 | schema | — | Signed-in or not: no `app` table read or write; no `app.*` helper callable | AUTH-11 |
-| US-PRIVACY-05 | `getProfile`, `getStory`, `storyHistory`, `me` | `me()` has own email | No other response contains any email | — |
+| US-PRIVACY-05 | `getProfile`, `getStory`, `storyHistory`, `me` | `me()` has own email | No other response contains any email the caller didn't type into an offer | — |
 | US-PRIVACY-06 | contract | Set of `api.*` functions equals documented list | No function searches profiles or accounts | — |
 | US-PRIVACY-07 | `setLabel`, `getProfile`, `getStory` | — | My label absent from every other account's responses, including a later owner's | GHOST-07 |
 | US-PRIVACY-08 | `revokeManager`, `transferOwnership`, `editStory` | — | Next call after loss of access: `not_found`, absent from lists | MGR-08, OWN-02, VER-06 |

@@ -150,4 +150,4 @@ If something doesn't do what it should, stop there and report it. Don't work aro
 1. As B, You, "Close my account". Read it. Save a copy from there. Close it.
 2. Close and open the app, then choose "Keep my account".
 
-**Should happen:** it says what stays, what goes, and the date. After keeping it, everything is back, also an unfinished story from before.
+**Should happen:** it says what stays, what goes, and the date. After keeping it, your stories, your pages and an unfinished story from before are back. Offers and requests that were waiting, and invite links nobody had used, have ended and must be made again.

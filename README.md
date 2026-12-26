@@ -5,9 +5,9 @@ A social network centered on shared experiences and a durable archive of the peo
 ## Product thesis
 Every story involves its author and at least one other person. A person need not register to be represented. A casual social feed can gradually become a collaborative biography and family archive.
 
-**Status:** full local stack. iPhone app (Expo) + Supabase (Postgres, Auth, Storage) running on your Mac via Docker. Nothing is deployed, nothing is backed up, and it has not been tried on a real iPhone since round 5, so don't keep the only copy of a real story in it.
+**Status:** full local stack. iPhone app (Expo) + Supabase (Postgres, Auth, Storage) running on your Mac via Docker. Nothing is deployed, nothing is backed up, and there is no record of it being tried on a real iPhone, so don't keep the only copy of a real story in it.
 
-What works: signing in with an emailed code; pages for people without an account; stories that are always about someone, with photos and a date as rough as you like; History and restore; unfinished stories kept on the phone; sharing one story by email, link or code; adding your memory to someone's story; asking someone to help with a page, handing it over, or "this is me"; search; one question a week and older stories on Home; a person's book as a PDF; a copy of everything you can read; permanent delete with 30 days' notice; closing your account.
+What works: signing in with an emailed code; pages for people without an account; stories that are always about someone, with photos and a date as rough as you like; History and restore; unfinished stories kept on the phone; sharing one story by email, link or code; adding your memory to someone's story; asking someone to help with a page, handing it over, or "this is me"; search; one question a week and older stories on Home; a person's book as a PDF; a copy of everything you can read; permanent delete (at once if only you look after the people in the story, otherwise after 30 days' notice); closing your account.
 
 Read `CLAUDE.md` and `docs/`: `architecture.md`, `decisions.md` (also what is waiting on the owner), `permissions.md`, `user-stories.md`, `by-hand-iphone-checks.md`, and the latest round in `audits/`.
 
