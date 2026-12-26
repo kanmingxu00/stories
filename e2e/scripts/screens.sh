@@ -76,10 +76,26 @@ for variant in $VARIANTS; do
     docker stop "$GATE" >/dev/null
     if ! "$MAESTRO" test e2e/flows/screens-offline.yaml \
         --test-output-dir "$OUT/maestro-$variant/offline" >>"$OUT/maestro-$variant.log" 2>&1; then
-      echo "   54-save-offline stopped early; see $OUT/maestro-$variant.log"
+      echo "   54-save-offline, or the words staying in sight after it, failed; see $OUT/maestro-$variant.log"
       status=1
     fi
     docker start "$GATE" >/dev/null
+    for _ in $(seq 1 60); do
+      [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:55321/auth/v1/health -H "apikey: $KEY" || true)" = 200 ] && break
+      sleep 1
+    done
+    # The signal is back: Save again saves it, once.
+    if ! "$MAESTRO" test e2e/flows/screens-back-online.yaml \
+        --test-output-dir "$OUT/maestro-$variant/back-online" >>"$OUT/maestro-$variant.log" 2>&1; then
+      echo "   saving again once back online failed; see $OUT/maestro-$variant.log"
+      status=1
+    fi
+    saved=$(docker exec supabase_db_stories_e2e psql -U postgres -At -c \
+      "select count(*) from app.story_versions where body like 'She taught me to float%'")
+    if [ "$saved" != 1 ]; then
+      echo "   the story saved again once back online is there $saved times, not once"
+      status=1
+    fi
   fi
   find "$OUT/maestro-$variant" -name '[0-9][0-9]-*.png' -exec cp {} "$OUT/$variant/" \; 2>/dev/null || true
   echo "   $(ls "$OUT/$variant" | wc -l | tr -d ' ') screens"
@@ -113,7 +129,7 @@ done
 | 57-person-settings | Alex | /person/[id]/settings | Settings for Dad's page |
 | 19-book | Alex | /person/[id]/book | Dad's book |
 | 20-give | Alex | /person/[id]/give | give Dad his profile |
-| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions) |
+| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions); 22 only where the page is longer than the screen |
 | 55-story-share | Alex | /story/[id]/share | who can see it, from Share |
 | 41-invite-links | Alex | /story/[id]/share | further down: two links that still work |
 | 56-story-menu | Alex | /story/[id] | the More menu |
@@ -124,8 +140,7 @@ done
 | 25-create | Alex | /create | empty composer |
 | 53-person-picker | Alex | /create | "Someone else": who is this story about? |
 | 26-create-mention-picker | Alex | /create | typing @Da: names on top of the keyboard |
-| 27-create-ready, 28-create-scrolled | Alex | /create | ready to save |
-| 44-create-date | Alex | /create | no date yet: "Add when it happened" |
+| 27-create-ready, 28-create-scrolled | Alex | /create | ready to save; further down, no date yet: "Add when it happened" |
 | 59-create-date-open | Alex | /create | choosing when it happened, keyboard up |
 | 52-draft-list | Alex | /create | a story about Grandma just opened, the other one under "Not finished yet" |
 | 51-draft-restored | Alex | /create | the unfinished story opened again |
@@ -136,7 +151,7 @@ done
 | 39-offer-pending | Alex | /person/[id]/settings | offer to the new account pending |
 | 45-close-account | Alex | /close-account | what stays, what goes, pages that need a home (not confirmed) |
 | 30-code | nobody | /sign-in | code sent |
-| 31-claim-card | new account | /welcome | "Alex added you as Walter Rivera" (tapped Not me) |
+| 31-claim-card | new account | /welcome | "Alex has been keeping stories about Walter Rivera" (then Not me) |
 | 31-welcome | new account | /welcome | first sign-in, name field |
 | 32-home-empty | Priya (new) | / | empty |
 | 33-people-empty | Priya | /people | empty |

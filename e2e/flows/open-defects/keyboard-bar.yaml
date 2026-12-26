@@ -1,0 +1,58 @@
+# EXPECTED TO FAIL until src/ui/StoryComposer.tsx gives every field its own bar.
+# US-COMPOSE-05 (docs/design/round-5/spec-writing.md 1.1): Done and Save ride on
+# the keyboard in Story, Title and Year. Today only Story has them.
+# When it passes: move the Title and Year checks into main.yaml, delete this
+# file, and use common/dismiss_composer_keyboard.yaml wherever a flow names it.
+#   ./e2e/scripts/flow.sh e2e/flows/open-defects/keyboard-bar.yaml
+appId: host.exp.Exponent
+name: Done and Save on every keyboard
+---
+- runFlow: ../common/open_app.yaml
+- runFlow:
+    file: ../common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: ../common/tab.yaml
+    env:
+      TAB: Write
+- runFlow:
+    file: ../common/focus.yaml
+    env:
+      ID: story-body
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- tapOn:
+    id: "composer-keyboard-done"
+- waitForAnimationToEnd
+- runFlow:
+    file: ../common/focus.yaml
+    env:
+      ID: story-title
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- assertVisible:
+    id: "submit-story-keyboard"
+- tapOn:
+    id: "composer-keyboard-done"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "occurred-change"
+    centerElement: true
+- tapOn:
+    id: "occurred-change"
+- runFlow:
+    file: ../common/focus.yaml
+    env:
+      ID: occurred-year
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- assertVisible:
+    id: "submit-story-keyboard"

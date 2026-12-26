@@ -117,7 +117,8 @@ name: Invite link and code
     env:
       ID: story-title
 - inputText: "The swim"
-- runFlow: common/dismiss_composer_keyboard.yaml
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -213,3 +214,28 @@ name: Invite link and code
 - assertNotVisible:
     id: "story-share"
 - takeScreenshot: invite-05-code-landed-on-story
+
+# US-AUD-08: "Remove from my stories" asks first; Cancel keeps it, Remove takes it away.
+- scrollUntilVisible:
+    element:
+      id: "leave-story"
+    centerElement: true
+- tapOn:
+    id: "leave-story"
+- extendedWaitUntil:
+    visible: "Remove this story\\?"
+    timeout: 10000
+- tapOn: "Cancel"
+- assertVisible:
+    id: "leave-story"
+- tapOn:
+    id: "leave-story"
+- extendedWaitUntil:
+    visible: "Remove this story\\?"
+    timeout: 10000
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible:
+      id: "starter-question"
+    timeout: 15000
+- assertNotVisible: "Story: Fishing at the lake\\..*"

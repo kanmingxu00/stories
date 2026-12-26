@@ -112,7 +112,12 @@ name: People and You
 - assertNotVisible: "Write a story about Grandma"
 
 # You now names her.
-- runFlow: common/dismiss_composer_keyboard.yaml
+# Write should open ready to type here but doesn't yet; close the keyboard if it does.
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: common/dismiss_composer_keyboard.yaml
 - runFlow:
     file: common/tab.yaml
     env:

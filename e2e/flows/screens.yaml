@@ -93,6 +93,7 @@ name: Stories screens
     env:
       ID: story-body
 - inputText: "She hid the first biscuit for whoever came down first."
+- runFlow: common/bar_ready.yaml
 - takeScreenshot: 06-memory-composer
 - runFlow: common/dismiss_composer_keyboard.yaml
 - tapOn:
@@ -276,8 +277,14 @@ name: Stories screens
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 21-story
-- scroll
-- takeScreenshot: 22-story-scrolled
+# Only where the page is longer than the screen (large text): otherwise it is 21 again.
+- runFlow:
+    when:
+      notVisible:
+        id: "story-provenance"
+    commands:
+      - scroll
+      - takeScreenshot: 22-story-scrolled
 # Share: who can see it, then the links that still work.
 - tapOn:
     id: "story-share"
@@ -396,14 +403,13 @@ name: Stories screens
 - runFlow: common/dismiss_composer_keyboard.yaml
 - takeScreenshot: 27-create-ready
 - scroll
-- takeScreenshot: 28-create-scrolled
 - scrollUntilVisible:
     element:
       id: "occurred-change"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- takeScreenshot: 44-create-date
+- takeScreenshot: 28-create-scrolled
 - tapOn:
     id: "occurred-change"
 - extendedWaitUntil:
@@ -412,7 +418,8 @@ name: Stories screens
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 59-create-date-open
-- runFlow: common/dismiss_composer_keyboard.yaml
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - scrollUntilVisible:
     element:
       id: "occurred-remove"
@@ -558,6 +565,8 @@ name: Stories screens
     env:
       ID: email
 - inputText: ${NEW_EMAIL}
+# The page still moves with the keyboard at large text; a tap too soon misses.
+- waitForAnimationToEnd
 - tapOn:
     id: "send-code"
 - scrollUntilVisible:
@@ -726,7 +735,8 @@ name: Stories screens
     env:
       ID: story-title
 - inputText: "The swim"
-- runFlow: common/dismiss_composer_keyboard.yaml
+# No Done bar in this field yet: open-defects/keyboard-bar.yaml.
+- runFlow: common/dismiss_keyboard.yaml
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:

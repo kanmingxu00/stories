@@ -67,9 +67,25 @@ name: Unfinished stories
     visible: "Saved to Dad's stories."
     timeout: 15000
 
-# Saved, so it is no longer unfinished. Another is started and left.
+# Saved, so it is no longer unfinished: the list under an empty page is gone.
 - tapOn:
     id: "write-another"
+- extendedWaitUntil:
+    visible:
+      id: "story-body"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "occurred-change"
+    centerElement: true
+- scroll
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "draft-list"
+- assertNotVisible: "He whistled the same tune every morning\\. About Dad"
+
+# Another is started and left.
 - runFlow:
     file: common/focus.yaml
     env:
