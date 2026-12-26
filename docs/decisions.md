@@ -259,6 +259,27 @@ The owner asked for these to be decided without waiting. Each can be changed lat
 2. **Signing out warns about photos that aren't saved, as it does about words.** *State: decided. At `df30bec` the question only named stories.*
 3. **The copy of your stories is one HTML file.** A person can read it in any browser, and the same content is inside it for a program, with a format name and a version number. No zip and no second file. *State: built.*
 
+### Requests, stories and photos left in the phone's cache (batch 5A)
+
+**What was wrong.** iOS keeps every request made with `fetch`, and its answer, in `Library/Caches/<app>/Cache.db` and `fsCachedData`. After ordinary use that held the emailed code, both sign-in tokens, the `Bearer` token of every call, and the words of every story read or written. It was still there after signing out and closing the app. It happened in Expo Go and in an installed app.
+
+**What doesn't work.** `Cache-Control: no-store` or `no-cache` on the request, on the answer, or `private`: iOS stored all of them, also through `XMLHttpRequest`, as POST and GET, and for refusals. So nothing was changed on the server; a header there would only have looked like a fix.
+
+**What was done.**
+- *Installed app:* a small local module (`modules/no-url-cache`) gives `fetch`, `XMLHttpRequest` and everything that uses the shared cache a setup that stores nothing, before the first request. It first deletes what an earlier version stored. People stay signed in.
+- *Expo Go,* which can't be given native code: `src/lib/diskTraces.ts` deletes the files at the start, 2 seconds after an answer, on leaving the app and on sign-out. Once deleted while the app runs, iOS goes on writing to files that no longer have a name or a place, so they don't come back until the next start. This also deletes what Expo Go cached for itself and other projects; it fetches that again. It runs in an installed app too, as a second line.
+- *At the start and on sign-out* the app also deletes its working copies: photos chosen from the library, a book or saved copy that was being shared when the app was closed, and downloads cut off half way. The design had accepted that copies of the writer's own photos stay until iOS clears them (D7); they now go sooner.
+- Another way to send requests, as uploads from a file, isn't stored either. It was not used: every request would first be written to a file, sign-in code and story included.
+
+**Still on the phone, on purpose or not:**
+- The sign-in, unfinished stories and a waiting invite, in the app's own storage and not encrypted by the app. Sign-out removes them. See "Encrypted storage on the phone" below.
+- While someone is signed in: working copies of their own chosen photos, until the app is next opened or they sign out. While a share sheet is open: the book or copy in it.
+- iOS's own picture of the last screen, taken when the app is left and shown in the app switcher (`Library/SplashBoard`). It can show a story. Not changed; covering the screen when the app is left would be a separate decision.
+- In Expo Go, up to about two seconds of requests if iOS starts its cache file only with the first one, and, if the phone is stopped in that moment, until the next start.
+- Deleting a file doesn't wipe the storage under it. iPhone's own encryption protects that.
+
+**How it is checked.** `e2e/scripts/cache-check.sh` fails if a sign-in, an email address, a story's words, a request, a photo or a PDF is in the app's cache or temporary folders. It fails on the app as it was, and passes now, in Expo Go and in an installed app on the Simulator. A real iPhone hasn't been looked at.
+
 ### Only the owner can decide or do these
 
 Nothing below is done, and no agent should do it alone. The first five come before any real family's stories.

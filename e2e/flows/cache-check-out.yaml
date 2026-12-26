@@ -1,0 +1,22 @@
+# Signs out, for e2e/scripts/cache-check.sh. Needs APP_ID.
+appId: ${APP_ID}
+name: Cache check, signed out
+---
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- scrollUntilVisible:
+    element:
+      id: "sign-out"
+    centerElement: true
+    timeout: 60000
+- tapOn:
+    id: "sign-out"
+- extendedWaitUntil:
+    visible: "Sign out?"
+    timeout: 15000
+- tapOn: "Yes, sign out"
+- extendedWaitUntil:
+    visible: "Keep the stories of the people you love."
+    timeout: 15000

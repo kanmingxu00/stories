@@ -6,6 +6,7 @@ import { useApis } from '@/api/ApiProvider';
 import type { Me } from '@/api/contract';
 import { keys, useMe, useRefreshWhenApproved } from '@/api/hooks';
 import { begin, closing, nobody, sweep } from '@/drafts/store';
+import { forgetTraces } from '@/lib/diskTraces';
 
 import { forgetPendingInvite } from './pendingInvite';
 
@@ -61,6 +62,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         client.clear();
         // Pictures too: they are kept in memory apart from the cache above.
         void Image.clearMemoryCache();
+        // And what the phone wrote to disk while they were here.
+        forgetTraces();
         if (known.current) void forgetPendingInvite();
         setAccountWait('patient');
       }

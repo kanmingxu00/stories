@@ -2083,6 +2083,15 @@ As a new owner I want nothing of a former manager's private naming to linger. De
 - The same holds after a handover and after being edited out of the only story that gave access.
 - A label does not come back when access does.
 
+#### US-PRIVACY-11 The phone keeps no copy nobody asked for
+*Side: Both · Priority: MVP · Status: Built 2026-12-26 — `src/lib/diskTraces.ts`, `modules/no-url-cache`; checked on the Simulator by `e2e/scripts/cache-check.sh`, not yet on a real iPhone*
+
+As Sam I want reading and writing to leave nothing behind on my phone that I didn't choose to keep, so that whoever has the phone next finds nothing.
+- Given I signed in, read, wrote, looked at photos and made a book, then the app's cache and temporary folders hold no sign-in, no email code, no story and nobody else's photo.
+- Given an earlier version left such files, when this version opens, then they are gone and I am still signed in.
+- Given I sign out, then also the working copies of photos I chose, and of a book or a copy I was sharing, are gone.
+- Not: the sign-in itself and unfinished stories, which the app keeps on purpose while I am signed in (US-OFFLINE-02), and what I saved elsewhere myself.
+
 ### 6.32 Accessibility and older users (A11Y)
 
 #### US-A11Y-01 Large text works

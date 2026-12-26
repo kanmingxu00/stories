@@ -46,6 +46,7 @@ npm run e2e:api   # full-stack API tests against it: email-code sign-up via Mail
 npm run test:e2e  # user-story suite against it: every API behaviour, as owner, manager, stranger, signed-out
 npm run e2e       # UI end to end on the iOS Simulator with Maestro (~6 min)
 npm run e2e:tour  # record the narrated-by-chapter tour clips into e2e/artifacts/ (~8 min)
+./e2e/scripts/cache-check.sh   # does the phone keep sign-ins, stories or photos it shouldn't? (Simulator, ~5 min)
 npm run screens   # a picture of every screen: default, largest text, dark
 ```
 
@@ -71,6 +72,16 @@ The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed
 
 The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`. Those in `e2e/flows/open-defects/` describe known defects and are **expected to fail**; each says what to do once it passes.
 
+`cache-check.sh` signs in, reads, writes, makes a book and signs out, and looks at the app's files after each step (US-PRIVACY-11). It runs in Expo Go. To check an installed app, which has its own native code for this, build one against the e2e stack (needs Xcode and CocoaPods; `ios/` is git-ignored, and `expo prebuild` changes a script in `package.json` that should be put back):
+
+```bash
+npx expo prebuild -p ios
+EXPO_PUBLIC_E2E_SUPABASE_URL=http://127.0.0.1:55321 EXPO_PUBLIC_E2E_SUPABASE_PUBLISHABLE_KEY=<from: npx supabase status --workdir e2e> \
+  xcodebuild -workspace ios/Stories.xcworkspace -scheme Stories -configuration Release -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/stories-build build
+APP=/tmp/stories-build/Build/Products/Release-iphonesimulator/Stories.app ./e2e/scripts/cache-check.sh
+```
+
 Simulator quirks the flows handle (see `e2e/flows/common/`): the first tap after a screen loads can be swallowed, so `focus.yaml` re-taps until the field is focused; `hideKeyboard` doesn't work on iOS 27, so `dismiss_keyboard.yaml` presses Return. If text never appears, turn off the simulator's hardware keyboard.
 
 ## Layout
@@ -84,6 +95,8 @@ src/auth/              Session state and routing gates
 src/app/               Expo Router screens
 src/domain/            Pure helpers: mentions, fuzzy dates, draft validation, questions, book, copy
 src/drafts/            Unfinished stories, kept on this phone
+src/lib/               Supabase client; deleting what the phone keeps of requests
+modules/no-url-cache/  Native code for an installed app: iOS stores no requests
 src/photos/            Choosing, shrinking, sending and opening photos
 src/ui/                Design system and shared components
 tests/integration/     Full-stack API tests (e2e stack)
