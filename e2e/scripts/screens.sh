@@ -11,6 +11,9 @@
 #         VARIANTS="default" npm run screens
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1; then
+  echo "Something is already running on port 8082, and it may not be this code. Stop it first."; exit 1
+fi
 
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk}"
 MAESTRO="${MAESTRO:-$HOME/.maestro/bin/maestro}"
@@ -37,7 +40,9 @@ restore_device() {
   xcrun simctl ui booted appearance light >/dev/null 2>&1 || true
   xcrun simctl ui booted content_size large >/dev/null 2>&1 || true
 }
-trap 'restore_device; kill $METRO_PID 2>/dev/null || true; pkill -f "expo start --port 8082" 2>/dev/null || true' EXIT
+# npx starts Metro as its child; stop both, and nothing else.
+stop_metro() { pkill -P "$METRO_PID" 2>/dev/null || true; kill "$METRO_PID" 2>/dev/null || true; }
+trap 'restore_device; stop_metro' EXIT
 for _ in $(seq 1 60); do
   curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1 && break
   sleep 1
@@ -56,6 +61,9 @@ for variant in $VARIANTS; do
   # one account that types an invite code, and writes one story about it.
   ./e2e/scripts/db.sh >/dev/null
   docker exec -i supabase_db_stories_e2e psql -U postgres -q -v ON_ERROR_STOP=1 < supabase/seed.sql >/dev/null
+  # Photos on "Fishing at the lake", a face for Grandma, and a story for Home to bring back.
+  ./e2e/scripts/add-photos.sh >/dev/null
+  ./e2e/scripts/make-older.sh >/dev/null
   # Two invite links on "Fishing at the lake": the links card, and a code to type.
   invite=()
   kvs=$(./e2e/scripts/make-invite.sh)
@@ -119,8 +127,11 @@ done
 | 58-memory-opened | Sam | /story/[id]/memory | the memory sheet as it opens, before typing |
 | 06-memory-composer | Sam | /story/[id]/memory | adding a memory to Saturday mornings (sheet), keyboard up |
 | 07-memory-added | Sam | /story/[id] | right after adding the memory |
-| 10-home | Alex (owns Dad, Grandma, Uncle Ray) | / | populated, 1 thing waiting |
+| 10-home | Alex (owns Dad, Grandma, Uncle Ray) | / | populated, 1 thing waiting, an older story brought back |
 | 11-home-scrolled | Alex | / | scrolled once |
+| 60-home-photo | Alex | / | the card of a story with two photos |
+| 69-older-story | Alex | / | a story from this month in 1998, above the feed |
+| 66-week-question | Alex | / | a question for this week, after the older story was put away |
 | 12-you-waiting | Alex | /you | Sam's request waiting |
 | 13-you-scrolled | Alex | /you | scrolled once |
 | 14-people | Alex | /people | populated |
@@ -129,12 +140,18 @@ done
 | 57-person-settings | Alex | /person/[id]/settings | Settings for Dad's page |
 | 19-book | Alex | /person/[id]/book | Dad's book |
 | 20-give | Alex | /person/[id]/give | give Dad his profile |
-| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions); 22 only where the page is longer than the screen |
+| 64-person-face | Alex | /person/[id] | Grandma's page, with a photo of her |
+| 70-home-quiet | Alex | /person/[id]/settings | Home was just told not to bring up Grandma |
+| 65-person-add-face | Alex | /person/[id] | Uncle Ray's page, no photo yet: where the first is added |
+| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions, 2 photos); 22 is the end of the page, only where 61 doesn't show it |
+| 61-story-photo | Alex | /story/[id] | further down: the second photo and its words |
+| 62-photo-full | Alex | /story/[id]/photo | that photo full screen |
 | 55-story-share | Alex | /story/[id]/share | who can see it, from Share |
 | 41-invite-links | Alex | /story/[id]/share | further down: two links that still work |
 | 56-story-menu | Alex | /story/[id] | the More menu |
 | 23-history | Alex | /story/[id]/history | two versions |
 | 24-edit | Alex | /story/[id]/edit | editing |
+| 63-create-photos | Alex | /story/[id]/edit | further down: the photos and their words, as in a new story |
 | 42-story-memory | Alex | /story/[id] | Saturday mornings with Sam's memory under it |
 | 43-memory-page | Alex | /story/[id] | the memory's own page ("A memory of …") |
 | 25-create | Alex | /create | empty composer |
@@ -149,6 +166,8 @@ done
 | 37-delete-confirm | Alex | /story/[id] | delete confirmation |
 | 38-story-deleted | Alex | /story/[id] | deleted story |
 | 39-offer-pending | Alex | /person/[id]/settings | offer to the new account pending |
+| 68-change-name | Alex | /you | changing one's own name, keyboard up |
+| 67-save-copy | Alex | /save-copy | what a copy has in it and what it doesn't, before making one |
 | 45-close-account | Alex | /close-account | what stays, what goes, pages that need a home (not confirmed) |
 | 30-code | nobody | /sign-in | code sent |
 | 31-claim-card | new account | /welcome | "Alex has been keeping stories about Walter Rivera" (then Not me) |

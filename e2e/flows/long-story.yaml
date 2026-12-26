@@ -1,0 +1,97 @@
+# A long story at the largest text size (US-A11Y-01, US-COMPOSE-05): the words
+# fill several screens, so every swipe starts on them. It must move the page,
+# and never bring the keyboard up over what is being read.
+# flow.sh runs this one at accessibility-extra-extra-extra-large by itself.
+# Needs the seeded fictional Rivera family (supabase/seed.sql, alex owns Dad).
+#   ./e2e/scripts/flow.sh e2e/flows/long-story.yaml
+appId: host.exp.Exponent
+name: A long story at large text
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He taught me to row before I could swim. We went out every Sunday, past the reeds and the old jetty, and he counted the strokes aloud so that I would not look down. "
+- inputText: "When the wind came up he sang instead. I still count when I am afraid of something, and I still hear him start again from one."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- takeScreenshot: long-story-01-words
+
+# Its end is on screen. Up through all of it, swiping from the middle of the words.
+- repeat:
+    times: 4
+    commands:
+      - assertVisible:
+          id: "story-body"
+      - swipe:
+          start: "50%,30%"
+          end: "50%,60%"
+          duration: 400
+      - waitForAnimationToEnd
+      - assertNotVisible:
+          id: "composer-keyboard-done"
+- takeScreenshot: long-story-02-swiped
+# The page moved: the top of it can be reached the same way.
+- repeat:
+    while:
+      notVisible: "Write a story"
+    times: 20
+    commands:
+      - swipe:
+          start: "50%,30%"
+          end: "50%,60%"
+          duration: 400
+      - waitForAnimationToEnd
+      - assertNotVisible:
+          id: "composer-keyboard-done"
+- assertVisible: "Write a story"
+- takeScreenshot: long-story-03-top
+# And down past the words to the title, quickly this time.
+- repeat:
+    while:
+      notVisible:
+        id: "story-title"
+    times: 20
+    commands:
+      - swipe:
+          start: "50%,60%"
+          end: "50%,30%"
+          duration: 150
+      - waitForAnimationToEnd
+      - assertNotVisible:
+          id: "composer-keyboard-done"
+# It counts as visible while still behind Save: once more, clear of it.
+- swipe:
+    start: "50%,60%"
+    end: "50%,30%"
+    duration: 400
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "composer-keyboard-done"
+- assertVisible:
+    id: "story-title"
+- takeScreenshot: long-story-04-title
+
+# A tap is still a tap: it brings the keyboard, so the checks above mean something.
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+      DIR: UP
+- extendedWaitUntil:
+    visible:
+      id: "composer-keyboard-done"
+    timeout: 10000
+- runFlow: common/dismiss_composer_keyboard.yaml
+# None of it was changed by the swipes.
+- assertVisible:
+    id: "story-body"
+    text: "He taught me to row before I could swim\\. .* I still hear him start again from one\\."

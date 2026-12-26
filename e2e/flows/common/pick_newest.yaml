@@ -1,0 +1,13 @@
+# In the iOS photo picker that is opening, tap the newest photo. The picker is
+# another app's screen: Maestro sees what is in it only sometimes, so it is
+# given its time and tapped by place, top left.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    point: "16%,27%"
+- waitForAnimationToEnd

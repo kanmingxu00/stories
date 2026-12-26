@@ -70,7 +70,9 @@ Every test file signs people in with codes. The e2e stack allows 300 in 5 minute
 
 The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed codes, then covers ghost profiles, mention-required stories, a story told by Dad about a person created inline, isolation between accounts, adding a manager, co-editing, delete/restore and handing a profile over. Results land in `e2e/artifacts/`: numbered checkpoint screenshots, `run.mp4`, `report.xml`, `metro.log`.
 
-The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`.
+The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`. Three have something special: `photos.yaml` chooses a drawn picture in the real iOS photo picker, and then `check-photos.sh` looks in the uploaded files for any trace of where or when it was taken; `long-story.yaml` runs at the largest text size; `returning.yaml` closes the app and opens it again to see that Home keeps this week's question.
+
+`npm run screens` takes a picture of every screen three times (default, largest text, dark) into `e2e/artifacts/screens/`, with `index.md` saying who is signed in and what each shows. It adds to the fictional family first: photos (`add-photos.sh`), a story for Home to bring back this month (`make-older.sh`) and two invites (`make-invite.sh`).
 
 `cache-check.sh` signs in, reads, writes with a photo, makes a book, closes the app while sharing it and signs out, and looks at the app's files after each step (US-PRIVACY-11). It runs in Expo Go, and clears Expo Go's data on the Simulator first. To check an installed app, which has its own native code for this, build one against the e2e stack (needs Xcode and CocoaPods; `ios/` is git-ignored, and `expo prebuild` changes a script in `package.json` that should be put back):
 
