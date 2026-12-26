@@ -512,9 +512,10 @@ export function StoryComposer({
   };
 
   // Opened while a sheet is still closing ("Add a person"), iOS refuses the
-  // keyboard: ask again until Story has it, for as long as that can take. Only
-  // its onFocus says so. React Native takes a field as focused once it is asked,
-  // and won't ask again before it is blurred.
+  // keyboard, or gives it and takes it back at once: ask again until Story keeps
+  // it, for as long as that can take. Only its onFocus and onBlur say so. React
+  // Native takes a field as focused once it is asked, and won't ask again before
+  // it is blurred.
   const story = useRef<ComponentRef<typeof TextInput>>(null);
   const [writing, setWriting] = useState(false);
   const hasKeyboard = useRef(false);
@@ -726,7 +727,10 @@ export function StoryComposer({
             hasKeyboard.current = true;
             setWriting(true);
           }}
-          onBlur={() => setWriting(false)}
+          onBlur={() => {
+            hasKeyboard.current = false;
+            setWriting(false);
+          }}
           onSelectionChange={onSelectionChange}
           selection={selection}
           placeholder="Type, or tap the microphone and speak."

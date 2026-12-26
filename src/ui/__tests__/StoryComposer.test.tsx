@@ -710,6 +710,17 @@ describe('StoryComposer: Save', () => {
       expect(asked).toHaveBeenCalledTimes(tries);
     });
 
+    it('US-COMPOSE-06: asks again when the closing sheet takes the keyboard back at once', async () => {
+      const { asked } = await phone();
+      await setup({ focusBody: true });
+      // Seen on the simulator: Story gets it as it opens, and loses it a moment later.
+      await wait(150);
+      await fireEvent(input(), 'focus');
+      await fireEvent(input(), 'blur');
+      await wait(150);
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
     it('US-COMPOSE-06: gives up in the end, without believing it has the keyboard', async () => {
       const { asked, focused } = await phone();
       await setup({ focusBody: true });
