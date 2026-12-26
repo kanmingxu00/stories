@@ -1,6 +1,6 @@
 import * as Sharing from 'expo-sharing';
 
-import { forgetFile, saveFile } from '../saveFile';
+import { forgetFile, nameFile, saveFile } from '../saveFile';
 
 /** What is on the phone: folders and files by path. A file's words are there only once writing is over. */
 const mockDisk = new Map<string, string | null>();
@@ -22,6 +22,15 @@ jest.mock('expo-file-system', () => {
     delete() {
       if (!this.exists) throw new Error('not there');
       for (const path of [...mockDisk.keys()]) if (path === this.uri || path.startsWith(`${this.uri}/`)) mockDisk.delete(path);
+    }
+    get parentDirectory() {
+      return { uri: this.uri.replace(/\/[^/]+$/, '') };
+    }
+    rename(name: string) {
+      const to = `${this.parentDirectory.uri}/${name}`;
+      if (!this.exists || mockDisk.has(to)) throw new Error('cannot');
+      mockDisk.set(to, mockDisk.get(this.uri)!).delete(this.uri);
+      this.uri = to;
     }
     async write(text: string) {
       await Promise.resolve();
@@ -96,4 +105,11 @@ it('US-EXPORT-03: a finished PDF is forgotten, and forgetting one that is gone i
   forgetFile('file:///cache/Print/a.pdf');
   forgetFile('file:///cache/Print/a.pdf');
   expect(mockDisk.size).toBe(0);
+});
+
+it('US-EXPORT-03: a book gets a name a person would know, over one left behind, or keeps its own', () => {
+  mockDisk.set('file:///cache/Print/A3E8.pdf', 'new').set('file:///cache/Print/Dad.pdf', 'old');
+  expect(nameFile('file:///cache/Print/A3E8.pdf', 'Dad.pdf')).toBe('file:///cache/Print/Dad.pdf');
+  expect([...mockDisk]).toEqual([['file:///cache/Print/Dad.pdf', 'new']]);
+  expect(nameFile('file:///cache/Print/gone.pdf', 'Mom.pdf')).toBe('file:///cache/Print/gone.pdf');
 });

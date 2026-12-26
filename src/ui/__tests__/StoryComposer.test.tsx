@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { useState, type ComponentProps } from 'react';
-import { AccessibilityInfo, DeviceEventEmitter, Keyboard, StyleSheet, TextInput } from 'react-native';
+import { AccessibilityInfo, Keyboard, StyleSheet, TextInput } from 'react-native';
 
 import { ApiError, type KnownPerson, type ProfileSummary, type StoryDraft } from '@/api/contract';
 import { audienceSentence } from '@/domain/audience';
 import { StoryComposer, type ComposerContent } from '@/ui/StoryComposer';
 
-import { lowerKeyboard, raiseKeyboard } from './keyboard';
+import { keyboardElsewhere, lowerKeyboard, raiseKeyboard, showKeyboard } from './keyboard';
 
 const mockUseWindowDimensions = jest.fn();
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -607,10 +607,19 @@ describe('StoryComposer: Save', () => {
     // A sheet over this one has the keyboard.
     await raiseKeyboard();
     await lowerKeyboard();
-    await act(async () => void DeviceEventEmitter.emit('keyboardWillChangeFrame', { duration: 0, easing: 'keyboard', endCoordinates: { screenX: 0, screenY: 500, width: 390, height: 344 } }));
+    await keyboardElsewhere();
     expect(screen.queryByTestId('composer-keyboard-bar')).toBeNull();
     await raiseKeyboard();
     expect(StyleSheet.flatten(screen.getByTestId('composer-keyboard-bar').parent?.props.style)).toMatchObject({ paddingBottom: 336 });
+  });
+
+  it('US-COMPOSE-05: the bar comes back with a keyboard that went and came for the same field', async () => {
+    await setup(ready);
+    await raiseKeyboard();
+    await lowerKeyboard();
+    expect(screen.queryByTestId('composer-keyboard-bar')).toBeNull();
+    await showKeyboard();
+    expect(screen.getByTestId('composer-keyboard-bar')).toBeOnTheScreen();
   });
 
   it('US-A11Y-01: the page scrolls, never the words in the field, and a swipe on them is not a tap', async () => {

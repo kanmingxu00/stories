@@ -27,8 +27,9 @@ do $$ begin
   end if;
 end $$;
 -- One invite opened by its link, another typed as a code (its link is never used).
-insert into app.story_invites (story_id, token_hash, code_hash, created_by)
-select s.id, app.invite_hash(:'token'), null, :'alex'::uuid
+-- A few minutes apart, as a person would make them: the share sheet tells them apart by the time.
+insert into app.story_invites (story_id, token_hash, code_hash, created_by, created_at)
+select s.id, app.invite_hash(:'token'), null, :'alex'::uuid, now() - interval '5 minutes'
 from app.stories s
 where not s.is_deleted and not s.is_memory and (app.latest_content(s.id)).title = 'Fishing at the lake'
 limit 1;
