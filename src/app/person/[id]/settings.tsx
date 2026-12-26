@@ -1,11 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 
-import { useProfile } from '@/api/hooks';
+import { keys, useProfile } from '@/api/hooks';
 import { Screen } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
-import { HandOver, NameAndNote, SettingsLeaveGuard, settingsTitle, WhatYouCallThem, WhoLooksAfter } from '@/ui/PageSettings';
+import { ChangeFace, HandOver, NameAndNote, SettingsLeaveGuard, settingsTitle, WhatYouCallThem, WhoLooksAfter } from '@/ui/PageSettings';
 import { RememberControl } from '@/ui/Remembered';
+import { useRefresh } from '@/ui/useRefresh';
 
 /**
  * Everything administrative about a page, one tap from it. Draws its own
@@ -14,6 +15,7 @@ import { RememberControl } from '@/ui/Remembered';
 export default function PersonSettingsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const profile = useProfile(id);
+  const refresh = useRefresh();
 
   if (profile.isPending) {
     return (
@@ -35,8 +37,9 @@ export default function PersonSettingsScreen() {
   const page = profile.data;
   return (
     <SettingsLeaveGuard>
-      <Screen title={settingsTitle(page)} onRefresh={() => profile.refetch()}>
+      <Screen title={settingsTitle(page)} onRefresh={() => Promise.all([profile.refetch(), refresh(keys.photo())])}>
         <WhatYouCallThem profile={page} />
+        <ChangeFace profile={page} />
         <NameAndNote profile={page} />
         <WhoLooksAfter profile={page} refetch={() => profile.refetch()} />
         <HandOver profile={page} />

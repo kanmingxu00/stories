@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import type { LiveStory, Story, StoryPerson } from '@/api/contract';
+import type { LiveStory, Photo as StoryPhoto, Story, StoryPerson } from '@/api/contract';
 import { audienceLine, list, storyAudienceLine } from '@/domain/audience';
 import { parseBody } from '@/domain/mentions';
 import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurred';
@@ -9,6 +9,7 @@ import { formatOccurred, formatTimestamp, spokenOccurred } from '@/domain/occurr
 import { Avatar } from './Avatar';
 import { Button, Card, Chip, Text, useStacked } from './components';
 import { LoadError } from './ErrorState';
+import { Photo } from './Photo';
 import { space, useTheme } from './theme';
 
 /** Story body with mentions highlighted; ids in `openable` are tappable. */
@@ -108,7 +109,7 @@ export function StoryTeller({ story }: { story: LiveStory }) {
   } as const;
   const content = (
     <>
-      <Avatar name={teller?.displayName ?? told} />
+      <Avatar name={teller?.displayName ?? told} photo={teller?.face} />
       <View style={{ flexShrink: 1 }}>
         <Text variant="ui" style={{ fontWeight: '700' }}>
           {told}
@@ -142,14 +143,14 @@ export function StoryTeller({ story }: { story: LiveStory }) {
   );
 }
 
-/** A feed post's header: the teller's initials and name, who wrote it down, then who it is about and when (RD-02). */
+/** A feed post's header: the teller's face (or initials) and name, who wrote it down, then who it is about and when (RD-02). */
 function StoryCardHeader({ story }: { story: LiveStory }) {
   const teller = story.people.find((p) => p.isTeller);
   const name = capitalise(tellerName(story));
   const writer = writtenDownBy(story);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-      <Avatar name={teller?.displayName ?? name} />
+      <Avatar name={teller?.displayName ?? name} photo={teller?.face} />
       <View style={{ flex: 1, flexShrink: 1 }}>
         <Text variant="ui" style={{ fontWeight: '700' }}>
           {name}
@@ -167,6 +168,58 @@ function StoryCardHeader({ story }: { story: LiveStory }) {
   );
 }
 
+/** The first photo of a story on its card, and how many more opening it shows. Its words are only spoken. */
+export function CardPhotos({ photos }: { photos: StoryPhoto[] | undefined }) {
+  if (!photos?.length) return null;
+  const more = photos.length - 1;
+  return (
+    <View style={{ gap: space.xs }}>
+      <Photo variant="card" photo={photos[0]} />
+      {more > 0 ? (
+        <Text variant="caption" muted>
+          {`and ${more} more ${more === 1 ? 'photo' : 'photos'}`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** What a card's VoiceOver name says about its photos: "With 3 photos. First: the dock.", or ''. */
+export function photosSpoken(photos: StoryPhoto[] | undefined): string {
+  if (!photos?.length) return '';
+  const words = photos[0].caption.trim();
+  const first = words && (/[.!?…]$/.test(words) ? words : `${words}.`);
+  if (photos.length > 1) return `With ${photos.length} photos.${first ? ` First: ${first}` : ''}`;
+  return first ? `With a photo: ${first}` : 'With a photo.';
+}
+
+/** Photos on a story's own page, one under another, each with its words. `from`: the place of the first of these. */
+export function PagePhotos({ story, from, to }: { story: LiveStory; from: number; to?: number }) {
+  const all = story.photos ?? [];
+  return all.slice(from, to).map((photo, i) => {
+    const index = from + i;
+    return (
+      <View key={photo.id} style={{ gap: space.xs }}>
+        <Photo
+          variant="page"
+          photo={photo}
+          index={index}
+          total={all.length}
+          onPress={() => router.push({ pathname: '/story/[id]/photo', params: { id: story.id, n: String(index + 1) } })}
+        />
+        {photo.caption ? (
+          // The photo's own name says them (US-MEDIA-04), so VoiceOver doesn't read them twice.
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Text variant="caption" muted>
+              {photo.caption}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  });
+}
+
 /** A card's VoiceOver name, built from what the card shows (US-A11Y-02). Starts "Story: <title>" or "Memory: <title>". */
 export function storyCardLabel(story: LiveStory): string {
   const writer = writtenDownBy(story);
@@ -174,6 +227,7 @@ export function storyCardLabel(story: LiveStory): string {
   const parts = [
     `${story.isMemory ? 'Memory' : 'Story'}: ${story.title || 'Untitled'}.`,
     spokenOccurred(story.occurred) ? `${capitalise(spokenOccurred(story.occurred))}, ${told}` : capitalise(told),
+    ...(story.photos?.length ? [photosSpoken(story.photos)] : []),
     storyAudienceLine(story),
   ];
   if (story.versionCount > 1) parts.push('Edited.');
@@ -210,6 +264,7 @@ export function StoryCard({ story }: { story: Story }) {
   return (
     <Card onPress={open} accessibilityLabel={storyCardLabel(story)}>
       <StoryCardHeader story={story} />
+      <CardPhotos photos={story.photos} />
       {story.title ? <Text variant="title">{story.title}</Text> : null}
       <View style={{ gap: space.xs }}>
         <MentionText body={story.body} numberOfLines={4} />

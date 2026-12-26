@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-nat
 
 import type { DeletedStory, LiveStory, Story, StoryPerson } from '@/api/contract';
 import {
+  keys,
   useCancelPurge,
   useDeleteStory,
   useKeepOffMyPage,
@@ -22,8 +23,9 @@ import { HeaderActions, type HeaderAction } from '@/ui/HeaderActions';
 import { Memories, MemoryOf, MemorySavedNote } from '@/ui/Memories';
 import { showMenu } from '@/ui/menu';
 import { SavedNote } from '@/ui/NextStory';
-import { MentionText, StoryPersonChip, StoryTeller } from '@/ui/story';
+import { MentionText, PagePhotos, StoryPersonChip, StoryTeller } from '@/ui/story';
 import { space, useTheme } from '@/ui/theme';
+import { useRefresh } from '@/ui/useRefresh';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
 const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -40,7 +42,9 @@ export default function StoryScreen() {
 }
 
 function StoryBody({ story }: { story: ReturnType<typeof useStory> }) {
-  const { saved, memory } = useLocalSearchParams<{ saved?: string; memory?: string }>();
+  const { id, saved, memory } = useLocalSearchParams<{ id: string; saved?: string; memory?: string }>();
+  const refresh = useRefresh();
+  const onRefresh = () => Promise.all([story.refetch(), refresh([...keys.story(id), 'memories'], keys.photo())]);
 
   if (story.isPending) {
     return (
@@ -59,8 +63,8 @@ function StoryBody({ story }: { story: ReturnType<typeof useStory> }) {
       </Screen>
     );
   }
-  return story.data.isDeleted ? <DeletedStoryView story={story.data} reload={story.refetch} /> : (
-    <LiveStoryView story={story.data} saved={saved === '1'} addedMemory={memory === '1'} />
+  return story.data.isDeleted ? <DeletedStoryView story={story.data} reload={story.refetch} onRefresh={onRefresh} /> : (
+    <LiveStoryView story={story.data} saved={saved === '1'} addedMemory={memory === '1'} onRefresh={onRefresh} />
   );
 }
 
@@ -118,7 +122,17 @@ function DeletedNote({ title, body }: { title: string; body: string }) {
   );
 }
 
-function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: ReturnType<typeof useStory>['refetch'] }) {
+type Refresh = () => Promise<unknown>;
+
+function DeletedStoryView({
+  story,
+  reload,
+  onRefresh,
+}: {
+  story: DeletedStory;
+  reload: ReturnType<typeof useStory>['refetch'];
+  onRefresh: Refresh;
+}) {
   const [checking, setChecking] = useState(false);
   const restore = useRestoreVersion();
   const purge = usePurgeStory();
@@ -128,7 +142,7 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
   const history = <Button kind="secondary" label="View history" onPress={() => router.push(`/story/${story.id}/history`)} />;
   if (story.access === 'reader') {
     return (
-      <Screen>
+      <Screen onRefresh={onRefresh}>
         <EmptyState title="This story has been deleted." body="It was shared with you, and someone in it has deleted it." />
       </Screen>
     );
@@ -139,7 +153,7 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
     // The original's people aren't sent a memory's words unless they are in it, so nothing is promised there.
     const until = canChangeStory(story) ? ' Until then you can read it in History.' : '';
     return (
-      <Screen>
+      <Screen onRefresh={onRefresh}>
         <DeletedNote
           title={`This ${what} has been deleted.`}
           body={`${story.erasesByName ?? 'Someone'} is erasing this ${what} on ${erasesOn(story.erasesAt)}.${until}`}
@@ -151,7 +165,7 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
   // Only whoever told a memory brings it back or erases it (FN-R4-03; server: app.lock_story).
   if (!canChangeStory(story)) {
     return (
-      <Screen>
+      <Screen onRefresh={onRefresh}>
         <EmptyState title="This memory has been deleted." body={deletedBy} />
       </Screen>
     );
@@ -164,7 +178,7 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
   );
   if (story.erasesAt) {
     return (
-      <Screen>
+      <Screen onRefresh={onRefresh}>
         <DeletedNote title={`This ${what} has been deleted.`} body={`This ${what} will be erased on ${erasesOn(story.erasesAt)}.`} />
         {restoreButton}
         <Button
@@ -201,7 +215,7 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
     ]);
   };
   return (
-    <Screen>
+    <Screen onRefresh={onRefresh}>
       <DeletedNote
         title={`This ${what} has been deleted.`}
         body={`${deletedBy} Because you look after someone in it, you can still see its history and bring it back.`}
@@ -225,7 +239,17 @@ function DeletedStoryView({ story, reload }: { story: DeletedStory; reload: Retu
   );
 }
 
-function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?: boolean; addedMemory?: boolean }) {
+function LiveStoryView({
+  story,
+  saved,
+  addedMemory,
+  onRefresh,
+}: {
+  story: LiveStory;
+  saved?: boolean;
+  addedMemory?: boolean;
+  onRefresh: Refresh;
+}) {
   const openable = new Set(story.people.filter((p) => p.canOpen).map((p) => p.id));
   const who = (mine: boolean, name: string | null) => (mine ? 'you' : (name ?? 'someone'));
   // A memory is how others answer a story (B7): its teller, or whoever wrote it, has Edit instead (ACT-R4-06).
@@ -235,7 +259,7 @@ function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?
   const people = story.people.filter((p) => !p.isTeller || (!p.canOpen && !p.isSelf));
 
   return (
-    <Screen>
+    <Screen onRefresh={onRefresh}>
       {saved && story.createdByMe ? <SavedNote people={story.people} /> : null}
       {addedMemory && !story.isMemory ? <MemorySavedNote story={story} /> : null}
       <View style={{ gap: space.sm }}>
@@ -246,9 +270,12 @@ function LiveStoryView({ story, saved, addedMemory }: { story: LiveStory; saved?
             {story.title}
           </Text>
         ) : null}
-        <View style={{ gap: space.xs }}>
+        {/* The words sit close under the line above them, unless a photo comes between. */}
+        <View style={{ gap: story.photos?.length ? space.lg : space.xs }}>
           <AudienceLine story={story} />
+          <PagePhotos story={story} from={0} to={1} />
           <MentionText body={story.body} openable={openable} variant="reading" />
+          <PagePhotos story={story} from={1} />
         </View>
       </View>
       {people.length > 0 ? (

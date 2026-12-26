@@ -109,7 +109,8 @@ function AboutYouCard({
   const shown = !!story;
   useEffect(() => onShownChange?.(shown), [shown, onShownChange]);
   if (!story) return null;
-  const teller = story.people.find((p) => p.isTeller)?.displayName ?? story.createdByName ?? 'Someone';
+  const told = story.people.find((p) => p.isTeller);
+  const teller = told?.displayName ?? story.createdByName ?? 'Someone';
   // Voice and authorship are never confused (US-HOME-07): a story someone wrote
   // down for its teller (who may have died) names who wrote it down.
   const writer = story.writerIsTeller === false && story.createdByName ? story.createdByName : null;
@@ -121,7 +122,8 @@ function AboutYouCard({
     <View testID="about-you">
       <Card>
         <Row style={{ alignItems: 'flex-start' }}>
-          <Avatar name={writer ?? teller} />
+          {/* Whoever the line names first; a writer's face isn't sent. */}
+          <Avatar name={writer ?? teller} photo={writer ? undefined : told?.face} />
           <Text variant="heading" style={{ flexShrink: 1 }}>
             {line}
           </Text>

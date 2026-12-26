@@ -1,8 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Alert, StyleSheet } from 'react-native';
 
-import type { ProfileDetail } from '@/api/contract';
+import { ApiError, type ProfileDetail } from '@/api/contract';
 import PersonScreen from '@/app/person/[id]/index';
 import { arrive, noteArrival, takeArrival } from '@/ui/arrival';
 import { palettes } from '@/ui/theme';
@@ -27,11 +28,25 @@ const mockPush = jest.fn();
 const mockRefetchProfile = jest.fn();
 const mockRefetchStories = jest.fn();
 const mockOpenWrite = jest.fn();
+const mockPickFace = jest.fn();
+const mockUpload = jest.fn();
+const mockSetFace = jest.fn();
 /** What the screen last told the top bar. */
 const mockHeader: { current: { title?: string; headerRight?: () => ReactElement } } = { current: {} };
 const mockState: { current: { isPending: boolean; error: Error | null } } = { current: { isPending: false, error: null } };
+/** Whether leaving is held, and what then happens. */
+const mockLeave: { current: { prevent: boolean; ask?: (o: { repeat: () => void }) => void } } = { current: { prevent: false } };
 const mockScale = { current: 1 };
 
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+jest.mock('@/photos/pick', () => ({ pickFace: () => mockPickFace() }));
 jest.mock('@/ui/openWrite', () => ({ openWrite: (to: unknown) => mockOpenWrite(to) }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => ({ width: 375, height: 812, scale: 3, fontScale: mockScale.current }),
@@ -46,6 +61,10 @@ jest.mock('expo-router', () => ({
     },
   },
   useLocalSearchParams: () => mockParams.current,
+  usePreventRemove: (prevent: boolean, ask: (o: { repeat: () => void }) => void) => {
+    mockLeave.current = { prevent, ask };
+    return jest.fn();
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -59,6 +78,9 @@ jest.mock('@/auth/SessionProvider', () => ({
 jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false });
   return {
+    keys: jest.requireActual('@/api/hooks').keys,
+    useUploadPhoto: () => ({ mutateAsync: (files: unknown) => mockUpload(files) }),
+    useSetFace: () => ({ mutateAsync: (args: unknown) => mockSetFace(args) }),
     useProfile: () => ({ ...mockState.current, data: mockProfile.current, refetch: mockRefetchProfile }),
     useStories: (args: unknown) => {
       mockStories(args);
@@ -176,6 +198,15 @@ describe('RD-05 / TAP-05: profile header', () => {
     await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
     expect(mockRefetchProfile).toHaveBeenCalledTimes(1);
     expect(mockRefetchStories).toHaveBeenCalledTimes(1);
+  });
+
+  it('US-OFFLINE-01: and every photo, so one that failed tries again', async () => {
+    mockProfile.current = dad();
+    const client = new QueryClient();
+    const again = jest.spyOn(client, 'invalidateQueries');
+    await render(<QueryClientProvider client={client}><PersonScreen /></QueryClientProvider>);
+    await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
+    expect(again).toHaveBeenCalledWith({ queryKey: ['photo'] });
   });
 });
 
@@ -401,5 +432,128 @@ describe('US-CLAIM-06: one line says what the owner is waiting for', () => {
     expect(await notice({})).toBeNull();
     await screen.unmount();
     expect(await notice({ role: 'manager', lastHelperAnswer: no('manager', 'priya@example.com') })).toBeNull();
+  });
+});
+
+describe('US-SELF-04: the face on a page', () => {
+  const chosen = { width: 512, height: 512, card: new ArrayBuffer(1), full: null, previewUri: 'file:///face.jpg' };
+  const button = () => screen.getByTestId('add-face');
+  beforeEach(() => {
+    mockPickFace.mockReset().mockResolvedValue(chosen);
+    mockUpload.mockReset().mockResolvedValue('photo-1');
+    mockSetFace.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('US-SELF-04: shows it, and then there is nothing to add', async () => {
+    mockProfile.current = dad({ face: 'dad-face' });
+    await render(<PersonScreen />);
+    const avatar = within(screen.getByTestId('profile-avatar'));
+    expect(avatar.getByTestId('avatar-photo', { includeHiddenElements: true }).props.source.uri).toBe('dad-face/card');
+    expect(screen.queryByTestId('add-face')).toBeNull();
+    expect(screen.queryByText('Everyone who can open this page will see it.')).toBeNull();
+  });
+
+  it('US-SELF-04: without one, adding says who will see it, then uploads it and sets it', async () => {
+    mockProfile.current = dad({ role: 'manager' });
+    await render(<PersonScreen />);
+    expect(button()).toHaveTextContent('Add a photo of Dad');
+    expect(screen.getByText('Everyone who can open this page will see it.')).toBeTruthy();
+    await fireEvent.press(button());
+    expect(mockUpload).toHaveBeenCalledWith(chosen);
+    expect(mockSetFace).toHaveBeenCalledWith({ profileId: DAD_ID, photoId: 'photo-1' });
+  });
+
+  it('US-SELF-04: on your own page it is a photo of you', async () => {
+    mockProfile.current = dad({ isSelf: true, isGhost: false, label: null });
+    await render(<PersonScreen />);
+    expect(button()).toHaveTextContent('Add a photo of you');
+  });
+
+  it('US-SELF-04: while it saves it says so and can’t be started twice', async () => {
+    let done = (_id: string) => {};
+    mockUpload.mockReturnValue(new Promise<string>((r) => (done = r)));
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    const tap = button().props.onClick;
+    // Twice before it is drawn as disabled.
+    await act(async () => {
+      tap({ stopPropagation() {}, persist() {} });
+      tap({ stopPropagation() {}, persist() {} });
+    });
+    expect(mockPickFace).toHaveBeenCalledTimes(1);
+    expect(button()).toHaveTextContent('Saving your photo…');
+    expect(button()).toBeDisabled();
+    await act(async () => done('photo-1'));
+    expect(button()).toBeEnabled();
+  });
+
+  it('US-SELF-04: leaving while it saves says to wait, so a failure is never missed', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    let fail = (_e: Error) => {};
+    mockUpload.mockReturnValue(new Promise<string>((_r, no) => (fail = no)));
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    expect(mockLeave.current.prevent).toBe(false);
+    await act(async () => void button().props.onClick({ stopPropagation() {}, persist() {} }));
+    expect(mockLeave.current.prevent).toBe(true);
+    mockLeave.current.ask?.({ repeat: jest.fn() });
+    expect(alert).toHaveBeenCalledWith('Still saving', 'One moment.', [{ text: 'OK', style: 'cancel' }]);
+    await act(async () => fail(new ApiError('network', 'x')));
+    expect(mockLeave.current.prevent).toBe(false);
+    alert.mockRestore();
+  });
+
+  it('US-A11Y-02: VoiceOver hears that it is saving and that it was added, though the button goes away', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    heard.mockClear();
+    mockProfile.current = dad();
+    const { rerender } = await render(<PersonScreen />);
+    // The page has reloaded, with its photo, before the save counts as done.
+    let saved = () => {};
+    mockSetFace.mockReturnValue(new Promise<void>((r) => (saved = r)));
+    await act(async () => void button().props.onClick({ stopPropagation() {}, persist() {} }));
+    expect(heard.mock.calls).toEqual([['Saving your photo…', { queue: true }]]);
+    mockProfile.current = dad({ face: 'photo-1' });
+    await rerender(<PersonScreen />);
+    expect(screen.queryByTestId('add-face')).toBeNull();
+    await act(async () => saved());
+    expect(heard.mock.calls.slice(1)).toEqual([['Photo added.', { queue: true }]]);
+    heard.mockRestore();
+  });
+
+  it('US-OFFLINE-01: when only the answer was lost, the page is asked for again', async () => {
+    mockSetFace.mockRejectedValue(new ApiError('network', "Can't reach the server."));
+    mockProfile.current = dad();
+    const client = new QueryClient();
+    const again = jest.spyOn(client, 'invalidateQueries');
+    await render(<QueryClientProvider client={client}><PersonScreen /></QueryClientProvider>);
+    await fireEvent.press(button());
+    expect(again).toHaveBeenCalledWith({ queryKey: ['profile', DAD_ID] });
+  });
+
+  it('US-SELF-04: choosing none changes nothing and says nothing', async () => {
+    mockPickFace.mockResolvedValue(null);
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    await fireEvent.press(button());
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(button()).toHaveTextContent('Add a photo of Dad');
+  });
+
+  it.each([
+    ['no signal', () => mockUpload.mockRejectedValue(new ApiError('network', "Can't reach the server.")), "The photo didn't upload. Check your connection and try again."],
+    ['no signal at the last step', () => mockSetFace.mockRejectedValue(new ApiError('network', "Can't reach the server.")), "We couldn't tell if the photo was saved. Check your connection and look again."],
+    ['a refusal', () => mockSetFace.mockRejectedValue(new ApiError('not_found', "This person isn't available.")), "This person isn't available."],
+    ['a picture that can’t be used', () => mockPickFace.mockRejectedValue(new Error("That photo couldn't be used. Try another one.")), "That photo couldn't be used. Try another one."],
+  ])('US-OFFLINE-01: %s is said under the button, and heard', async (_what, fails, sentence) => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    fails();
+    mockProfile.current = dad();
+    await render(<PersonScreen />);
+    await fireEvent.press(button());
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(heard).toHaveBeenCalledWith(sentence, { queue: true });
+    expect(button()).toBeEnabled();
+    heard.mockRestore();
   });
 });

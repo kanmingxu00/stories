@@ -11,6 +11,7 @@ import { occurredFromTimestamp, spokenOccurred } from '@/domain/occurred';
 import { arrive } from './arrival';
 import { Button, Card, Row, SectionHeader, Text } from './components';
 import { LoadError } from './ErrorState';
+import { photoLeftBehind } from './photoLeftBehind';
 import { space } from './theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -208,7 +209,9 @@ const acceptLabel = (offer: IncomingOffer) =>
 const spoken = (visible: string, who: string, about: string) =>
   visible === REFUSE ? `${visible} to ${who}, about ${about}` : `${visible}: ${who}, about ${about}`;
 
-function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => void }) {
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function OfferCard({ offer, losesPhoto, onNotNow }: { offer: IncomingOffer; losesPhoto: string | null; onNotNow: () => void }) {
   const respond = useRespondOffer();
   const me = useMeOrThrow();
   const title = offerTitle(offer);
@@ -234,6 +237,7 @@ function OfferCard({ offer, onNotNow }: { offer: IncomingOffer; onNotNow: () => 
       </Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
       {cantJoin ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
+      {offer.kind === 'claim' && !cantJoin && losesPhoto ? <Text muted>{capitalise(losesPhoto)}</Text> : null}
       <Row stack testID={`offer-actions-${offer.profileName}`}>
         {cantJoin ? null : (
           <Button
@@ -374,7 +378,7 @@ export function WaitingList() {
     <View style={{ gap: space.sm }}>
       <SectionHeader title="Waiting for you" />
       {w.offers.map((o) => (
-        <OfferCard key={o.id} offer={o} onNotNow={() => setAside(o.id)} />
+        <OfferCard key={o.id} offer={o} losesPhoto={photoLeftBehind(profiles.data)} onNotNow={() => setAside(o.id)} />
       ))}
       {w.requests.map((r) => (
         <RequestCard key={r.id} request={r} />

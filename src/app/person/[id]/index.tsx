@@ -3,18 +3,20 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import type { AccountRef, ProfileDetail, StorySort } from '@/api/contract';
-import { useProfile, useStories } from '@/api/hooks';
+import { keys, useProfile, useStories } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { takeArrival } from '@/ui/arrival';
 import { Avatar } from '@/ui/Avatar';
 import { Button, Card, Row, Screen, SectionHeader, Segmented, Text, useStacked } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { AddFace } from '@/ui/Face';
 import { HeaderActions } from '@/ui/HeaderActions';
 import { openWrite } from '@/ui/openWrite';
 import { pageHeading, pageNotice, settingsTitle } from '@/ui/PageSettings';
 import { rememberedLine } from '@/ui/Remembered';
 import { StoryList } from '@/ui/story';
 import { radius, space, useTheme } from '@/ui/theme';
+import { useRefresh } from '@/ui/useRefresh';
 
 type Filter = 'all' | 'withMe';
 
@@ -100,16 +102,17 @@ function Person({ profile, refetch }: { profile: ProfileDetail; refetch: () => P
   const stacked = useStacked();
   const notice = pageNotice(profile);
   const canWriteDown = profile.isGhost && !profile.isSelf;
+  const refresh = useRefresh();
   const makeBook = () => router.push(`/person/${id}/book`);
 
   return (
-    <Screen onRefresh={() => Promise.all([refetch(), stories.refetch()])}>
+    <Screen onRefresh={() => Promise.all([refetch(), stories.refetch(), refresh(keys.photo())])}>
       <ArrivalNote profileId={id} />
       <View testID="profile-header" style={{ gap: space.sm }}>
         <Row stack style={{ gap: space.md, alignItems: stacked ? 'flex-start' : 'center' }}>
           <View testID="profile-avatar">
             {/* The same initials as beside their stories: from what the viewer calls them (VIS-9). */}
-            <Avatar name={profile.label ?? profile.name} size={80} />
+            <Avatar name={profile.label ?? profile.name} size={80} photo={profile.face} />
           </View>
           <View style={{ gap: space.xs, flexShrink: 1 }}>
             <Text variant="display" accessibilityRole="header">
@@ -119,6 +122,7 @@ function Person({ profile, refetch }: { profile: ProfileDetail; refetch: () => P
             {remembered ? <Text muted>{remembered}</Text> : null}
           </View>
         </Row>
+        {profile.face ? null : <AddFace profileId={id} who={profile.isSelf ? 'you' : heading} />}
         {profile.bio ? <Text variant="body">{profile.bio}</Text> : null}
         {roles ? (
           <Pressable

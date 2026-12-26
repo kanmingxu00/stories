@@ -63,7 +63,8 @@ export function Photo({
     // At large text the message may need more room than the picture has.
     return (
       <View style={{ ...box, ...(roomy ? { aspectRatio: undefined } : null), alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.lg }}>
-        <Text muted style={{ textAlign: 'center' }}>
+        {/* On the page the words under it are hidden from VoiceOver, because the photo's name says them. */}
+        <Text muted accessibilityLabel={variant === 'page' ? `${label}. It didn't load.` : undefined} style={{ textAlign: 'center' }}>
           Photo didn&apos;t load.
         </Text>
         {variant === 'page' ? (

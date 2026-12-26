@@ -19,7 +19,7 @@ export function PersonRow({ profile }: { profile: ProfileSummary }) {
     <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
         {/* What you call them, as in the feed, so one person has one badge everywhere (VIS-9). */}
-        <Avatar name={profile.label ?? profile.name} />
+        <Avatar name={profile.label ?? profile.name} photo={profile.face} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="heading">{title}</Text>
           {subtitle ? (

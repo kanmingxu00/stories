@@ -9,7 +9,7 @@ import { toPlainText } from '@/domain/mentions';
 import { Avatar } from './Avatar';
 import { Card, SectionHeader, Text } from './components';
 import { LoadError } from './ErrorState';
-import { MentionText, tellerName } from './story';
+import { CardPhotos, MentionText, photosSpoken, tellerName } from './story';
 import { space, useTheme } from './theme';
 
 /**
@@ -100,16 +100,18 @@ function MemoryCard({ memory }: { memory: LiveStory }) {
   const who = tellerName(memory);
   const audience = storyAudienceLine(memory);
   const words = toPlainText(memory.body);
+  const photos = photosSpoken(memory.photos);
   return (
     <Card
       onPress={() => router.push(`/story/${memory.id}`)}
-      accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${audience}`}>
+      accessibilityLabel={`Memory from ${who}: ${memory.title ? `${memory.title}. ` : ''}${words}${/[.!?…]$/.test(words) ? '' : '.'} ${photos ? `${photos} ` : ''}${audience}`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Avatar name={teller?.displayName ?? who} size={32} />
+        <Avatar name={teller?.displayName ?? who} size={32} photo={teller?.face} />
         <Text variant="ui" style={{ fontWeight: '700', flexShrink: 1 }}>
           {capitalise(who)}
         </Text>
       </View>
+      <CardPhotos photos={memory.photos} />
       {memory.title ? <Text variant="heading">{memory.title}</Text> : null}
       <MentionText body={memory.body} numberOfLines={6} />
       <Text variant="caption" muted>

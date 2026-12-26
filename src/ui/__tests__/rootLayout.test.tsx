@@ -80,7 +80,7 @@ describe('the root navigator', () => {
     }
   });
 
-  it.each(['/story/s1/photo', '/save-copy'] as const)(
+  it.each(['/save-copy'] as const)(
     'US-AUD-04: %s says it cannot be opened until it is built',
     async (path) => {
       await open('ready');

@@ -6,7 +6,7 @@ import { renderRouter } from 'expo-router/testing-library';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { ReactNode } from 'react';
-import { Alert, StyleSheet, Text, type AlertButton } from 'react-native';
+import { AccessibilityInfo, Alert, StyleSheet, Text, type AlertButton } from 'react-native';
 
 import { ApiProvider } from '@/api/ApiProvider';
 import { ApiError, type AuthApi, type ProfileDetail, type StoriesApi } from '@/api/contract';
@@ -21,6 +21,16 @@ import { NameAndNote, pageNotice, WhatYouCallThem } from '@/ui/PageSettings';
  * PersonConsent, PersonAccessReturn, MemorialMarker and polish.
  */
 
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+const mockPickFace = jest.fn();
+jest.mock('@/photos/pick', () => ({ pickFace: () => mockPickFace() }));
 jest.mock('@/auth/SessionProvider', () => ({
   useMeOrThrow: () => ({ id: 'acc-alex', displayName: 'Alex Rivera', email: 'alex@example.com', selfProfileId: 'me' }),
 }));
@@ -53,6 +63,9 @@ const api = {
   updateProfile: jest.fn(async (_id: string, input: { name: string; bio: string }) => void (server = { ...server, ...input })),
   revokeManager: jest.fn(async () => {}),
   offerProfile: jest.fn(async () => {}),
+  cancelOffer: jest.fn(async () => {}),
+  uploadPhoto: jest.fn(async () => 'new-face'),
+  setFace: jest.fn(async (_id: string, face: string | null) => void (server = { ...server, face })),
 };
 
 let alert: jest.SpyInstance;
@@ -442,6 +455,116 @@ describe('US-CLAIM-06 a page that could not be loaded', () => {
     await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
     await settle();
     expect(screen.queryByText('Offered to Dad')).toBeNull();
+  });
+});
+
+describe('US-SELF-04 changing the photo of a page', () => {
+  const chosen = { width: 512, height: 512, card: new ArrayBuffer(1), full: null, previewUri: 'file:///face.jpg' };
+  const shown = () => screen.queryByTestId('avatar-photo', { includeHiddenElements: true })?.props.source.uri;
+  beforeEach(() => mockPickFace.mockReset().mockResolvedValue(chosen));
+
+  it('US-SELF-04: only when there is one; adding the first stays on the page', async () => {
+    await open();
+    for (const id of ['change-face', 'remove-face', 'add-face']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it('US-SELF-04: Change photo acts at once', async () => {
+    await open({ face: 'old-face', role: 'manager' });
+    expect(shown()).toBe('old-face/card');
+    await press('Change photo');
+    expect(api.uploadPhoto).toHaveBeenCalledWith(chosen);
+    expect(api.setFace).toHaveBeenCalledWith('dad', 'new-face');
+    expect(shown()).toBe('new-face/card');
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('US-SELF-04: while it saves it says so, neither button works, and leaving says to wait', async () => {
+    await open({ face: 'old-face' });
+    const reply = hold(api.uploadPhoto as jest.Mock);
+    await start(screen.getByTestId('change-face'));
+    expect(screen.getByTestId('change-face')).toHaveTextContent('Saving your photo…');
+    expect(screen.getByTestId('change-face')).toBeDisabled();
+    expect(screen.getByTestId('remove-face')).toBeDisabled();
+    await back();
+    expect(asked()).toEqual(['Still saving', 'One moment.', 'OK']);
+    await reply.fail(new ApiError('network', "Can't reach the server."));
+    expect(screen.getByText("The photo didn't upload. Check your connection and try again.")).toBeOnTheScreen();
+    // The old one stays until the new one is saved.
+    expect(shown()).toBe('old-face/card');
+    expect(api.setFace).not.toHaveBeenCalled();
+    await back();
+    expect(screen).toHavePathname('/person/dad');
+  });
+
+  it('US-SELF-04: Remove asks first, because the old one is not kept', async () => {
+    await open({ face: 'old-face' });
+    await press('Remove photo of Dad');
+    expect(asked()).toEqual(["Remove Dad's photo?", 'Their initials will show instead.', 'Cancel', 'Remove']);
+    expect((alert.mock.calls[0][2] as AlertButton[])[1].style).toBe('destructive');
+    expect(api.setFace).not.toHaveBeenCalled();
+    await answer('Remove');
+    expect(api.setFace).toHaveBeenCalledWith('dad', null);
+    expect(shown()).toBeUndefined();
+    expect(screen.queryByTestId('change-face')).toBeNull();
+  });
+
+  it('US-SELF-04: on your own page it is yours', async () => {
+    await open({ face: 'old-face', isSelf: true, isGhost: false, label: null });
+    await press('Remove photo of you');
+    expect(asked().slice(0, 2)).toEqual(['Remove your photo?', 'Your initials will show instead.']);
+  });
+
+  it('US-OFFLINE-01: a removal that failed keeps it and says why, not that it did not upload', async () => {
+    await open({ face: 'old-face' });
+    api.setFace.mockRejectedValueOnce(new ApiError('network', "Can't reach the server. Check your connection."));
+    await press('Remove photo of Dad');
+    api.getProfile.mockClear();
+    await answer('Remove');
+    // Only the answer may have been lost, so it says neither, and looks.
+    expect(screen.getByText("We couldn't tell if the photo was removed. Check your connection and look again.")).toBeOnTheScreen();
+    expect(api.getProfile).toHaveBeenCalled();
+    expect(shown()).toBe('old-face/card');
+  });
+
+  it('US-A11Y-02: VoiceOver hears that it was changed, and that it was removed', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    heard.mockClear();
+    await open({ face: 'old-face' });
+    await press('Change photo');
+    await press('Remove photo of Dad');
+    await answer('Remove');
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['Saving your photo…', 'Photo changed.', 'Photo removed.']);
+    heard.mockRestore();
+  });
+
+  it('US-OFFLINE-01: pulling down asks for every photo again', async () => {
+    const again = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    await open({ face: 'old-face' });
+    again.mockClear();
+    await act(async () => screen.getByTestId('screen-scroll').props.refreshControl.props.onRefresh());
+    await settle();
+    expect(again).toHaveBeenCalledWith({ queryKey: ['photo'] });
+    again.mockRestore();
+  });
+});
+
+describe('US-A11Y-02 what went wrong is heard on iPhone, where live regions are silent', () => {
+  it('US-A11Y-02: what you call them, name and note, helpers, and cancelling an offer', async () => {
+    const heard = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+    heard.mockClear();
+    await open({ managers: [{ id: 'acc-sam', displayName: 'Sam' }], pendingOffer: { id: 'o1', email: 'walter@example.com', kind: 'claim', keepSender: true, expiresAt: at } });
+    await type('What you call them', 'Pop');
+    api.setLabel.mockRejectedValueOnce(new ApiError('invalid', 'That is too long.'));
+    await press('Save what you call them');
+    await press('Edit name and note');
+    api.updateProfile.mockRejectedValueOnce(new ApiError('invalid', 'That name is too long.'));
+    await press('Save name and note');
+    api.revokeManager.mockRejectedValueOnce(new ApiError('invalid', 'They already left.'));
+    await press('Remove Sam as a helper');
+    api.cancelOffer.mockRejectedValueOnce(new ApiError('invalid', 'This offer has ended.'));
+    await press('Cancel offer');
+    expect(heard.mock.calls.map(([words]) => words)).toEqual(['That is too long.', 'That name is too long.', 'They already left.', 'This offer has ended.']);
+    heard.mockRestore();
   });
 });
 
