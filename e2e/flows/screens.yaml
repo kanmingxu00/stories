@@ -1,7 +1,7 @@
 # Evidence pack for audits: one screenshot of every screen, populated and
 # empty. Changes only what it shows: one ask and one memory (Sam), one new
 # account that types an invite code, and one story Alex writes about it.
-# Run with: npm run screens  (e2e/scripts/screens.sh sets NEW_EMAIL and
+# Run with: npm run screens  (e2e/scripts/screens.sh sets VARIANT, NEW_EMAIL and
 # INVITE_CODE, seeds the fictional Rivera family from supabase/seed.sql, and adds
 # photos (add-photos.sh), a story for Home to bring back (make-older.sh) and two
 # invite links on "Fishing at the lake" (make-invite.sh)).
@@ -415,13 +415,16 @@ name: Stories screens
     notVisible:
       id: "photo-screen"
     timeout: 10000
-# The end of the page, unless it was in 61 already.
+# The end of the page: at the default text size it is in 61 already.
 - runFlow:
     when:
-      notVisible:
-        id: "story-provenance"
+      true: ${VARIANT === 'large-text'}
     commands:
-      - scroll
+      - scrollUntilVisible:
+          element:
+            id: "story-provenance"
+          visibilityPercentage: 100
+          timeout: 30000
       - takeScreenshot: 22-story-scrolled
 # Share: who can see it, then the links that still work.
 - tapOn:

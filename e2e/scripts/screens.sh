@@ -73,7 +73,7 @@ for variant in $VARIANTS; do
   rm -rf "$OUT/$variant" "$OUT/maestro-$variant" && mkdir -p "$OUT/$variant"
   ok=1
   if ! "$MAESTRO" test e2e/flows/screens.yaml \
-      -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" "${invite[@]}" \
+      -e VARIANT="$variant" -e NEW_EMAIL="priya-$variant-$(date +%s)@e2e.local" "${invite[@]}" \
       --test-output-dir "$OUT/maestro-$variant" >"$OUT/maestro-$variant.log" 2>&1; then
     echo "   flow stopped early; see $OUT/maestro-$variant.log (screens up to that point are kept)"
     status=1
@@ -143,7 +143,7 @@ done
 | 64-person-face | Alex | /person/[id] | Grandma's page, with a photo of her |
 | 70-home-quiet | Alex | /person/[id]/settings | Home was just told not to bring up Grandma |
 | 65-person-add-face | Alex | /person/[id] | Uncle Ray's page, no photo yet: where the first is added |
-| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions, 2 photos); 22 is the end of the page, only where 61 doesn't show it |
+| 21-story, 22-story-scrolled | Alex | /story/[id] | Fishing at the lake (2 versions, 2 photos); 22 is the end of the page, only in large-text: elsewhere 61 shows it |
 | 61-story-photo | Alex | /story/[id] | further down: the second photo and its words |
 | 62-photo-full | Alex | /story/[id]/photo | that photo full screen |
 | 55-story-share | Alex | /story/[id]/share | who can see it, from Share |
