@@ -18,7 +18,11 @@ import { Directory, Paths } from 'expo-file-system';
 
 const URL_CACHE = /^(Cache\.db.*|fsCachedData)$/;
 
-/** In the app's own cache folder: a copy or book being shared, pictures being added. */
+/**
+ * A copy or book being shared, pictures being added. In the app's own cache
+ * folder, except that in Expo Go the printer and the photo picker use the one
+ * all projects share. Clearing it there takes other projects' files with it.
+ */
 const WORKING_FOLDERS = ['save-copy', 'book-photos', 'Print', 'ImagePicker', 'ImageManipulator'];
 
 /** A download that hadn't finished when the app was closed. */
@@ -82,7 +86,10 @@ export function forgetAfter(send: typeof fetch): typeof fetch {
  */
 export function forgetTraces(): void {
   forgetRequests();
-  remove(inside(Paths.cache).filter((entry) => WORKING_FOLDERS.includes(entry.name)));
+  const working = (entry: Entry) => WORKING_FOLDERS.includes(entry.name);
+  remove(inside(Paths.cache).filter(working));
   const at = home();
-  if (at) remove(inside(`${at}/tmp`).filter((entry) => DOWNLOAD.test(entry.name)));
+  if (!at) return;
+  remove(inside(`${at}/Library/Caches`).filter(working));
+  remove(inside(`${at}/tmp`).filter((entry) => DOWNLOAD.test(entry.name)));
 }

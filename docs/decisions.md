@@ -268,7 +268,7 @@ The owner asked for these to be decided without waiting. Each can be changed lat
 **What was done.**
 - *Installed app:* a small local module (`modules/no-url-cache`) gives `fetch`, `XMLHttpRequest` and everything that uses the shared cache a setup that stores nothing, before the first request. It first deletes what an earlier version stored. People stay signed in.
 - *Expo Go,* which can't be given native code: `src/lib/diskTraces.ts` deletes the files at the start, 2 seconds after an answer, on leaving the app and on sign-out. Once deleted while the app runs, iOS goes on writing to files that no longer have a name or a place, so they don't come back until the next start. This also deletes what Expo Go cached for itself and other projects; it fetches that again. It runs in an installed app too, as a second line.
-- *At the start and on sign-out* the app also deletes its working copies: photos chosen from the library, a book or saved copy that was being shared when the app was closed, and downloads cut off half way. The design had accepted that copies of the writer's own photos stay until iOS clears them (D7); they now go sooner.
+- *At the start and on sign-out* the app also deletes its working copies: photos chosen from the library, a book or saved copy that was being shared when the app was closed, and downloads cut off half way. The design had accepted that copies of the writer's own photos stay until iOS clears them (D7); they now go sooner. In Expo Go the photo picker and the printer put their files in a folder all projects share (`Library/Caches/ImagePicker` and `Print`), not in the app's own, so clearing them there also deletes other projects' files in those two folders.
 - Another way to send requests, as uploads from a file, isn't stored either. It was not used: every request would first be written to a file, sign-in code and story included.
 
 **Still on the phone, on purpose or not:**
@@ -278,7 +278,7 @@ The owner asked for these to be decided without waiting. Each can be changed lat
 - In Expo Go, up to about two seconds of requests if iOS starts its cache file only with the first one, and, if the phone is stopped in that moment, until the next start.
 - Deleting a file doesn't wipe the storage under it. iPhone's own encryption protects that.
 
-**How it is checked.** `e2e/scripts/cache-check.sh` fails if a sign-in, an email address, a story's words, a request, a photo or a PDF is in the app's cache or temporary folders. It fails on the app as it was, and passes now, in Expo Go and in an installed app on the Simulator. A real iPhone hasn't been looked at.
+**How it is checked.** `e2e/scripts/cache-check.sh` fails if a sign-in, an email address, a story's words, a request, a photo or a PDF is in the app's cache or temporary folders. It chooses a photo, closes the app with a book in the share sheet, and signs out with a photo not saved yet. While someone is signed in, it allows the working copies of their own photos. It fails on the app as it was, and passes now, in Expo Go and in an installed app on the Simulator. A real iPhone hasn't been looked at.
 
 ### Only the owner can decide or do these
 

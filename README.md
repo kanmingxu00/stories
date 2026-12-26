@@ -72,7 +72,7 @@ The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed
 
 The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`. Those in `e2e/flows/open-defects/` describe known defects and are **expected to fail**; each says what to do once it passes.
 
-`cache-check.sh` signs in, reads, writes, makes a book and signs out, and looks at the app's files after each step (US-PRIVACY-11). It runs in Expo Go. To check an installed app, which has its own native code for this, build one against the e2e stack (needs Xcode and CocoaPods; `ios/` is git-ignored, and `expo prebuild` changes a script in `package.json` that should be put back):
+`cache-check.sh` signs in, reads, writes with a photo, makes a book, closes the app while sharing it and signs out, and looks at the app's files after each step (US-PRIVACY-11). It runs in Expo Go, and clears Expo Go's data on the Simulator first. To check an installed app, which has its own native code for this, build one against the e2e stack (needs Xcode and CocoaPods; `ios/` is git-ignored, and `expo prebuild` changes a script in `package.json` that should be put back):
 
 ```bash
 npx expo prebuild -p ios

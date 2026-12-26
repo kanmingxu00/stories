@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Does the app leave sign-ins, stories or photos on the phone (US-PRIVACY-11)?
 # Uses the app like a person would (e2e/flows/cache-check*.yaml: sign in, read a
-# story with someone else's photo, write one, make a book, sign out) on the
+# story with someone else's photo, write one with a photo, make a book, sign out) on the
 # booted simulator and the e2e stack, and looks at every file in the app's
 # Library/Caches and tmp five times:
 #   opened      files an earlier version left were put there first; they must be gone
-#   in use      signed in, right after all of it, and after leaving the app and coming back
-#   reopened    stopped and opened again, still signed in
-#   signed out  also: no story, email or sign-in anywhere in the app's own files
+#   in use      signed in, right after all of it, and after leaving the app and coming back;
+#               only the working copies of one's own chosen photos may be there
+#   reopened    stopped with a book in the share sheet, and opened again, still signed in
+#   signed out  right after choosing one more photo; also: no story, email or
+#               sign-in anywhere in the app's own files
 #   closed      after the app has been stopped
 # Exits 1 if it finds a token, "Bearer", an email address, a story's words, a
 # request to the server, or a photo, PDF or web page.
@@ -151,7 +153,9 @@ const kept = own.filter((f) => /RCTAsyncLocalStorage/.test(f));
 const session = kept.some((f) => read(f).includes('refresh_token'));
 if (['in use', 'reopened'].includes(WHEN) && !session) { console.log('FAIL: nobody is signed in here, so this proves nothing'); process.exit(1); }
 
-const looked = (EVERYWHERE ? own : [...files(caches), ...files(path.join(HOME_DIR, 'tmp'))]).filter((f) => !isCode(f));
+// While signed in, copies of one's own chosen photos may stay until the next start or sign-out.
+const mayStay = (f) => WHEN === 'in use' && /\/(ImagePicker|ImageManipulator)\/[^/]+$/.test(f);
+const looked = (EVERYWHERE ? own : [...files(caches), ...files(path.join(HOME_DIR, 'tmp'))]).filter((f) => !isCode(f) && !mayStay(f));
 let bad = 0;
 for (const f of looked) {
   const hits = found(f);
@@ -164,6 +168,12 @@ process.exit(bad ? 1 : 0);
 JS
 }
 
+# The next look proves nothing unless the app really made the file: needs <pattern> <what>.
+needs() {
+  find "$(home)/Library/Caches" -type f -path "$1" | grep -q . && return
+  echo "FAIL: there is no $2 in the app's cache, so what comes next proves nothing"; exit 1
+}
+
 SIGNED_OUT="Keep the stories of the people you love."
 flow cache-check-open -e CLEAR=true -e EXPECT="$SIGNED_OUT"
 # As an earlier version would have left it. The app is closed: it reads these files only when it starts.
@@ -171,8 +181,11 @@ xcrun simctl terminate booted "$APP_ID" >/dev/null 2>&1 || true
 C="$(home)/Library/Caches"
 OWN="$C"
 [ "$APP_ID" = host.exp.Exponent ] && OWN=$(find "$C/ExponentExperienceData" -mindepth 2 -maxdepth 2 -type d -name 'stories-*' | head -1)
-mkdir -p "$C/$APP_ID/fsCachedData" "$OWN/save-copy" "$OWN/Print" "$(home)/tmp"
-for f in "$C/$APP_ID/fsCachedData/PLANTED" "$C/$APP_ID/Cache.db-PLANTED" "$OWN/save-copy/Stories.html" "$OWN/Print/book.pdf" "$(home)/tmp/CFNetworkDownload_planted.tmp"; do
+[ -n "$OWN" ] || { echo "FAIL: Expo Go has no folder for this app"; exit 1; }
+# Where each really goes. In Expo Go the printer and the photo picker use the folder all projects share.
+for f in "$C/$APP_ID/fsCachedData/PLANTED" "$C/$APP_ID/Cache.db-PLANTED" "$C/Print/book.pdf" "$C/ImagePicker/x.jpg" \
+  "$OWN/save-copy/Stories.html" "$OWN/book-photos/1.jpg" "$OWN/ImageManipulator/x.jpg" "$(home)/tmp/CFNetworkDownload_planted.tmp"; do
+  mkdir -p "$(dirname "$f")"
   echo 'PLANTED Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiJub2JvZHkifQ.' >"$f"
 done
 
@@ -180,9 +193,14 @@ flow cache-check-open -e CLEAR=false -e EXPECT="$SIGNED_OUT"
 look "opened"
 flow cache-check
 look "in use"
+needs '*/ImagePicker/*' "chosen photo"
+flow cache-check-book
+needs '*/Print/*.pdf' "book"
 xcrun simctl terminate booted "$APP_ID" >/dev/null 2>&1 || true
 flow cache-check-open -e CLEAR=false -e EXPECT="Story: .*"
 look "reopened"
+flow cache-check-write
+needs '*/ImagePicker/*' "chosen photo"
 flow cache-check-out
 look "signed out" everywhere
 xcrun simctl terminate booted "$APP_ID" >/dev/null 2>&1 || true

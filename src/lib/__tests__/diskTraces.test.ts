@@ -135,26 +135,26 @@ describe('US-PRIVACY-11: a phone where iOS starts its file only with the first r
 });
 
 describe('US-PRIVACY-11: files the app was working on when it was closed', () => {
+  // Where the libraries really put them: in Expo Go the photo picker and the
+  // printer use the folder all projects share, and the rest the app's own.
   it.each([
-    ['the installed app', `${CACHES}`],
+    ['the installed app', CACHES],
     ['Expo Go', SCOPED],
   ])('go when it opens again or someone signs out, in %s', (_, own) => {
     mockCache = `${own}/`;
-    const drafts = `${HOME}/Documents/RCTAsyncLocalStorage/manifest.json`;
+    const kept = [`${HOME}/Documents/RCTAsyncLocalStorage/manifest.json`, `${own}/else/kept`, `${CACHES}/com.hackemist.SDImageCache/icon`, `${HOME}/tmp/other`];
     has(
-      drafts,
+      ...kept,
+      `${CACHES}/ImagePicker/a.heic`,
+      `${CACHES}/Print/Walter's stories.pdf`,
       `${own}/save-copy/Stories.html`,
       `${own}/book-photos/1.jpg`,
-      `${own}/Print/Walter's stories.pdf`,
-      `${own}/ImagePicker/a.heic`,
       `${own}/ImageManipulator/b.jpg`,
-      `${own}/else/kept`,
       // A photo or story that was still arriving.
       `${HOME}/tmp/CFNetworkDownload_1.tmp`,
-      `${HOME}/tmp/other`,
       ...urlCache('com.example.stories'),
     );
     forgetTraces();
-    expect(left()).toEqual([drafts, `${own}/else/kept`, `${HOME}/tmp/other`].sort());
+    expect(left()).toEqual(kept.sort());
   });
 });

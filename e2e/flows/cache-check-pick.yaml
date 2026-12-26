@@ -1,0 +1,31 @@
+# Adds the first photo in the phone's picker to the open composer, for
+# e2e/scripts/cache-check.sh. Any will do: every simulator comes with a few.
+# Needs APP_ID.
+appId: ${APP_ID}
+name: Cache check, pick a photo
+---
+- scrollUntilVisible:
+    element:
+      id: "add-photos"
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "add-photos"
+# iOS's own picker, from another process: Maestro sees what is in it only
+# sometimes, so it is given its time and tapped by place.
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 10000
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    point: "16%,27%"
+- waitForAnimationToEnd
+- takeScreenshot: picker
+# The tick, top right.
+- tapOn:
+    point: "90%,15%"
+- extendedWaitUntil:
+    visible:
+      id: "composer-photo-1"
+    timeout: 30000
