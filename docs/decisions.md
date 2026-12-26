@@ -228,6 +228,50 @@ Owner answers given on 2026-12-25 (docs/design/round-5/plan.md, "Owner answers")
 - **A password session can read nothing (SEC-1).** Besides offers, that covers `api.me`, `api.waiting` and stopping an account closure.
 - **A claimed page takes the person's own full name (NEW-3)** from their earlier page when its name was only what the sender calls them.
 - **Asking to look after a living person's page stays (owner answer 2),** with a second question before saying yes.
-- **Save a copy (owner answer 3)** will be one HTML file and may include stories shared with you; the screen says a saved copy can't be taken back.
+- **Save a copy (owner answer 3)** is one HTML file and may include stories shared with you; the screen says a saved copy can't be taken back.
 - **Saving carries a key (REL-6).** A save tried again after a lost answer returns the story already saved instead of writing it twice.
 - **The invite message is reworded (NEW-6),** replacing the 2026-12-13 text: "Here's a story for you in Stories. If you have the app, open this link: stories://invite/<token>. If not, get Stories, tap "Someone sent me a code", and type: K7QM-3XTP." The code can be typed before signing in.
+
+## 2026-12-25 — Round 5, writing, reading, photos and coming back
+
+What was built and decided on the way. Migrations `20261225020000_photos.sql` and `20261225030000_returning.sql`; the rest is in the app.
+
+- **Photos have no links.** The design planned signed links that work for 5 minutes. Instead the server is asked every time a picture is opened, and no account can make a link. Whoever makes a signed link names its lifetime, and it then works for anyone who has it. The cost is that a picture needs a signed-in request each time; the app keeps opened pictures in memory only.
+- **Photo rules.** Up to 4 on a story and one on a person's page. JPEG, made smaller and stripped of place and time on the phone, sent only when Save is tapped. One field of words is both caption and VoiceOver description. Being in a picture gives nobody any rights. Seeing one never lets you use it in another story. A photo taken off a story stays in its History for its people, like its words; a page's photo that is replaced is erased.
+- **Files are erased by a job every 5 minutes,** through the Storage API with a key kept in the database's vault. Access ends at once either way. On a host, that key has to be set (`supabase/scripts/photo-keys.sh` does it for local stacks), or files of erased photos stay behind, unreadable.
+- **A book is made without `fetch`.** On iPhone `fetch` would leave each picture, and the sign-in sent with it, in the phone's disk cache. A download task into a temporary file does not. A book that is missing a photo is never made silently.
+- **Unfinished stories are kept on the phone only,** for the account that wrote them, not encrypted by the app, and left out of iPhone backups. They are never sent before Save. Signing out deletes them, and says so first. They survive a session that ends by itself, and the 14 days of closing an account. Photos and their words are not kept. Nothing is sent by itself when the signal returns: a story could become visible while nobody is looking.
+- **Names without "@".** People are chosen from a list and their names go into the text as plain words. If a chosen person is not in the text, "About Dad." is put in front, which readers can see. The other choice, storing people apart from the text, would have meant rebuilding history, restore and the removal rules.
+- **Save asks who the story is about; it doesn't refuse.** Choosing someone there never saves by itself.
+- **A nickname typed while writing is not somebody's name for everyone (NEW-3).** After saving, the app asks once for their full name and says that others will see it.
+- **Every story says who can see it, before and after saving.** Choosing a wider audience while writing is not built.
+- **"What are you asking for?" has nothing chosen for you** when you ask about someone's page (NEW-8). There is no "this page already belongs to someone": that would tell who has an account.
+- **Home has at most two things above the stories,** no numbers and no reminders. In one place it shows either an older story from this month (at most one a month) or one question for the week. Nothing about someone who died this year or last year, or who was marked in the last 90 days without a year, until you say so. What you put away is private and on the server for a person, so a new phone respects it.
+- **Changing your name changes your page's name only if they were the same.** Most people think of them as one; someone who took over a page called "Walter Rivera" keeps it.
+- **A saved copy leaves out** what you call people, who each story is shared with, anyone's email, deleted stories, earlier versions and photos, and says so on the screen and in the file. If one page of stories can't be loaded, no copy is made.
+- **"Send a new code" is not a button.** "Use a different email" goes back a step, and sending again gives a new code.
+
+## 2026-12-26 — Round 5, decided for the owner (delegated)
+
+The owner asked for these to be decided without waiting. Each can be changed later without losing anything.
+
+1. **An unfinished story may remember one yes or no: that it had photos.** Not the photos, their words, or how many. Without it, someone who comes back to a story finds the photos gone and nothing that says so. *State: decided. In the code this was checked against (`df30bec`) an unfinished story did not remember it yet; it is for the other half of this batch.*
+2. **Signing out warns about photos that aren't saved, as it does about words.** *State: decided. At `df30bec` the question only named stories.*
+3. **The copy of your stories is one HTML file.** A person can read it in any browser, and the same content is inside it for a program, with a format name and a version number. No zip and no second file. *State: built.*
+
+### Only the owner can decide or do these
+
+Nothing below is done, and no agent should do it alone. The first five come before any real family's stories.
+
+| What | Why it matters |
+|---|---|
+| Make the GitHub repository private | Its history describes how access works and what was wrong with it. |
+| Hosting, email and Apple costs | Nothing is hosted. Real use needs a server, a service that sends the codes, and an Apple developer account. Photos are the first part that grows with use. |
+| Backups, and how long they keep what was erased | There are none. The app says nothing about backups, and must not promise anything until this is known. |
+| Minimum age for an account | The app doesn't ask. |
+| Children's stories and photos | Whether parents may keep them, who may see them, and what happens when someone objects to a picture they are in. |
+| Privacy policy and a support contact | The App Store asks for both, and people need someone to write to. |
+| Report and block | Not built, and no design is agreed. The App Store asks for both in an app where people see what others wrote. |
+| Erasing a single version or a single photo | Today a wrong photo or an address in an old version goes only with the whole story. |
+| Encrypted storage on the phone | The sign-in and unfinished stories are kept as the system keeps app files, not in the keychain. |
+| Invite links that start with `https://` | Needs a domain. Until then a link only opens for someone who has the app; everyone else types the code. |

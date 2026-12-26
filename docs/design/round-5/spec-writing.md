@@ -165,7 +165,7 @@ One hook, `src/ui/useLeaveGuard.ts`, wrapping `usePreventRemove`; it covers Canc
 
 | Screen | Guarded when | Alert |
 |---|---|---|
-| Memory, edit | Something changed from how the story or empty sheet started, including people, teller, date and (wave 3) photos. With photos chosen the body reads "Your words stay on this phone, and only you can see them. Photos aren't kept." | "Keep what you wrote?" / "It stays on this phone, and only you can see it." / "Keep writing" (cancel) / "Keep for later" (leaves; draft stays) / "Delete it" (destructive; `finish()`, leaves) |
+| Memory, edit | Something changed from how the story or empty sheet started, including people, teller, date and (wave 3) photos. With photos chosen the body reads "Your story stays on this phone, and only you can see it. Photos and their words aren't kept." *(corrected 2026-12-26 to what was built: "your words" could be read as the photos' words, which are lost)* | "Keep what you wrote?" / "It stays on this phone, and only you can see it." / "Keep writing" (cancel) / "Keep for later" (leaves; draft stays) / "Delete it" (destructive; `finish()`, leaves) |
 | Memory, edit, when only people, teller or date changed (nothing kept) | title and text are as they started | "Leave without saving?" / "Your changes won't be kept." / "Stay" (cancel) / "Leave" (destructive) |
 | Any composer while saving | `busy` | "Still saving" / "One moment." / "OK" (stays; ends within 20 s, or 40 s for an edit, which checks first) |
 | Add a person | any field has text | "Leave without adding them?" / "What you typed won't be kept." / "Stay" / "Leave" |

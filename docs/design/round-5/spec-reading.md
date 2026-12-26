@@ -164,12 +164,14 @@ History (SEC-5): versions made before someone was in the story aren't sent to th
 
 ## 4. Share sheet (new route `src/app/story/[id]/share.tsx`)
 
+*(Built 2026-12-25. Two additions since: while the list of readers loads it says "Checking who else it's shared with…", and readers already known are named meanwhile, so it never looks as if there were none.)*
+
 Register in `_layout.tsx`: `<Stack.Screen name="story/[id]/share" options={modalOptions('', 'Done')} />`. `modalOptions` and `CancelButton` gain a second argument, the word to show (default "Cancel"). The testID stays `modal-cancel`. Nothing here needs saving, so the word is "Done".
 
 Top to bottom:
 
 1. Title (Screen title): **Who can see this**. Subtitle: the story's title, omitted if empty.
-2. **The people in it, and whoever looks after them** (SectionHeader), then one line, muted: "They can read it, change it and delete it." For a memory: "They can read it. Only whoever told it can change or delete it."
+2. **The people in it, and whoever looks after them** (SectionHeader), then one line, muted: "They can read it, change it and delete it." For a memory: "They can read it. Only whoever told it, and anyone who looks after their page, can change or delete it." *(Corrected 2026-12-26: a helper of the teller's page can too.)*
    Rows, each `accessible` as one element, name in `ui` weight 600 with a `caption` muted reason below:
    - "You"
    - each `seenBy.people` with `readOnly: false`: "Sam" / "Looks after Dad's page" (several: "Looks after Dad's page and Grandma's page"). With `helpsYou`, "your page" comes first: "Looks after your page and Dad's page" 
@@ -223,10 +225,10 @@ Top bar right: **Settings** (`testID="person-settings"`, label "Settings for Dad
 Register `person/[id]/settings` with `title: ''`. The screen draws its own title, "Settings for Dad's page" / "Settings for your page", because a native title neither grows with Dynamic Type nor wraps (G2.3). Pushed because it opens the hand-over sheet. Top to bottom:
 
 1. **What you call them** (not on your own page): Field, hint "Only you see this." When the text differs from the saved label, a small primary "Save" appears below. This replaces saving on blur, which can lose text when leaving the screen. Return also saves. **Leaving with unsaved text** here or in Name and note asks first, with `usePreventRemove` as `story/[id]/memory.tsx` does: "Leave without saving?" / "What you typed won't be kept." / "Stay" / "Leave". If the writing spec's `useLeaveGuard` has landed, use that. A half-typed helper email does not ask. Clear the guard before `dismissTo` in item 3.
-   Next, the home-quiet choice of `spec-returning.md` section 3 (wave 3).
-2. **Name and note**: `DetailsEditor`; its closed button reads "Edit name and note". "Change photo" / "Remove photo" sit above Name (wave 3, `spec-photos.md` section 4).
-3. **Who looks after this page**: `AccessCard`, unchanged copy and testIDs. After stepping down: `router.dismissTo('/people')` instead of `router.back()`, since the page behind is no longer theirs. (Run with expo-router's test renderer: from `/person/1/settings` it leaves only the tabs, on `people`.)
-4. **Hand over** (`GiveCard`): same conditions, copy and testIDs (`give-profile`, Cancel offer).
+   Next, the home-quiet choice of `spec-returning.md` section 3 (built: "Don't bring up Dad on Home").
+2. **Name and note**: `DetailsEditor`; its closed button reads "Edit name and note". "Change photo" / "Remove photo" sit above that button, outside the editor, and only when the page has a photo; adding the first one is on the person's page. *(Corrected 2026-12-26: they are their own section, not inside the editor.)*
+3. **Who looks after this page**: `WhoLooksAfter` in `src/ui/PageSettings.tsx` (this spec calls it `AccessCard`), same copy and testIDs. *(Corrected 2026-12-26: "Hand over" isn't offered for a helper on your own page, because the server always refuses it, US-SELF-08.)* After stepping down: `router.dismissTo('/people')` instead of `router.back()`, since the page behind is no longer theirs. (Run with expo-router's test renderer: from `/person/1/settings` it leaves only the tabs, on `people`.)
+4. **Hand over** (`HandOver`, this spec's `GiveCard`): same conditions, copy and testIDs (`give-profile`, Cancel offer).
 5. **Remembered** (`RememberControl`): same condition and copy.
 
 Move these components from index.tsx to `src/ui/PageSettings.tsx`. Loading and error states match the person page. On failure, Save shows the server's sentence under the field and keeps the text.

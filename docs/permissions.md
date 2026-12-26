@@ -1,6 +1,6 @@
 # Permission matrix
 
-Enforced in the database by the `api.*` functions in `supabase/migrations/`. Tested by `supabase/tests/database/permissions.test.sql` (pgTAP, as real client roles) `tests/integration/api.itest.ts` and the user-story suite in `tests/e2e/` (both through the app's client).
+Enforced in the database by the `api.*` functions in `supabase/migrations/`. Tested by the pgTAP files in `supabase/tests/database/` (as real client roles; `permissions.test.sql` covers the matrix itself), and by `tests/integration/api.itest.ts` and the user-story suite in `tests/e2e/` (both through the app's client). Photo files are the one thing the app reads another way: Storage asks two functions here before it opens or accepts a file.
 
 Roles are per profile. "Involved" = the teller or anyone mentioned in the story's latest content version.
 
@@ -8,14 +8,18 @@ Roles are per profile. "Involved" = the teller or anyone mentioned in the story'
 |---|---|---|---|---|---|
 | View profile | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Edit profile name/note | ✅ | ✅ | ❌ | ❌ | ❌ |
+| See the page's photo; add, change or remove it | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Make a book of the page | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Tell Home not to bring them up (only for yourself) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Set own relationship label | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Tell a story as the profile | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Mention the profile | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Add a manager | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Mention the profile | ✅ | ✅ | ❌ | ❌ | ❌ (✅ the own page of someone they're connected with) |
+| Mark as remembered, or undo it | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Add a manager (an offer they must accept) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Remove a manager | ✅ | only themselves | ❌ | ❌ | ❌ |
-| Transfer ownership | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Transfer ownership (an offer they must accept) | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-**Readers.** A story can be shared with profiles; whoever owns or manages one of those profiles is a *reader* of that story. Readers can read the current version and leave. Every other story action below is refused to them (`forbidden`). A share can also belong to one account (`app.story_audience.account_id`): then only that person reads through it, not the others who help with their page. That happens when someone claims a page: what was shared with them follows them, not the page's helpers.
+**Readers.** A story can be shared with profiles; whoever owns or manages one of those profiles is a *reader* of that story. Readers can read the current version, open the photos it shows now, add a memory of their own, and leave. Every other story action below is refused to them (`forbidden`). A share can also belong to one account (`app.story_audience.account_id`): then only that person reads through it, not the others who help with their page. That happens when someone claims a page: what was shared with them follows them, not the page's helpers.
 
 **Teller's side** = whoever owns or manages the page that tells the story now. **Writer** = the account that wrote the story down.
 
@@ -28,6 +32,8 @@ Story actions apply when the actor holds the role on **any** involved profile:
 | Change who tells it | teller's side only, to profiles they own/manage | ❌ |
 | Add a person while editing or restoring | teller's side or the writer only: profiles they own/manage, and the own page of someone they're connected with | ❌ |
 | Remove a mention while editing | ✅ | ❌ |
+| Add or take off photos while editing | ✅ | ❌ |
+| Open its photos | ✅ those of the versions they may see (below) | ❌ (a reader: only those it shows now) |
 | Delete (tombstone version) | ✅ | ❌ |
 | View history, restore a version | ✅ the versions they may see (below) | ❌ |
 | Permanent delete | ✅ after delete, 2 involved profiles only; at once or after 30 days (below) | ❌ |
@@ -47,9 +53,16 @@ Invariants:
 - Restoring a version is checked like an edit: its teller and mentions must be ones you could choose, or already in the current version.
 - Deleted stories come back without content; only history has it. They say who was in them to their people, not who told them, and give readers none of their people. Only a deleted memory still tells its own teller's side that it is theirs, so they can restore or erase it.
 - `seenBy` tells a story's people who can read it now. It names accounts only through pages the viewer can open; a page they can't open never says whether anyone has an account.
-- Labels end with the access they were set under. Viewers never see the full name of a profile they can't open.
+- Labels end with the access they were set under.
+- Names work like nicknames: everyone in or reading a story sees each person by their own name for them, or else by the page's name, also when they can't open that page. The story's words stay as written. An account that is closing shows as "Someone", or by the name its story saved. (Until 2026-12-26 this line said that nobody sees the full name of a profile they can't open. That has been untrue since 2026-11-26.)
+- A photo is checked every time it is opened, by the same rules as the story, version or page it is on, so losing access ends it at once. Nobody can make a link to a photo, list the files, or change or delete one. A photo belongs to one story or one page for good. Until it is saved with one, nobody can open it, not even whoever uploaded it.
+- A page's photo is shown only to people who can open that page. The old one is erased when it changes.
+- What someone asked Home not to bring up is theirs alone. Nobody else can see it, and it changes nobody's access.
+- A saved copy or a book is made on the phone from what the account can read at that moment, and holds nothing else. It can't be taken back. An account that is closing can't make one.
+- Changing your name (`set_my_name`) changes your own page's name only if the two were the same.
 - Exactly one owner per profile.
 - A story mentions at least one profile other than its teller.
 - Versions are append-only; only permanent delete removes them.
-- Transfer: the new owner gets ownership; the previous owner keeps no access unless re-granted.
-- Every access change and story lifecycle event is written to the audit log.
+- Transfer: the new owner gets ownership once they accept. The previous owner keeps no access, unless the offer said they stay on to help; the app's switch for that starts on, and whoever accepts is told first. The new owner can remove them. Either way they keep every story their own page is in.
+- An unfinished story is only on the phone it was written on. The server never has it.
+- Every access change and story lifecycle event is written to the audit log. Setting a label or a Home choice is not: they are private.

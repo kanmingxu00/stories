@@ -218,7 +218,7 @@ On the person page, for anyone but me, directly after the "What you call them" f
 4. Text: `Anyone who has the file can read it, so keep it somewhere safe.`
 5. Primary button `Make my copy` (`testID="make-copy"`)
 
-Photos ship in this round, so there is a third card line, on screen and in the file: `Photos. A person's book has them.` (There is no save button on a photo.)
+Photos ship in this round, so there is a third card line, on screen and in the file: `Photos. A person's book has them, if you look after that person.` (There is no save button on a photo.) *(Corrected 2026-12-26. Someone who only reads a story can't make that person's book, so the shorter line was untrue for them. The screen as built also says: `It can include stories shared with you. A saved copy can't be taken back.`)*
 
 | State | Screen |
 |---|---|
