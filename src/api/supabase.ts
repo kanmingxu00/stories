@@ -109,6 +109,7 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
         p_claim_offer: claimOfferId ?? null,
       }),
     waiting: () => call('waiting'),
+    setMyName: (name) => callInTime('set_my_name', { p_name: name }),
 
     listProfiles: () => call('list_profiles'),
     getProfile: (id) => call('get_profile', { p_profile: id }),
@@ -190,6 +191,11 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     },
     cancelPurge: (id) => call('cancel_purge', { p_story: id }),
     dismissStoryNotice: (id) => call('dismiss_story_notice', { p_story: id }),
+    // In time: Home shows nothing in their place while it waits.
+    homeQuiet: () => callInTime('home_quiet'),
+    setHomeQuiet: (profileId, quiet) => call('set_home_quiet', { p_profile: profileId, p_quiet: quiet }),
+    dontBringBack: (storyId) => call('dont_bring_back', { p_story: storyId }),
+    storyFromThisMonth: (today) => callInTime('story_from_this_month', { p_today: today }),
     uploadPhoto: async ({ width, height, card, full }) => {
       const id = await callInTime<string>('start_photo', { p_width: width, p_height: height });
       await inTime(PHOTO_TIMEOUT_MS, async (signal) => {

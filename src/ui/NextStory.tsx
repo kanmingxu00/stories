@@ -6,21 +6,23 @@
 import { View } from 'react-native';
 
 import type { ProfileSummary, StoryPerson } from '@/api/contract';
-import { useProfiles } from '@/api/hooks';
+import { useHomeQuiet, useProfiles } from '@/api/hooks';
+import { isQuestionId, questionAbout, type QuestionId } from '@/domain/questions';
 import { Button, Card, EmptyState, Text } from '@/ui/components';
 import { FullNameQuestion } from '@/ui/FullNameQuestion';
 import { openWrite } from '@/ui/openWrite';
 
 /** Prompts the composer can show, by key, so a link can never put arbitrary text on screen. */
-export type PromptKey = 'starter';
+export type PromptKey = 'starter' | QuestionId;
 
 /** The starter question, naming the person when there is one (US-PROMPT-02). */
 export function starterPrompt(name: string | null): string {
   return name ? `What did ${name} teach you?` : 'What is one thing you remember about a parent or grandparent?';
 }
 
-/** The composer's prompt line for a link's `prompt` param, or nothing. */
+/** The composer's prompt line for a link's `prompt` param, or nothing. One of Home's questions needs a person. */
 export function promptText(key: string | undefined, name: string | null): string | undefined {
+  if (isQuestionId(key)) return name ? questionAbout(key, name) : undefined;
   return key === 'starter' ? starterPrompt(name) : undefined;
 }
 
@@ -51,9 +53,22 @@ export function SavedNote({ people }: { people: StoryPerson[] }) {
   );
 }
 
+/**
+ * Who Home doesn't bring up (US-RESURF-04): 'waiting' until that is known, and
+ * 'unknown' when it couldn't be: then nobody is named.
+ */
+export function useQuiet(): ReadonlySet<string> | 'waiting' | 'unknown' {
+  const { data, isError, fetchStatus } = useHomeQuiet();
+  // A list that couldn't be had again may be missing someone who died since.
+  if (isError) return 'unknown';
+  if (data) return new Set(data);
+  // Paused: no signal, so no answer is coming.
+  return fetchStatus === 'paused' ? 'unknown' : 'waiting';
+}
+
 /** Someone you look after, to name in a starter question. */
-function firstPerson(list: ProfileSummary[]): ProfileSummary | undefined {
-  return list.find((p) => !p.isSelf);
+function firstPerson(list: ProfileSummary[], quiet: ReadonlySet<string>): ProfileSummary | undefined {
+  return list.find((p) => !p.isSelf && !quiet.has(p.id));
 }
 
 /**
@@ -62,7 +77,11 @@ function firstPerson(list: ProfileSummary[]): ProfileSummary | undefined {
  */
 export function StarterQuestion({ compact = false }: { compact?: boolean } = {}) {
   const profiles = useProfiles();
-  const person = firstPerson(profiles.data ?? []);
+  const quiet = useQuiet();
+  const people = profiles.data ?? [];
+  // A name never appears and then goes away again.
+  if (quiet === 'waiting' && people.some((p) => !p.isSelf)) return null;
+  const person = typeof quiet === 'string' ? undefined : firstPerson(people, quiet);
   const name = person ? (person.label ?? person.name) : null;
   const button = (
     <Button
@@ -96,12 +115,13 @@ export function StarterQuestion({ compact = false }: { compact?: boolean } = {})
 /**
  * Who a populated Home suggests next (ACT-06): the person with the fewest
  * stories, so nobody is left out; ties keep the list's order (by name). The
- * number is only used to choose and is never shown (G3).
+ * number is only used to choose and is never shown (G3). Never someone Home
+ * doesn't bring up (US-RESURF-04).
  */
-export function nextPerson(list: ProfileSummary[]): ProfileSummary | undefined {
+export function nextPerson(list: ProfileSummary[], quiet: ReadonlySet<string> = new Set()): ProfileSummary | undefined {
   let best: ProfileSummary | undefined;
   for (const p of list) {
-    if (p.isSelf) continue;
+    if (p.isSelf || quiet.has(p.id)) continue;
     if (!best || p.storyCount < best.storyCount) best = p;
   }
   return best;
@@ -110,7 +130,8 @@ export function nextPerson(list: ProfileSummary[]): ProfileSummary | undefined {
 /** Populated Home: one quiet, named way into the next story. Nothing when there is nobody else yet. */
 export function NextStep() {
   const profiles = useProfiles();
-  const person = nextPerson(profiles.data ?? []);
+  const quiet = useQuiet();
+  const person = typeof quiet === 'string' ? undefined : nextPerson(profiles.data ?? [], quiet);
   if (!person) return null;
   const name = person.label ?? person.name;
   return (

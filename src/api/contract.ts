@@ -345,6 +345,8 @@ export interface StoriesApi {
   completeOnboarding(displayName: string, fullName?: string, claimOfferId?: string): Promise<Me>;
   /** Offers to me, requests waiting on me, and my own requests. Works before onboarding. */
   waiting(): Promise<Waiting>;
+  /** My name. My own page's name follows only while the two are the same. */
+  setMyName(name: string): Promise<Me>;
 
   listProfiles(): Promise<ProfileSummary[]>;
   getProfile(id: string): Promise<ProfileDetail>;
@@ -395,6 +397,14 @@ export interface StoriesApi {
   cancelPurge(id: string): Promise<void>;
   /** Put away the notice that a story is going (Waiting.goingStories). Changes nothing else. */
   dismissStoryNotice(id: string): Promise<void>;
+
+  /** People on my list my Home doesn't bring up: chosen by me, or because they died recently. Only I see this. */
+  homeQuiet(): Promise<string[]>;
+  setHomeQuiet(profileId: string, quiet: boolean): Promise<void>;
+  /** My Home doesn't bring this story up again. It changes nothing else, for anyone. */
+  dontBringBack(storyId: string): Promise<void>;
+  /** One story from this month in an earlier year, or null. today: this phone's date, YYYY-MM-DD. */
+  storyFromThisMonth(today: string): Promise<LiveStory | null>;
 
   /** Uploads one photo; nobody can see it until it is saved with a story or as a face. Returns its id. */
   uploadPhoto(files: PhotoFiles): Promise<string>;

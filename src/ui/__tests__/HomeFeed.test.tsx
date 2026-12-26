@@ -23,6 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/api/hooks', () => ({
   useStories: (...a: unknown[]) => mockUseStories(...a),
   useProfiles: () => ({ data: [] }),
+  useHomeQuiet: () => ({ data: [] }),
 }));
 
 jest.mock('@/ui/Waiting', () => ({ WaitingBanner: () => null }));

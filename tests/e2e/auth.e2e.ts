@@ -4,6 +4,7 @@ import type { Me } from '@/api/contract';
 
 import {
   addHelper,
+  draft,
   emailFor,
   kind,
   newSession,
@@ -15,6 +16,7 @@ import {
   signIn,
   signUp,
   sleep,
+  tok,
   type Session,
   type User,
 } from './support/stack';
@@ -241,8 +243,37 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await device.api.me()).toBeNull();
   });
   it.todo('US-AUTH-01 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget (was AUTH-13)');
-  it.todo('US-SELF-03 (gap): there is no way to change the account display name or email after onboarding (was AUTH-14)');
+  it.todo('US-AUTH-06 (gap): there is no way to change the account email after onboarding (was AUTH-14)');
   it.todo('US-SUCCESSION-06 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet (was AUTH-15)');
+});
+
+describe('SELF: changing my name', () => {
+  it('US-SELF-03: my new name shows to me and to others; my page follows only while the two are the same', async () => {
+    const ida = await signUp('Ida', 'naming'); // her page is "Ida Tester", so it keeps its name
+    const bo = await signUp('Bo', 'naming');
+    const gran = await ida.api.createProfile({ name: 'June Marsh', label: 'Gran' });
+    const owned = await bo.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
+    await addHelper(bo, owned, ida);
+    const story = await ida.api.createStory(draft(ida.selfId, `${tok('Gran', gran)} made plum jam.`, { title: 'Jam' }));
+    await ida.api.shareStory(story, bo.email);
+
+    expect(await ida.api.setMyName('  Ida Stone ')).toMatchObject({ id: ida.accountId, displayName: 'Ida Stone', selfProfileId: ida.selfId });
+    expect((await ida.api.me())?.displayName).toBe('Ida Stone');
+    expect((await bo.api.getStory(story)).createdByName).toBe('Ida Stone');
+    expect((await bo.api.getProfile(owned)).managers).toEqual([{ id: ida.accountId, displayName: 'Ida Stone' }]);
+    expect((await ida.api.getProfile(ida.selfId)).name).toBe('Ida Tester');
+
+    // Someone who gave one name when signing up has a page with the same one.
+    const cy = await signIn(emailFor('Cy', 'naming'));
+    const self = (await cy.api.completeOnboarding('Cy')).selfProfileId!;
+    await cy.api.setMyName('Cyrus');
+    expect((await cy.api.getProfile(self)).name).toBe('Cyrus');
+
+    expect(await refusal(ida.api.setMyName(' \n '))).toEqual({ kind: 'invalid', message: 'Add your name.' });
+    expect(await refusal(ida.api.setMyName('x'.repeat(81)))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
+    expect(await kind(signedOut().api.setMyName('Nobody'))).not.toBe('ok');
+    expect((await ida.api.me())?.displayName).toBe('Ida Stone');
+  });
 });
 
 describe('SELF: closing an account', () => {

@@ -4,6 +4,7 @@ import { ActivityIndicator } from 'react-native';
 import { keys, useProfile } from '@/api/hooks';
 import { Screen } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
+import { HomeQuiet } from '@/ui/HomeQuiet';
 import { ChangeFace, HandOver, NameAndNote, SettingsLeaveGuard, settingsTitle, WhatYouCallThem, WhoLooksAfter } from '@/ui/PageSettings';
 import { RememberControl } from '@/ui/Remembered';
 import { useRefresh } from '@/ui/useRefresh';
@@ -40,6 +41,7 @@ export default function PersonSettingsScreen() {
       <Screen title={settingsTitle(page)} onRefresh={() => Promise.all([profile.refetch(), refresh(keys.photo())])}>
         <WhatYouCallThem profile={page} />
         <ChangeFace profile={page} />
+        <HomeQuiet profile={page} />
         <NameAndNote profile={page} />
         <WhoLooksAfter profile={page} refetch={() => profile.refetch()} />
         <HandOver profile={page} />

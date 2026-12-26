@@ -248,7 +248,7 @@ function Writing({
           kept = await flush();
           const id = await createStory.mutateAsync({ ...story, saveKey: saveKey.current });
           await finish();
-          afterSave({ about: mentionedIds(story.body).filter((p) => p !== story.tellerProfileId), prompt: promptKey });
+          afterSave({ about: [story.tellerProfileId, ...mentionedIds(story.body)].filter((p) => p !== me.selfProfileId), prompt: promptKey });
           onSaved(id);
         } catch (e) {
           onFailed(e, kept);

@@ -41,6 +41,8 @@ jest.mock('@/api/hooks', () => {
   return {
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfile: () => ({ isPending: false, data: mockProfile.current, error: null }),
+    useHomeQuiet: () => ({ data: undefined }),
+    useSetHomeQuiet: () => ({ mutate: jest.fn(), isPending: false, error: null }),
     useProfiles: () => ({ data: mockProfiles.current, isPending: false, error: null, refetch: jest.fn() }),
     useStories: (args: unknown) => {
       mockStories(args);
