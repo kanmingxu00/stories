@@ -157,4 +157,7 @@ name: Coming back
       id: "copy-made"
     timeout: 20000
 - assertVisible: "Your copy was made\\. If you didn't save it, you can make it again\\."
+- assertVisible:
+    id: "copy-done"
+- assertVisible: "Make it again"
 - takeScreenshot: returning-06-copy-made
