@@ -6,6 +6,8 @@
 # Screenshots, video and a JUnit report land in e2e/artifacts/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# A Mac that falls asleep mid-run fails the flow for no reason of its own.
+caffeinate -i -w $$ &
 if curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1; then
   echo "Something is already running on port 8082, and it may not be this code. Stop it first."; exit 1
 fi
