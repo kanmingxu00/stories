@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Share } from 'react-native';
 
-import type { LiveStory } from '@/api/contract';
+import { ApiError, type LiveStory } from '@/api/contract';
 import InviteScreen from '@/app/invite/[token]';
-import StoryScreen from '@/app/story/[id]/index';
-import { acceptPendingInvite, peekPendingInvite, rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
+import ShareScreen from '@/app/story/[id]/share';
+import { acceptPendingInvite, forgetPendingInvite, peekPendingInvite, rememberInvite } from '@/auth/pendingInvite';
 
 // ACT-01, ACT-02: a story reaches someone without an account through a single-story invite link.
 
@@ -20,6 +20,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: (...args: unknown[]) => mockReplace(...args) },
+  Stack: { Screen: (p: { options: { headerRight?: () => unknown } }) => p.options.headerRight?.() ?? null },
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -46,6 +47,7 @@ jest.mock('@/api/hooks', () => {
     useAcceptStoryInvite: () => ({ mutateAsync: (token: string) => mockAccept(token), isPending: false }),
     useDeleteStory: idle,
     usePurgeStory: idle,
+    useCancelPurge: idle,
     useRestoreVersion: idle,
     useUnshareStory: idle,
   };
@@ -55,7 +57,7 @@ jest.mock('@/ui/story', () => {
   const { Text } = jest.requireActual('react-native');
   return {
     ...jest.requireActual('@/ui/story'),
-    StoryMeta: () => null,
+    StoryTeller: () => null,
     MentionText: ({ body }: { body: string }) => <Text>{body}</Text>,
   };
 });
@@ -82,6 +84,7 @@ function mockStory(): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: true,
     lookedAfterBy: [],
   };
@@ -93,22 +96,22 @@ beforeEach(async () => {
   mockReplace.mockReset();
   mockCreate.mockReset().mockResolvedValue({ token: TOKEN, code: 'K7QM-3XTP' });
   mockAccept.mockReset();
-  await takePendingInvite();
+  await forgetPendingInvite();
 });
 
-describe('Invite with a link', () => {
+describe('Send a link', () => {
   it('US-INVITE-01 makes a link and opens the share sheet with no story text in the message', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     mockParams.current = { id: 's1' };
-    await render(<StoryScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Invite with a link' }));
+    await render(<ShareScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Send a link' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(mockCreate).toHaveBeenCalledWith('s1');
     const { message } = share.mock.calls[0][0] as { message: string };
     // ACT-R4-01: also how to get in without the app, with the code to type.
     expect(message).toBe(
       `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
-        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
+        'If not, get Stories, tap "Someone sent me a code", and type: K7QM-3XTP.',
     );
     expect(message).not.toContain('kite');
     expect(message).not.toContain('Dad');
@@ -139,7 +142,7 @@ describe('the invite route', () => {
   it('US-INVITE-07 a used link says so plainly, naming no story', async () => {
     mockSession.current = { status: 'ready' };
     mockParams.current = { token: TOKEN };
-    mockAccept.mockRejectedValue(new Error('This invite link has expired or was already used.'));
+    mockAccept.mockRejectedValue(new ApiError('invalid', 'This invite link has expired or was already used.'));
     await render(<InviteScreen />);
     expect(await screen.findByText('This invite link has expired or was already used.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Go to Home' })).toBeTruthy();

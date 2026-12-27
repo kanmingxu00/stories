@@ -4,15 +4,15 @@ import { join } from 'path';
 import { Alert } from 'react-native';
 
 import type { ProfileDetail } from '@/api/contract';
-import YouScreen from '@/app/(tabs)/you';
-import PersonScreen from '@/app/person/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 
 const mockGrant = jest.fn();
 const mockCancel = jest.fn();
 const mockTransfer = jest.fn();
 
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() },
+  usePreventRemove: () => jest.fn(),
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'dad' }),
 }));
@@ -31,6 +31,8 @@ jest.mock('@/api/hooks', () => {
   const idle = () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), error: null, isPending: false });
   return {
     useProfile: () => ({ isPending: false, data: mockDad, error: null, refetch: jest.fn() }),
+    useHomeQuiet: () => ({ data: undefined }),
+    useSetHomeQuiet: () => ({ mutate: jest.fn(), isPending: false, error: null }),
     useProfiles: () => ({ data: [], isPending: false, refetch: jest.fn() }),
     useStories: () => ({ data: { pages: [{ items: [] }] }, hasNextPage: false, fetchNextPage: jest.fn(), refetch: jest.fn() }),
     useGrantManager: () => ({ mutateAsync: (args: unknown) => mockGrant(args) }),
@@ -63,7 +65,7 @@ beforeEach(() => {
 
 describe('JOY-14 who looks after Dad, in warm words', () => {
   it('says who looks after and who helps, never Owner:/Manager:', async () => {
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText('You look after this page')).toBeOnTheScreen();
     expect(screen.getByText('Sam Rivera helps look after it')).toBeOnTheScreen();
     expect(screen.queryByText(/Owner|Manager|managers/)).toBeNull();
@@ -78,7 +80,7 @@ describe('JOY-14 who looks after Dad, in warm words', () => {
       managers: [{ id: 'acc-alex', displayName: 'Alex Rivera' }],
       pendingHelpers: [],
     };
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText('Sam Rivera looks after this page')).toBeOnTheScreen();
     expect(screen.getByText('You help look after it')).toBeOnTheScreen();
   });
@@ -107,17 +109,17 @@ describe('JOY-14 who looks after Dad, in warm words', () => {
 
 describe('FN-12 adding a helper and handing over are offers', () => {
   it('US-MANAGE-08 shows who was asked to help, with Cancel ask', async () => {
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByText('Asked priya@example.com to help · waiting for them to say yes')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel ask, priya@example.com' }));
     expect(mockCancel).toHaveBeenCalledWith({ offerId: 'h1', profileId: 'dad' });
   });
 
   it('US-CLAIM-06 handing over to a helper asks first, and the page stays open', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockTransfer.mockResolvedValue(undefined);
-    await render(<PersonScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Hand over' }));
+    await render(<PersonSettingsScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Hand over to Sam Rivera' }));
     const [title, body, buttons] = alert.mock.calls[0];
     expect(title).toBe("Hand over Walter Rivera's page to Sam Rivera?");
     expect(body).toMatch(/Nothing changes until Sam Rivera says yes/);
@@ -125,13 +127,5 @@ describe('FN-12 adding a helper and handing over are offers', () => {
     await yes.onPress!();
     expect(mockTransfer).toHaveBeenCalledWith({ profileId: 'dad', target: { accountId: 'acc-sam' } });
     alert.mockRestore();
-  });
-});
-
-describe('JOY-04 leaving', () => {
-  it('US-SELF-07 You offers a quiet Close my account, and no longer says it is not built', async () => {
-    await render(<YouScreen />);
-    expect(screen.getByRole('button', { name: 'Close my account' })).toBeOnTheScreen();
-    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
   });
 });

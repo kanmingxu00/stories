@@ -4,12 +4,14 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 
 import { useApis } from './ApiProvider';
-import type { ListStoriesParams, OfferKind, RequestKind, Story, StoryDraft } from './contract';
+import type { ListStoriesParams, MyRequest, OfferKind, Page, PhotoFiles, PhotoSize, RequestKind, Story, StoryDraft } from './contract';
 
 /**
  * Data hooks. Query keys are hierarchical so mutations can invalidate just
@@ -25,6 +27,12 @@ export const keys = {
   history: (id: string) => ['history', id] as const,
   audience: (id: string) => ['audience', id] as const,
   waiting: ['waiting'] as const,
+  /** Who my Home doesn't bring up. */
+  homeQuiet: ['home-quiet'] as const,
+  /** The older story Home may show. With no day, any day's. Under ['stories'], so story changes refresh it. */
+  thisMonth: (today?: string) => (today ? (['stories', 'this-month', today] as const) : (['stories', 'this-month'] as const)),
+  /** How to open a photo (src/photos/usePhotoUrl.ts). With no id, every photo: pull to refresh and "Try again". */
+  photo: (id?: string, size?: PhotoSize) => (id ? (['photo', id, size] as const) : (['photo'] as const)),
   /** A person's whole book (person/[id]/book). With no id, every book. */
   book: (id?: string) => (id ? (['book', id] as const) : (['book'] as const)),
 };
@@ -54,16 +62,24 @@ export function useStories(params: Omit<ListStoriesParams, 'cursor'>) {
   });
 }
 
-/** Server story search. Shorter than 2 characters never calls the server. Lives under ['stories'], so story changes refresh it. */
-export function useSearchStories(query: string) {
+/** Server story search, a page at a time. Shorter than 2 characters never calls the server. Lives under ['stories'], so story changes refresh it. */
+export function useSearchStoriesPage(query: string) {
   const { api } = useApis();
   const q = query.trim();
-  return useQuery({
-    queryKey: [...keys.stories(), 'search', q] as const,
-    queryFn: () => api.searchStories(q),
+  return useInfiniteQuery({
+    queryKey: [...keys.stories(), 'search-page', q] as const,
+    queryFn: ({ pageParam }) => api.searchStoriesPage(q, pageParam),
+    initialPageParam: null as ListStoriesParams['cursor'],
+    getNextPageParam: (last) => last.nextCursor,
     enabled: q.length >= 2,
     placeholderData: keepPreviousData,
   });
+}
+
+/** People in stories I can read whom I don't look after. Under ['stories'], so story changes refresh it. */
+export function usePeopleInMyStories(enabled = true) {
+  const { api } = useApis();
+  return useQuery({ queryKey: [...keys.stories(), 'people'] as const, queryFn: () => api.peopleInMyStories(), enabled });
 }
 
 export function useStory(id: string) {
@@ -78,12 +94,23 @@ export function useStoryHistory(id: string) {
 
 function useInvalidating<TArgs, TResult>(
   fn: (args: TArgs) => Promise<TResult>,
-  touched: (args: TArgs, client: QueryClient) => QueryKey[],
+  touched: (args: TArgs, client: QueryClient, result: TResult) => QueryKey[],
+  /**
+   * What must be fresh before the change counts as done; everything touched
+   * unless given. A save on a weak connection is done when the server says so,
+   * not when every open list has reloaded (REL-6).
+   */
+  waitFor?: (args: TArgs) => QueryKey[],
 ) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (_result, args) => Promise.all(touched(args, client).map((queryKey) => client.invalidateQueries({ queryKey }))),
+    onSuccess: async (result, args) => {
+      const all = touched(args, client, result).map((queryKey) => client.invalidateQueries({ queryKey }));
+      if (!waitFor) await Promise.all(all);
+      // Joins the reload just started instead of starting it over.
+      else await Promise.all(waitFor(args).map((queryKey) => client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })));
+    },
   });
 }
 
@@ -104,6 +131,43 @@ const storyKeys = (id?: string): QueryKey[] =>
     ? [keys.stories(), keys.story(id), keys.history(id), keys.profiles, keys.book()]
     : [keys.stories(), keys.profiles, keys.book()];
 
+/**
+ * Without one story, whatever it holds: pages of cards, one card, or a list of
+ * memories, people or a book's stories. Undefined when the story isn't in it: nothing to change.
+ */
+function withoutStory(data: unknown, id: string): unknown {
+  const its = (x: { id?: string; storyId?: string } | null | undefined) => x?.id === id || x?.storyId === id;
+  if (Array.isArray(data)) return data.some(its) ? data.filter((x) => !its(x)) : undefined;
+  const pages = (data as InfiniteData<Page<Story>> | undefined)?.pages;
+  if (!pages) return its(data as Story | null) ? null : undefined;
+  if (!pages.some((p) => p.items.some(its))) return undefined;
+  return { ...(data as object), pages: pages.map((p) => ({ ...p, items: p.items.filter((s) => !its(s)) })) };
+}
+
+/**
+ * The server refused something I read because of who I am to it. When that is
+ * a story, its card leaves every list already loaded, at once, and so do its
+ * old versions, links and memories: with no signal a reload would leave them
+ * there (US-AUD-04). What else ended with it only the server knows, so the
+ * lists are asked for again too. When it is only a part of a story (its
+ * history, its links), the story itself is asked about first.
+ */
+export function letGoOf(client: QueryClient, [what, id, part]: QueryKey): void {
+  const again = (queryKey: QueryKey) => void client.invalidateQueries({ queryKey });
+  if (what === 'profile') return [keys.stories(), keys.book()].forEach(again);
+  if (what === 'story' && part === undefined) {
+    const isList = ([k, , p]: QueryKey) => k === 'stories' || k === 'book' || (k === 'story' && p === 'memories');
+    client.setQueriesData({ predicate: ({ queryKey }) => isList(queryKey) }, (data: unknown) => withoutStory(data, id as string));
+    // Only parts that still show something, so a part refused in turn is not asked for over and over.
+    const isPart = ([k, of, p]: QueryKey) => of === id && (k === 'history' || k === 'audience' || (k === 'story' && p !== undefined));
+    void client.resetQueries({ predicate: ({ queryKey, state }) => state.data !== undefined && isPart(queryKey) });
+    return storyKeys().forEach(again);
+  }
+  // With nothing of the story left, it was refused first.
+  const story = keys.story(id as string);
+  if ((what === 'story' || what === 'history' || what === 'audience') && client.getQueryData(story) !== undefined) void client.refetchQueries({ queryKey: story, exact: true });
+}
+
 // Profile changes can rename people inside stories, and so inside books, too.
 const profileKeys = (id?: string): QueryKey[] =>
   id ? [keys.profiles, keys.profile(id), keys.stories(), ['story'], keys.book()] : [keys.profiles];
@@ -114,6 +178,7 @@ export function useCreateStory() {
   return useInvalidating(
     (draft: StoryDraft) => api.createStory(draft),
     (draft) => (draft.replyTo ? [...storyKeys(), keys.story(draft.replyTo)] : storyKeys()),
+    () => [],
   );
 }
 
@@ -122,6 +187,8 @@ export function useEditStory() {
   return useInvalidating(
     ({ id, draft }: { id: string; draft: StoryDraft }) => api.editStory(id, draft),
     ({ id }, client) => memoryStoryKeys(id, client),
+    // The page underneath shows the new words when the sheet closes.
+    ({ id }) => [keys.story(id)],
   );
 }
 
@@ -142,11 +209,25 @@ export function usePurgeStory() {
   const { api } = useApis();
   return useInvalidating(
     (id: string) => api.purgeStory(id),
-    (id, client) => {
+    (id, client, result) => {
+      // Still there for 30 days: the page, its history and what's waiting show it.
+      if (result?.erasesAt) return [...memoryStoryKeys(id, client), keys.waiting];
       const s = client.getQueryData<Story>(keys.story(id));
       return s?.isMemory && s.replyTo ? [...storyKeys(), keys.story(s.replyTo)] : storyKeys();
     },
   );
+}
+
+/** Stop a permanent delete I started, while it waits. */
+export function useCancelPurge() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.cancelPurge(id), (id, client) => [...memoryStoryKeys(id, client), keys.waiting]);
+}
+
+/** Put away "Sam is erasing …" (Waiting.goingStories). */
+export function useDismissStoryNotice() {
+  const { api } = useApis();
+  return useInvalidating((id: string) => api.dismissStoryNotice(id), () => [keys.waiting]);
 }
 
 export function useCreateProfile() {
@@ -157,8 +238,23 @@ export function useCreateProfile() {
 export function useUpdateProfile() {
   const { api } = useApis();
   return useInvalidating(
-    ({ id, name, bio }: { id: string; name: string; bio: string }) => api.updateProfile(id, { name, bio }),
+    ({ id, ...changed }: { id: string; name?: string; bio?: string; bioWas?: string }) => api.updateProfile(id, changed),
     ({ id }) => profileKeys(id),
+  );
+}
+
+/** One photo at a time, before the story or face that uses it. Changes nothing anyone sees, so nothing is refreshed. */
+export function useUploadPhoto() {
+  const { api } = useApis();
+  return useMutation({ mutationFn: (files: PhotoFiles) => api.uploadPhoto(files) });
+}
+
+/** Set, change or (null) remove a page's photo. It shows in lists and stories too. */
+export function useSetFace() {
+  const { api } = useApis();
+  return useInvalidating(
+    ({ profileId, photoId }: { profileId: string; photoId: string | null }) => api.setFace(profileId, photoId),
+    ({ profileId }) => profileKeys(profileId),
   );
 }
 
@@ -240,11 +336,33 @@ export function useCancelOffer() {
 }
 
 // Accepting can change which profiles and stories I see, and who I am.
-const everything = (): QueryKey[] => [keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book(), keys.me];
+const everything = (): QueryKey[] => [
+  keys.waiting, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book(), keys.me, keys.homeQuiet,
+];
 
 export function useRespondOffer() {
   const { api } = useApis();
   return useInvalidating(({ offerId, accept }: { offerId: string; accept: boolean }) => api.respondOffer(offerId, accept), everything);
+}
+
+/**
+ * When what's waiting shows that one of my requests was just approved, I can
+ * suddenly open a page and its stories, so refresh everything once (REL-12).
+ * Used in one place (SessionProvider). It only watches: the screens that show
+ * what's waiting do the asking.
+ */
+export function useRefreshWhenApproved(enabled: boolean) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  const { data } = useQuery({ queryKey: keys.waiting, queryFn: () => api.waiting(), enabled: false });
+  const requests = enabled ? data?.myRequests : undefined;
+  const before = useRef<MyRequest[] | undefined>(undefined);
+  useEffect(() => {
+    const was = before.current;
+    before.current = requests;
+    const approved = requests?.some((r) => r.status === 'approved' && was?.some((w) => w.id === r.id && w.status === 'pending'));
+    if (approved) everything().forEach((queryKey) => void client.invalidateQueries({ queryKey }));
+  }, [requests, client]);
 }
 
 export function useRequestProfile() {
@@ -269,13 +387,22 @@ export function useRespondRequest() {
   );
 }
 
-/** Owner only: mark someone as passed away, or take the marker off. Names and lists change with it. */
+/**
+ * Owner only: mark someone as passed away, or take the marker off. Names and
+ * lists change with it. Home is quiet about a recent death unless
+ * told otherwise (US-RESURF-04), so they are on that list at once, by the
+ * server's own rule; its answer then puts right an earlier choice.
+ */
 export function useSetRemembered() {
   const { api } = useApis();
   return useInvalidating(
     ({ profileId, remembered, year }: { profileId: string; remembered: boolean; year?: number | null }) =>
       api.setRemembered(profileId, remembered, year),
-    ({ profileId }) => [...profileKeys(profileId), ['remembered', profileId]],
+    ({ profileId, remembered, year }, client) => {
+      if (remembered && (year ?? Infinity) >= new Date().getFullYear() - 1)
+        client.setQueryData<string[]>(keys.homeQuiet, (ids) => ids && [...ids.filter((id) => id !== profileId), profileId]);
+      return [...profileKeys(profileId), ['remembered', profileId], keys.homeQuiet, keys.waiting];
+    },
   );
 }
 
@@ -376,5 +503,69 @@ export function useErasePage() {
   return useInvalidating(
     (profileId: string) => api.erasePage(profileId),
     () => [accountClosureKey, keys.me, keys.profiles, ['profile'], keys.stories(), ['story'], keys.book()],
+  );
+}
+
+/** Who my Home doesn't bring up (US-RESURF-04): page ids. */
+export function useHomeQuiet() {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.homeQuiet, queryFn: () => api.homeQuiet() });
+}
+
+/**
+ * One story from this month in an earlier year, or null (US-RESURF-01). An
+ * extra: it is tried once, so a failure doesn't hold up what shows instead.
+ */
+export function useStoryFromThisMonth(today: string, enabled: boolean) {
+  const { api } = useApis();
+  return useQuery({ queryKey: keys.thisMonth(today), queryFn: () => api.storyFromThisMonth(today), enabled, retry: false });
+}
+
+/**
+ * Whether my Home brings someone up. `beforeRefresh` runs once the server has
+ * said yes and before anything reloads: the card marks the month done there,
+ * or the server's next pick would flash up in the same place. The person is
+ * already on the quiet list by then, so no question names them meanwhile.
+ * The feed doesn't change, so it isn't reloaded.
+ */
+export function useSetHomeQuiet(beforeRefresh?: () => Promise<unknown>) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ profileId, quiet }: { profileId: string; quiet: boolean }) => api.setHomeQuiet(profileId, quiet),
+    onSuccess: async (_, { profileId, quiet }) => {
+      // An answer from before the change must not put it back.
+      await client.cancelQueries({ queryKey: keys.homeQuiet });
+      client.setQueryData<string[]>(keys.homeQuiet, (ids) => ids && [...ids.filter((id) => id !== profileId), ...(quiet ? [profileId] : [])]);
+      await beforeRefresh?.();
+      void client.invalidateQueries({ queryKey: keys.homeQuiet });
+      void client.invalidateQueries({ queryKey: keys.thisMonth() });
+    },
+  });
+}
+
+/** My Home doesn't bring this story up again. `beforeRefresh`: as for useSetHomeQuiet. */
+export function useDontBringBack(beforeRefresh?: () => Promise<unknown>) {
+  const { api } = useApis();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (storyId: string) => api.dontBringBack(storyId),
+    onSuccess: async () => {
+      await beforeRefresh?.();
+      void client.invalidateQueries({ queryKey: keys.thisMonth() });
+    },
+  });
+}
+
+/** Change my name (US-SELF-03). It shows at once; everywhere else that says it reloads behind it. */
+export function useSetMyName() {
+  const { api } = useApis();
+  return useInvalidating(
+    (name: string) => api.setMyName(name),
+    (_name, client, me) => {
+      client.setQueryData(keys.me, me);
+      return [keys.me, ...profileKeys(), ['profile'], keys.stories(), ['story'], ['history'], keys.book(), keys.waiting, ['connections']];
+    },
+    () => [],
   );
 }

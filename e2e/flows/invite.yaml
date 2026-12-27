@@ -7,7 +7,7 @@
 #   mention her; she sees "About you" on Home, reads it, keeps it off her page
 #   and puts it back.
 # US-INVITE-01 (ACT-R4-01): another new account types the short code under
-#   "Have a code?" before the name step and lands on the story too.
+#   "Someone sent me a code" before the name step and lands on the story too.
 # Needs the seeded fictional Rivera stack (supabase/seed.sql) plus two invites
 # made by e2e/scripts/make-invite.sh on Alex's "Fishing at the lake"; run with
 #   ./e2e/scripts/flow.sh e2e/flows/invite.yaml
@@ -33,8 +33,17 @@ name: Invite link and code
     env:
       ID: email
 - inputText: ${NEW_EMAIL}
-- tapOn:
-    id: "send-code"
+# Return sends it. At large text the button is under the keyboard, and Maestro
+# may tap it just as the keyboard comes back.
+- pressKey: Enter
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Email me a code"
+    commands:
+      - tapOn:
+          id: "send-code"
+          optional: true
 - extendedWaitUntil:
     visible: "We sent a 6-digit code.*"
     timeout: 15000
@@ -60,13 +69,18 @@ name: Invite link and code
 - extendedWaitUntil:
     visible: "Fishing at the lake"
     timeout: 20000
+- assertVisible: "Alex.* shared this with you\\."
+# A reader can't share or change it, so there is nothing in the top bar.
+- assertNotVisible:
+    id: "story-more"
+- assertNotVisible:
+    id: "story-share"
 - scrollUntilVisible:
-    element: "Shared with you"
+    element:
+      id: "add-memory"
     visibilityPercentage: 30
     timeout: 60000
     centerElement: true
-- assertVisible:
-    id: "add-memory"
 - takeScreenshot: invite-02-landed-on-story
 - runFlow:
     file: common/tab.yaml
@@ -86,27 +100,33 @@ name: Invite link and code
 - runFlow:
     file: common/focus.yaml
     env:
-      ID: story-title
-- inputText: "The swim"
-- runFlow:
-    file: common/focus.yaml
-    env:
       ID: story-body
+# People you're connected with are chosen in the list, which says what that lets them do.
 - inputText: "@Pri"
+- runFlow: common/bar_ready.yaml
+- tapOn:
+    id: "mention-more"
 - extendedWaitUntil:
     visible:
       id: "mention-connections-label"
     timeout: 10000
-- tapOn: "Priya( .*)?"
-- inputText: " swam all the way across the lake."
+- assertVisible: "Priya\\. You're connected\\. They'll be able to read this story and change it\\."
+- tapOn: "Priya\\. You're connected.*"
 - extendedWaitUntil:
-    visible: "About:"
+    visible:
+      id: "about-selected-0"
     timeout: 10000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "swam all the way across the lake."
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The swim"
 - runFlow: common/dismiss_composer_keyboard.yaml
-- scrollUntilVisible:
-    element:
-      id: "submit-story"
-    centerElement: true
 - tapOn:
     id: "submit-story"
 - extendedWaitUntil:
@@ -195,9 +215,35 @@ name: Invite link and code
 - extendedWaitUntil:
     visible: "Fishing at the lake"
     timeout: 20000
-- scrollUntilVisible:
-    element: "Shared with you"
-    visibilityPercentage: 30
-    timeout: 60000
-    centerElement: true
+- assertVisible: "Alex.* shared this with you\\."
+# A reader can't share or change it, so there is nothing in the top bar.
+- assertNotVisible:
+    id: "story-more"
+- assertNotVisible:
+    id: "story-share"
 - takeScreenshot: invite-05-code-landed-on-story
+
+# US-AUD-08: "Remove from my stories" asks first; Cancel keeps it, Remove takes it away.
+- scrollUntilVisible:
+    element:
+      id: "leave-story"
+    centerElement: true
+- tapOn:
+    id: "leave-story"
+- extendedWaitUntil:
+    visible: "Remove this story\\?"
+    timeout: 10000
+- tapOn: "Cancel"
+- assertVisible:
+    id: "leave-story"
+- tapOn:
+    id: "leave-story"
+- extendedWaitUntil:
+    visible: "Remove this story\\?"
+    timeout: 10000
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible:
+      id: "starter-question"
+    timeout: 15000
+- assertNotVisible: "Story: Fishing at the lake\\..*"

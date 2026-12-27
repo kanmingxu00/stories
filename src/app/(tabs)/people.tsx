@@ -1,17 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
-import type { ProfileSummary, Story } from '@/api/contract';
-import { useProfiles, useSearchStories } from '@/api/hooks';
-import { listAudience } from '@/domain/audience';
+import type { Story } from '@/api/contract';
+import { keys, useProfiles, useSearchStoriesPage } from '@/api/hooks';
 import { toPlainText } from '@/domain/mentions';
-import { Avatar } from '@/ui/Avatar';
-import { Button, Card, EmptyState, Screen, SectionHeader, Text } from '@/ui/components';
+import { Button, EmptyState, LineInput, Screen, SectionHeader, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
-import { rememberedLine } from '@/ui/Remembered';
+import { PeopleSection, PersonRow } from '@/ui/PersonRow';
 import { StoryCard } from '@/ui/story';
-import { radius, space, type, useTheme } from '@/ui/theme';
+import { radius, space, useTheme } from '@/ui/theme';
+import { useRefresh } from '@/ui/useRefresh';
 
 /**
  * The Search tab (RD-03). The route stays /people so links keep working.
@@ -29,41 +28,6 @@ function useDebounced(value: string, ms: number): string {
     return () => clearTimeout(timer);
   }, [value, ms]);
   return settled;
-}
-
-function PersonRow({ profile }: { profile: ProfileSummary }) {
-  const title = profile.isSelf ? 'You' : (profile.label ?? profile.name);
-  const named = profile.label || profile.isSelf ? profile.name : null;
-  const remembered = rememberedLine(profile);
-  const subtitle = named && remembered ? `${named} · ${remembered}` : (named ?? remembered);
-  return (
-    // The label carries everything the row shows, since it replaces the children for VoiceOver (US-A11Y-02).
-    <Card onPress={() => router.push(`/person/${profile.id}`)} accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <Avatar name={profile.name} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading">{title}</Text>
-          {subtitle ? (
-            <Text variant="caption" muted>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-      </View>
-    </Card>
-  );
-}
-
-function PeopleSection({ title, people }: { title: string; people: ProfileSummary[] }) {
-  if (people.length === 0) return null;
-  return (
-    <View style={{ gap: space.sm }}>
-      <SectionHeader title={title} />
-      {people.map((p) => (
-        <PersonRow key={p.id} profile={p} />
-      ))}
-    </View>
-  );
 }
 
 /** Roughly what a card's four body lines hold; a match past this is out of sight on the card. */
@@ -108,45 +72,71 @@ function MatchExcerpt({ story, query }: { story: Story; query: string }) {
 }
 
 /**
+ * Matching stories, a page at a time, ending as every list does (REL-11).
  * `settled` is false while the debounce waits, so "No stories match" never shows for an older query.
- * The query lives in the screen, so pull to refresh can refetch it too (FN-R4-09).
+ * `refetchRef` lets the screen's pull to refresh reach this search too (FN-R4-09).
  */
 function StoryResults({
   query,
   settled,
-  stories,
+  refetchRef,
 }: {
   query: string;
   settled: boolean;
-  stories: ReturnType<typeof useSearchStories>;
+  refetchRef: RefObject<(() => Promise<unknown>) | null>;
 }) {
-  const items = stories.data ?? [];
-  // Said once, as on Home; readers are only told "Shared with you" (VC-R4-04).
-  const canChangeAny = items.some((s) => s.access !== 'reader');
+  const stories = useSearchStoriesPage(query);
+  const items = stories.data?.pages.flatMap((p) => p.items) ?? [];
+  // While the results are still those of the words before, there is nothing more to load for these ones.
+  const current = settled && !!stories.data && !stories.isPlaceholderData;
+  const run = stories.refetch;
+  useEffect(() => {
+    refetchRef.current = query.length >= 2 ? () => run() : null;
+    return () => {
+      refetchRef.current = null;
+    };
+  }, [query, run, refetchRef]);
   return (
     <View style={{ gap: space.sm }}>
       <SectionHeader title="Stories" />
-      {canChangeAny ? (
-        <Text testID="list-audience" variant="ui" muted>
-          {listAudience}
-        </Text>
-      ) : null}
       {stories.error && !stories.data ? <LoadError what="stories" onRetry={() => stories.refetch()} /> : null}
       {!stories.data && !stories.error ? <ActivityIndicator accessibilityLabel="Looking for stories" /> : null}
-      {settled && stories.data && !stories.isPlaceholderData && items.length === 0 ? (
-        <Text muted>No stories match “{query}”.</Text>
-      ) : null}
+      {current && items.length === 0 ? <Text muted>No stories match “{query}”.</Text> : null}
       {items.map((s) => (
         <View key={s.id} style={{ gap: space.xs }}>
           <StoryCard story={s} />
           <MatchExcerpt story={s} query={query} />
         </View>
       ))}
+      {current && items.length > 0 ? <ResultsEnd stories={stories} /> : null}
     </View>
   );
 }
 
+/** The end of the results, in the words StoryList uses: more to load, a page that failed, or no more. */
+function ResultsEnd({ stories }: { stories: ReturnType<typeof useSearchStoriesPage> }) {
+  if (stories.hasNextPage && stories.isFetchNextPageError && !stories.isFetchingNextPage) {
+    return <LoadError what="more stories" onRetry={() => stories.fetchNextPage()} />;
+  }
+  if (stories.hasNextPage) {
+    return (
+      <Button
+        kind="secondary"
+        label={stories.isFetchingNextPage ? 'Loading…' : 'Load more'}
+        disabled={stories.isFetchingNextPage}
+        onPress={() => stories.fetchNextPage()}
+      />
+    );
+  }
+  return (
+    <Text variant="caption" muted style={{ textAlign: 'center' }}>
+      That&apos;s every story for now.
+    </Text>
+  );
+}
+
 export default function SearchScreen() {
+  const refresh = useRefresh();
   const t = useTheme();
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   const wantsFocus = focus === '1';
@@ -156,7 +146,7 @@ export default function SearchScreen() {
   const typed = query.trim();
   const q = typed.toLowerCase();
   const storyQuery = useDebounced(typed, SEARCH_DELAY_MS);
-  const stories = useSearchStories(storyQuery);
+  const refetchStories = useRef<(() => Promise<unknown>) | null>(null);
   const searchingStories = typed.length >= 2;
 
   // Home's search button opens this tab with ?focus=1. The tab may already be
@@ -174,10 +164,8 @@ export default function SearchScreen() {
     <Screen
       tab
       title="Search"
-      onRefresh={() =>
-        Promise.all([profiles.refetch(), searchingStories && storyQuery.length >= 2 ? stories.refetch() : null])
-      }>
-      <TextInput
+      onRefresh={() => Promise.all([profiles.refetch(), refetchStories.current?.(), refresh(keys.photo())])}>
+      <LineInput
         ref={field}
         testID="search-field"
         value={query}
@@ -185,12 +173,10 @@ export default function SearchScreen() {
         autoFocus={wantsFocus}
         placeholder="Search people and stories"
         accessibilityLabel="Search people and stories"
-        placeholderTextColor={t.textMuted}
         returnKeyType="search"
         autoCorrect={false}
         clearButtonMode="while-editing"
         style={[
-          type.ui,
           {
             minHeight: 44,
             borderWidth: 1,
@@ -215,7 +201,7 @@ export default function SearchScreen() {
               <PersonRow key={p.id} profile={p} />
             ))}
           </View>
-          {searchingStories ? <StoryResults query={storyQuery} settled={storyQuery === typed} stories={stories} /> : null}
+          {searchingStories ? <StoryResults query={storyQuery} settled={storyQuery === typed} refetchRef={refetchStories} /> : null}
         </>
       ) : (
         <>

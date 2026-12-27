@@ -1,3 +1,5 @@
+import { audienceRows, mayHaveOtherHelpers } from '@/domain/audience';
+
 import { addHelper, draft, kind, refusal, signedOut, signUp, tok, type User, visibleTitles } from './support/stack';
 
 /**
@@ -159,6 +161,46 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     expect((await alex.api.getStory(whistle)).sharedByName).toBeNull();
   });
 
+  it('US-AUD-07: everyone named in seenBy can read the story, and everyone who can read it is named or covered', async () => {
+    const cast = [alex, sam, ray, june];
+    for (const story of [fishing, picnic, whistle]) {
+      const canRead: User[] = [];
+      for (const u of cast) if ((await kind(u.api.getStory(story))) === 'ok') canRead.push(u);
+      for (const viewer of cast) {
+        if (!canRead.includes(viewer)) continue;
+        const { access, seenBy } = await viewer.api.getStory(story);
+        if (access === 'reader') {
+          expect(seenBy).toBeNull();
+          continue;
+        }
+        if (!seenBy) throw new Error('seenBy is missing');
+        // Accounts by the name they chose; their own pages by their full name. A 'page' says nothing about an account.
+        const named = [
+          ...seenBy.people.map((p) => cast.find((u) => u.name === p.name)),
+          ...seenBy.others.filter((o) => o.kind !== 'page').map((o) => cast.find((u) => u.fullName === o.name)),
+        ];
+        for (const u of named) expect(canRead).toContain(u);
+
+        // What the sheet shows: its rows, then the people it is shared with.
+        const rows = audienceRows(seenBy).map((r) => r.name);
+        const shared = (await viewer.api.storyAudience(story)).map((m) => m.displayName);
+        const covered = mayHaveOtherHelpers(seenBy) || shared.length > 0 || rows.some((r) => r.includes('whoever looks after'));
+        const missing = canRead.filter((u) => u !== viewer && ![u.name, u.fullName].some((n) => [...rows, ...shared].includes(n)));
+        if (!covered) expect(missing.map((u) => u.name)).toEqual([]);
+        // Alex can open every page in these, so nobody is left to a general sentence.
+        if (viewer === alex) expect(missing.map((u) => u.name)).toEqual([]);
+      }
+    }
+  });
+
+  it('US-HOME-04: the feed card carries the same audience as the story', async () => {
+    for (const u of [alex, sam, ray, june]) {
+      const { items } = await u.api.listStories({ sort: 'created', direction: 'desc', limit: 50 });
+      expect(items.length).toBeGreaterThan(0);
+      for (const card of items) expect(card.seenBy).toEqual((await u.api.getStory(card.id)).seenBy);
+    }
+  });
+
   it('US-DELETE-01: the delete warning is true: everyone who could see it sees it was deleted; anyone looking after someone in it can bring it back', async () => {
     // "The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted."
     await alex.api.shareStory(fishing, june.email);
@@ -178,6 +220,102 @@ describe('AUD, DELETE: the story screen tells the truth about its audience', () 
     }
     await ray.api.restoreVersion(picnic, (await ray.api.getStory(picnic)).currentVersionId);
     expect((await alex.api.getStory(picnic)).isDeleted).toBe(false);
+  });
+});
+
+/**
+ * Area AUD / CLAIM / VERSION: sharing follows the person (SEC-2, SEC-3, SEC-4).
+ * Alex keeps a page for his dad, which Hana helps look after. Sue shares a
+ * story about Bea with Walter; nobody else in the family knows about it.
+ * Then Walter says Alex's page is his.
+ */
+describe('AUD, CLAIM, VERSION: what is shared with someone stays with them', () => {
+  let alex: User;
+  let hana: User;
+  let sue: User;
+  let walter: User;
+  let dad: string;
+  let bea: string;
+  let lantern: string; // told by Sue, about Bea; shared with Walter
+  let barn: string; // Walter's memory of it
+
+  beforeAll(async () => {
+    alex = await signUp('Alex', 'follows');
+    hana = await signUp('Hana', 'follows');
+    sue = await signUp('Sue', 'follows');
+    walter = await signUp('Walter', 'follows');
+    dad = await alex.api.createProfile({ name: 'Dad', label: 'Dad' });
+    await addHelper(alex, dad, hana);
+    bea = await sue.api.createProfile({ name: 'Bea Marsh', label: 'Auntie' });
+    lantern = await sue.api.createStory(draft(sue.selfId, `${tok('Auntie', bea)} hid the lantern.`, { title: 'The lantern' }));
+    await sue.api.shareStory(lantern, walter.email);
+    barn = await walter.api.createStory({ ...draft(walter.selfId, 'I found it in the barn.', { title: 'In the barn' }), replyTo: lantern });
+  });
+
+  it('US-CLAIM-07 (SEC-3): saying "That’s me" shows none of the page’s helpers what was shared with me before', async () => {
+    const offer = await alex.api.offerProfile(dad, walter.email, 'claim', true);
+    await walter.api.respondOffer(offer.id, true);
+    expect((await walter.api.me())?.selfProfileId).toBe(dad);
+
+    expect(await walter.api.getStory(lantern)).toMatchObject({ access: 'reader', sharedByName: 'Sue' });
+    expect(await visibleTitles(walter.api)).toContain('The lantern');
+    for (const helper of [alex, hana]) {
+      expect((await helper.api.getProfile(dad)).role).toBe('manager');
+      expect(await kind(helper.api.getStory(lantern))).toBe('not_found');
+      expect(await kind(helper.api.getStory(barn))).toBe('not_found');
+      expect(await visibleTitles(helper.api)).not.toContain('The lantern');
+      expect(await helper.api.searchStories('lantern')).toEqual([]);
+      expect(await kind(helper.api.unshareStory(lantern, dad))).toBe('not_found');
+    }
+    // His memory still has the people it had.
+    expect((await sue.api.getStory(barn)).body).toBe('I found it in the barn.');
+
+    // Nor what he adds to it from the page they help with.
+    const loft = await walter.api.createStory({ ...draft(dad, 'It is in the loft now.', { title: 'In the loft' }), replyTo: lantern });
+    expect((await walter.api.getStory(loft)).body).toBe('It is in the loft now.');
+    expect((await sue.api.getStory(loft)).body).toBe('It is in the loft now.');
+    for (const helper of [alex, hana]) {
+      expect(await kind(helper.api.getStory(loft))).toBe('not_found');
+      expect(await visibleTitles(helper.api, dad)).not.toContain('In the loft');
+      expect(await helper.api.searchStories('loft')).toEqual([]);
+      expect(await kind(helper.api.deleteStory(loft))).toBe('not_found');
+    }
+  });
+
+  it('US-CLAIM-07 (NEW-3): a page called only what its keeper calls them takes the person’s own name', async () => {
+    expect((await walter.api.getProfile(dad)).name).toBe(walter.fullName);
+    expect(await alex.api.getProfile(dad)).toMatchObject({ name: walter.fullName, label: 'Dad' });
+  });
+
+  it('US-AUD-08 (SEC-4): after that, one "stop sharing" really ends it', async () => {
+    expect((await sue.api.storyAudience(lantern)).map((a) => a.profileId)).toEqual([dad]);
+    await sue.api.unshareStory(lantern, dad);
+    expect(await sue.api.storyAudience(lantern)).toEqual([]);
+    expect(await kind(walter.api.getStory(lantern))).toBe('not_found');
+    expect(await visibleTitles(walter.api)).not.toContain('The lantern');
+  });
+
+  it('US-VERSION-05 / US-VERSION-12 (SEC-2): someone in a story keeps its people but can’t add any, by edit or restore; the teller’s side can', async () => {
+    const refused = { kind: 'forbidden', message: 'Only whoever tells this story can add someone new to it.' };
+    const porch = (extra = '') => draft(alex.selfId, `${tok('Dad', dad)}${extra} fixed the porch.`, { title: 'Porch' });
+    const ivy = await hana.api.createProfile({ name: 'Ivy Rivera', label: 'Ivy' });
+    await addHelper(hana, ivy, alex);
+    const withIvy = porch(` and ${tok('Ivy', ivy)}`);
+    const id = await alex.api.createStory(withIvy);
+    await alex.api.editStory(id, porch());
+    const [, first] = await alex.api.storyHistory(id);
+
+    // Hana is in it through Dad's page. Neither a page she owns nor her own may come in.
+    expect(await refusal(hana.api.editStory(id, withIvy))).toEqual(refused);
+    expect(await refusal(hana.api.editStory(id, porch(` and ${tok('me', hana.selfId)}`)))).toEqual(refused);
+    expect(await refusal(hana.api.restoreVersion(id, first.id))).toEqual(refused);
+    expect((await alex.api.getStory(id)).versionCount).toBe(2);
+
+    await hana.api.editStory(id, draft(alex.selfId, `${tok('Dad', dad)} fixed the porch twice.`, { title: 'Porch' }));
+    await alex.api.restoreVersion(id, first.id);
+    // Taking a mention out is still open to anyone in it.
+    await hana.api.editStory(id, porch());
+    expect((await alex.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([alex.selfId, dad].sort());
   });
 });
 

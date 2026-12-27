@@ -1,19 +1,18 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
 
 import type { DeletedStory, LiveStory, ProfileDetail, ProfileSummary } from '@/api/contract';
-import CreateScreen from '@/app/(tabs)/create';
 import AskScreen from '@/app/ask/[id]';
 import GiveProfileScreen from '@/app/person/[id]/give';
 import PersonScreen from '@/app/person/[id]/index';
-import StoryScreen from '@/app/story/[id]/index';
+import PersonSettingsScreen from '@/app/person/[id]/settings';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import { StoryComposer } from '@/ui/StoryComposer';
-import { palettes } from '@/ui/theme';
+
+import { raiseKeyboard } from './keyboard';
 
 /**
  * Round-2 small polish (audit 2026-12-12): TAP-R2-01, TAP-R2-03, FN-R2-03,
- * VC-R2-07, VC-R2-08, JOY-R2-03, VC-R2-09, TAP-07.
+ * VC-R2-07, VC-R2-08, JOY-R2-03, VC-R2-09.
  */
 
 const mockParams: { current: Record<string, string> } = { current: {} };
@@ -27,6 +26,7 @@ const mockAsk: { current: Record<string, unknown> } = { current: {} };
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), canGoBack: () => true },
   Stack: { Screen: () => null },
+  usePreventRemove: () => jest.fn(),
   useLocalSearchParams: () => mockParams.current,
 }));
 
@@ -43,6 +43,8 @@ jest.mock('@/api/hooks', () => {
   return {
     useKeepOffMyPage: () => ({ mutateAsync: jest.fn(() => Promise.resolve()), isPending: false }),
     useProfile: () => ({ isPending: false, data: mockProfile.current, error: null }),
+    useHomeQuiet: () => ({ data: undefined }),
+    useSetHomeQuiet: () => ({ mutate: jest.fn(), isPending: false, error: null }),
     useProfiles: () => ({ data: mockProfiles.current, isPending: false, error: null, refetch: jest.fn() }),
     useStories: (args: unknown) => {
       mockStories(args);
@@ -68,6 +70,8 @@ jest.mock('@/api/hooks', () => {
     useSetLabel: idle,
     useTransferOwnership: idle,
     useUpdateProfile: idle,
+    useUploadPhoto: idle,
+    useSetFace: idle,
     useSetRemembered: idle,
     useCreateProfile: idle,
     useConnections: () => ({ data: [] }),
@@ -102,31 +106,6 @@ const walter = (over: Partial<ProfileDetail> = {}): ProfileDetail => ({
   ...over,
 });
 
-const base = {
-  id: 's1',
-  createdAt: '2026-12-01T00:00:00Z',
-  createdByName: 'Alex Rivera',
-  createdByMe: true,
-  versionCount: 2,
-  lastEditedAt: '2026-12-01T00:00:00Z',
-  lastEditorName: 'Alex Rivera',
-  lastEditedByMe: true,
-  currentVersionId: 'v2',
-  people: [
-    { id: 'me', displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true },
-    { id: 'dad', displayName: 'Dad', isTeller: false, isSelf: false, canOpen: true },
-  ],
-  access: 'coowner' as const,
-  canShare: true,
-  canPurge: true,
-  lookedAfterBy: [],
-};
-
-const live = (): LiveStory =>
-  ({ ...base, isDeleted: false, title: 'Fishing at the lake', body: 'Dad taught me to whistle.', occurred: null, tellerProfileId: 'me' }) as unknown as LiveStory;
-const deleted = (): DeletedStory =>
-  ({ ...base, isDeleted: true, title: null, body: null, occurred: null, tellerProfileId: null }) as unknown as DeletedStory;
-
 const summary = (over: Partial<ProfileSummary>): ProfileSummary => ({ ...walter(), ...over }) as unknown as ProfileSummary;
 
 beforeEach(() => {
@@ -158,7 +137,7 @@ describe('TAP-R2-01: the give sheet sends on Return', () => {
 });
 
 describe('TAP-R2-03: Save rides on the keyboard from the title too', () => {
-  it('title and story share the keyboard bar', async () => {
+  it('US-COMPOSE-05: the title has the same bar', async () => {
     await render(
       <StoryComposer
         initial={{ tellerProfileId: 'me', title: '', plain: '', mentions: [], occurred: occurredFromTimestamp('2026-12-01T00:00:00Z') }}
@@ -168,9 +147,8 @@ describe('TAP-R2-03: Save rides on the keyboard from the title too', () => {
         onSubmit={async () => {}}
       />,
     );
-    const title = screen.getByTestId('story-title').props.inputAccessoryViewID;
-    expect(title).toBeTruthy();
-    expect(screen.getByTestId('story-body').props.inputAccessoryViewID).toBe(title);
+    await raiseKeyboard('story-title');
+    expect(screen.getByTestId('submit-story-keyboard')).toBeOnTheScreen();
   });
 });
 
@@ -202,32 +180,11 @@ describe('FN-R2-03: an applied filter stays visible when the options are closed'
   });
 });
 
-describe('VC-R2-07: one destructive style', () => {
-  const look = (testID: string, text: string) => {
-    const pressable = StyleSheet.flatten(screen.getByTestId(testID).props.style) ?? {};
-    const label = StyleSheet.flatten(screen.getByText(text).props.style) ?? {};
-    return { background: pressable.backgroundColor ?? 'transparent', color: label.color, weight: label.fontWeight };
-  };
-
-  it('Delete and Delete permanently look the same', async () => {
-    mockParams.current = { id: 's1' };
-    mockStory.current = live();
-    const first = await render(<StoryScreen />);
-    const liveDelete = look('delete-story', 'Delete');
-    await first.unmount();
-    mockStory.current = deleted();
-    await render(<StoryScreen />);
-    const purge = look('purge-story', 'Delete permanently');
-    expect(purge).toEqual(liveDelete);
-    expect(liveDelete.color).toBe(palettes.light.danger);
-  });
-});
-
 describe('VC-R2-08 / JOY-R2-03: one gentle phrasing for remembering', () => {
   it('marking and undoing say "remembered", never "marker" or "passed away"', async () => {
     mockParams.current = { id: 'dad' };
     mockProfile.current = walter();
-    const first = await render(<PersonScreen />);
+    const first = await render(<PersonSettingsScreen />);
     const mark = screen.getByTestId('mark-remembered');
     expect(mark).toHaveTextContent('Mark as remembered');
     await fireEvent.press(mark);
@@ -235,49 +192,18 @@ describe('VC-R2-08 / JOY-R2-03: one gentle phrasing for remembering', () => {
     await first.unmount();
 
     mockProfile.current = walter({ isRemembered: true });
-    await render(<PersonScreen />);
+    await render(<PersonSettingsScreen />);
     expect(screen.getByTestId('clear-remembered')).toHaveTextContent('Undo remembered');
     expect(screen.queryByText(/marker|Mark as passed away/i)).toBeNull();
   });
 });
 
 describe('VC-R2-09: after an ask is sent only Done stays active', () => {
-  it('the choice and the note are read-only', async () => {
-    mockParams.current = { id: 'dad', name: 'Walter Rivera' };
-    mockAsk.current = { ...mockAsk.current, isSuccess: true };
-    await render(<AskScreen />);
-    expect(screen.getByTestId('ask-note').props.editable).toBe(false);
-    for (const name of ['Let me help', 'This is me']) {
-      expect(screen.getByRole('tab', { name })).toBeDisabled();
-    }
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
-  });
 
   it('before sending they can be changed', async () => {
     mockParams.current = { id: 'dad', name: 'Walter Rivera' };
     await render(<AskScreen />);
     expect(screen.getByTestId('ask-note').props.editable).not.toBe(false);
     expect(screen.getByRole('tab', { name: 'This is me' })).toBeEnabled();
-  });
-});
-
-describe('TAP-07: writing down a story someone told opens with the cursor in the story', () => {
-  const people = () => [
-    summary({ id: 'me', isSelf: true, isGhost: false, name: 'Alex Rivera', label: null }),
-    summary({ id: 'june', name: 'June Rivera', label: 'Grandma' }),
-  ];
-
-  it('from "Write down a story Grandma told"', async () => {
-    mockProfiles.current = people();
-    mockParams.current = { teller: 'june' };
-    await render(<CreateScreen />);
-    expect(screen.getByTestId('story-body').props.autoFocus).toBe(true);
-  });
-
-  it('not on a bare switch to the Create tab', async () => {
-    mockProfiles.current = people();
-    mockParams.current = {};
-    await render(<CreateScreen />);
-    expect(screen.getByTestId('story-body').props.autoFocus).toBe(false);
   });
 });

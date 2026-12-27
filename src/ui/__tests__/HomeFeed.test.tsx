@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
 import HomeScreen from '@/app/(tabs)/index';
@@ -22,6 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/api/hooks', () => ({
   useStories: (...a: unknown[]) => mockUseStories(...a),
   useProfiles: () => ({ data: [] }),
+  useHomeQuiet: () => ({ data: [] }),
 }));
 
 jest.mock('@/ui/Waiting', () => ({ WaitingBanner: () => null }));
@@ -52,6 +54,7 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: true,
     ...over,
   };
@@ -95,6 +98,15 @@ describe('RD-01: Home is one feed, newest first', () => {
     expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
     fireEvent.press(search);
     expect(mockNavigate).toHaveBeenCalledWith({ pathname: '/people', params: { focus: '1' } });
+  });
+
+  it('US-HOME-01: the button is a 44 pt circle beside the title, and the subtitle is gone', async () => {
+    await render(<HomeScreen />);
+    const style = StyleSheet.flatten(screen.getByTestId('home-search').props.style);
+    expect(style).toMatchObject({ width: 44, height: 44, borderRadius: 22 });
+    // On the title's row, so it doesn't push the first story down.
+    expect(within(screen.getByRole('header', { name: 'Stories' }).parent!).getByTestId('home-search')).toBeTruthy();
+    expect(screen.queryByText('Memories of the people in your life.')).toBeNull();
   });
 
   it('keeps the story cards in the feed', async () => {
@@ -144,7 +156,7 @@ describe('RD-02: a feed card reads like a post', () => {
   });
 
   it('keeps its VoiceOver name, and the avatar is hidden from VoiceOver', async () => {
-    const s = story({ access: 'reader', canShare: false });
+    const s = story({ access: 'reader', canShare: false, canChange: false });
     await render(<StoryCard story={s} />);
     const card = screen.getByRole('button', { name: /^Story: Saturday biscuits\./ });
     expect(card.props.accessibilityLabel).toBe(storyCardLabel(s));

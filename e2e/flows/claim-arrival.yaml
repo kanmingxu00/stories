@@ -20,6 +20,8 @@ name: Claim arrival
     env:
       TAB: Search
 - tapOn: "Dad(, .*)?"
+- tapOn:
+    id: "person-settings"
 - scrollUntilVisible:
     element:
       id: "give-profile"

@@ -18,6 +18,15 @@ export type Me = {
   closesAfter?: string | null;
 };
 
+/** One of a story's photos (US-MEDIA-01). `caption` is also what VoiceOver says (US-MEDIA-04). */
+export type Photo = { id: string; caption: string; width: number; height: number };
+/** card: for the feed, a page and the book. full: for full screen; a face has none. */
+export type PhotoSize = 'card' | 'full';
+/** Files ready to upload: JPEG, no metadata (src/photos/prepare.ts). full: null for a face. */
+export type PhotoFiles = { width: number; height: number; card: ArrayBuffer; full: ArrayBuffer | null };
+/** What to ask for, and with which headers, to open a photo's file. The headers are the account's own sign-in: never share or store them. */
+export type PhotoRequest = { uri: string; headers: Record<string, string> };
+
 export type ProfileSummary = {
   id: string;
   name: string;
@@ -32,6 +41,8 @@ export type ProfileSummary = {
   isRemembered?: boolean;
   /** The year they died, if the owner gave one. */
   passedYear?: number | null;
+  /** The page's photo (US-SELF-04): a photo id for photoRequest. */
+  face?: string | null;
 };
 
 export type AccountRef = { id: string; displayName: string };
@@ -83,6 +94,10 @@ export type IncomingOffer = {
   expiresAt: string;
   /** "This is you" only: my own profile already has stories, so saying yes isn't possible yet (merging is not built). */
   selfHasStories?: boolean;
+  /** The page's name is only what the sender calls them ("Dad"), not a name anyone gave the page. */
+  nameIsNickname?: boolean;
+  /** The page has a note already, so the one on my page now can't come with me. */
+  pageHasNote?: boolean;
 };
 
 /** claim: "this is me"; manage: "let me help look after them". */
@@ -108,7 +123,15 @@ export type MyRequest = {
   /** 'closed': closed without an answer; the server never says why. */
   closedReason?: 'closed' | null;
 };
-export type Waiting = { offers: IncomingOffer[]; requests: IncomingRequest[]; myRequests: MyRequest[] };
+/** A story someone is erasing in 30 days, told to the others who look after a person in it. */
+export type GoingStory = { storyId: string; title: string; about: string; byName: string; erasesAt: string };
+export type Waiting = {
+  offers: IncomingOffer[];
+  requests: IncomingRequest[];
+  myRequests: MyRequest[];
+  /** Until dismissed (dismissStoryNotice). Missing on an older server. */
+  goingStories?: GoingStory[];
+};
 
 export type StoryPerson = {
   id: string;
@@ -116,6 +139,19 @@ export type StoryPerson = {
   isTeller: boolean;
   isSelf: boolean;
   canOpen: boolean;
+  /** Their page's photo. Missing when there is none, or the viewer can't open that page. */
+  face?: string | null;
+};
+
+/** Who can read a story now, as far as the viewer may know (spec-reading 2.1). */
+export type SeenBy = {
+  /**
+   * Accounts that own or help with a page in it the viewer can open. helpsYou:
+   * also looks after the viewer's own page, which `pages` leaves out.
+   */
+  people: { name: string; pages: string[]; helpsYou: boolean; readOnly: boolean }[];
+  /** Pages the viewer can't open. 'page' never says whether anyone has an account. */
+  others: { name: string; kind: 'listed' | 'shared' | 'person' | 'page' }[];
 };
 
 type StoryBase = {
@@ -130,10 +166,16 @@ type StoryBase = {
   /** Latest content version; what "Restore" brings back. */
   currentVersionId: string;
   people: StoryPerson[];
+  /** In the order they are shown. Empty while the story is deleted. */
+  photos?: Photo[];
   /** coowner: owns or manages someone in it (can change it). reader: it was shared with them. */
   access: 'coowner' | 'reader';
+  /** A reader who only looks after the page it was shared with: whose page that is. Null when it was shared with them. */
+  sharedWithName?: string | null;
   /** The teller's side may share it with more people. */
   canShare: boolean;
+  /** May edit, delete and restore it. For a memory, only its writer's side. */
+  canChange: boolean;
   canPurge: boolean;
   /**
    * Only from getStory. Names of others who own or manage someone in the story,
@@ -149,7 +191,22 @@ type StoryBase = {
   /** For a memory: the original story it was added to, when the viewer can open it; otherwise null. */
   replyTo?: string | null;
   /** The writer's own profile is the teller (US-HOME-07); false: someone else wrote it down. */
-  writerIsTeller?: boolean;
+  writerIsTeller?: boolean | null;
+  /** Who can read this now, as far as the viewer may know. Null for readers and deleted stories; missing on an older server. */
+  seenBy?: SeenBy | null;
+  /**
+   * Deleted stories, for someone who may change it: why it can't be erased.
+   * 'people': too many people in it; 'remembered': someone in it has died.
+   */
+  purgeBlocked?: 'people' | 'remembered' | null;
+  /** Erasing it would take 30 days: someone else looks after a person in it. */
+  purgeWaits?: boolean;
+  /** Set while a permanent delete is waiting: when it will be erased. Null for readers. */
+  erasesAt?: string | null;
+  /** The viewer started that permanent delete, so only they can stop it. */
+  erasesByMe?: boolean;
+  /** Who started it, for the people it waits for; null otherwise. */
+  erasesByName?: string | null;
 };
 
 export type LiveStory = StoryBase & {
@@ -186,13 +243,14 @@ export type StoryVersion = {
   tellerName: string | null;
   tellerIsMe: boolean;
   restoredFromNumber: number | null;
+  photos?: Photo[];
 };
 
 /** Someone a story is shared with (a reader). */
 export type AudienceMember = { profileId: string; displayName: string; addedAt: string };
 
 export type StorySort = 'created' | 'occurred';
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 export type Cursor = { k: string | number; id: string };
 export type Page<T> = { items: T[]; nextCursor: Cursor | null };
 
@@ -218,7 +276,24 @@ export type StoryDraft = {
    * people, whatever it mentions, and it can't be shared further (server rule).
    */
   replyTo?: string;
+  /**
+   * One per draft, kept across tries: saving again with the same key returns
+   * the story already made instead of a second one (US-OFFLINE-06).
+   */
+  saveKey?: string;
+  /**
+   * At most 4, in order, from uploadPhoto or already in this story. Left out:
+   * an edit, or another try of a save, leaves the photos as they are. []: none.
+   */
+  photos?: { id: string; caption: string }[];
 };
+
+/**
+ * Someone in stories I can read whom I don't look after and am not connected
+ * with. No page id (A5, 2026-11-25): only the names I already see, the newest
+ * such story, and who told it.
+ */
+export type KnownPerson = { names: string[]; storyId: string; toldBy: string };
 
 /** Someone I'm connected with through an accepted invite link (decision B3). */
 export type Connection = { accountId: string; displayName: string; selfProfileId: string | null; connectedAt: string };
@@ -226,7 +301,7 @@ export type Connection = { accountId: string; displayName: string; selfProfileId
 /** An invite link that still works (US-INVITE-06). The token is never returned: only its hash is kept. */
 export type OpenInvite = { id: string; createdAt: string; expiresAt: string; createdByName: string | null };
 /** Someone who joined with a link in the last 30 days. */
-export type InviteJoin = { acceptedByName: string; acceptedAt: string };
+type InviteJoin = { acceptedByName: string; acceptedAt: string };
 export type StoryInvites = { open: OpenInvite[]; joined: InviteJoin[] };
 /** A page I own that nobody else helps look after. */
 export type PageNeedingHome = { profileId: string; name: string; isSelf: boolean; offerPending: boolean };
@@ -236,7 +311,7 @@ export type AccountClosure = { needsHome: PageNeedingHome[] };
 export type ApiErrorKind = 'unauthenticated' | 'forbidden' | 'invalid' | 'not_found' | 'network' | 'unknown' | 'closing';
 
 /** A new invite: the link token and the code to type, each given once. */
-export type MadeInvite = { token: string; code: string };
+type MadeInvite = { token: string; code: string };
 
 export class ApiError extends Error {
   constructor(
@@ -252,23 +327,41 @@ export interface AuthApi {
   /** Email a 6-digit code. Creates the login on first use. */
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
+  /**
+   * Always works, signal or not: the phone forgets the session even if the
+   * server can't be told (REL-5). Rejects only when the phone can't remove it.
+   */
   signOut(): Promise<void>;
-  /** Current session's user id, or null when signed out. */
+  /**
+   * Current session's user id, or null when signed out. Rejects with a
+   * 'network' ApiError when there is a session but it couldn't be refreshed:
+   * that person is not signed out (REL-5). Calling again tries again.
+   */
   currentUserId(): Promise<string | null>;
+  /**
+   * null means signed out, or that the server refused the session. A session
+   * that only couldn't be refreshed is never reported as null.
+   */
   onChange(listener: (userId: string | null) => void): () => void;
 }
 
 export interface StoriesApi {
   me(): Promise<Me | null>;
-  /** With claimOfferId, the offered profile becomes this account's own. */
+  /** With claimOfferId, the offered profile becomes this account's own; with fullName too, that page is renamed. */
   completeOnboarding(displayName: string, fullName?: string, claimOfferId?: string): Promise<Me>;
   /** Offers to me, requests waiting on me, and my own requests. Works before onboarding. */
   waiting(): Promise<Waiting>;
+  /** My name. My own page's name follows only while the two are the same. */
+  setMyName(name: string): Promise<Me>;
 
   listProfiles(): Promise<ProfileSummary[]>;
   getProfile(id: string): Promise<ProfileDetail>;
   createProfile(input: { name: string; label?: string; bio?: string }): Promise<string>;
-  updateProfile(id: string, input: { name: string; bio: string }): Promise<void>;
+  /**
+   * What is left out stays as it is on the server. `bioWas`: the note the writer
+   * started from; refused if somebody else has changed it since.
+   */
+  updateProfile(id: string, input: { name?: string; bio?: string; bioWas?: string }): Promise<void>;
   setLabel(id: string, label: string): Promise<void>;
   /** Owner only: mark someone as passed away (year optional), or take the marker off. */
   setRemembered(profileId: string, remembered: boolean, year?: number | null): Promise<void>;
@@ -295,13 +388,44 @@ export interface StoriesApi {
    * Under 2 characters returns nothing.
    */
   searchStories(query: string): Promise<Story[]>;
+  /** The same search, a page at a time. */
+  searchStoriesPage(query: string, cursor?: Cursor | null): Promise<Page<Story>>;
+  /** People in stories I can read whom I don't look after and am not connected with. */
+  peopleInMyStories(): Promise<KnownPerson[]>;
   getStory(id: string): Promise<Story>;
   storyHistory(id: string): Promise<StoryVersion[]>;
   createStory(draft: StoryDraft): Promise<string>;
   editStory(id: string, draft: StoryDraft): Promise<void>;
   deleteStory(id: string): Promise<void>;
   restoreVersion(storyId: string, versionId: string): Promise<void>;
-  purgeStory(id: string): Promise<void>;
+  /**
+   * Erase a deleted story for good. erasesAt is null when it is gone now, or
+   * the day it will be erased when someone else looks after a person in it.
+   */
+  purgeStory(id: string): Promise<{ erasesAt: string | null }>;
+  /** Stop a permanent delete I started, while it waits. */
+  cancelPurge(id: string): Promise<void>;
+  /** Put away the notice that a story is going (Waiting.goingStories). Changes nothing else. */
+  dismissStoryNotice(id: string): Promise<void>;
+
+  /** People on my list my Home doesn't bring up: chosen by me, or because they died recently. Only I see this. */
+  homeQuiet(): Promise<string[]>;
+  setHomeQuiet(profileId: string, quiet: boolean): Promise<void>;
+  /** My Home doesn't bring this story up again. It changes nothing else, for anyone. */
+  dontBringBack(storyId: string): Promise<void>;
+  /** One story from this month in an earlier year, or null. today: this phone's date, YYYY-MM-DD. */
+  storyFromThisMonth(today: string): Promise<LiveStory | null>;
+
+  /** Uploads one photo; nobody can see it until it is saved with a story or as a face. Returns its id. */
+  uploadPhoto(files: PhotoFiles): Promise<string>;
+  /**
+   * How to open a photo's file, good for at least a minute. The server decides
+   * when the file is asked for, every time: it refuses a photo you can't open
+   * exactly like one that never existed.
+   */
+  photoRequest(id: string, size: PhotoSize): Promise<PhotoRequest>;
+  /** Owner or helper: the page's photo. null removes it. The old one is erased. */
+  setFace(profileId: string, photoId: string | null): Promise<void>;
 
   /** Share with the person who uses this email; they can read it, not change it. */
   shareStory(storyId: string, email: string): Promise<void>;

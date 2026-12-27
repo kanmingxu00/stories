@@ -1,17 +1,22 @@
+import { randomUUID } from 'node:crypto';
+
 import type { Me } from '@/api/contract';
 
 import {
   addHelper,
+  draft,
   emailFor,
   kind,
   newSession,
   nobody,
+  NEWEST_FIRST,
   refusal,
   requestCode,
   signedOut,
   signIn,
   signUp,
   sleep,
+  tok,
   type Session,
   type User,
 } from './support/stack';
@@ -167,6 +172,68 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     }
   });
 
+  // The app has no password screen; these two go round it, straight to Auth (SEC-1).
+  it('US-AUTH-01: signing up with a password proves nothing about the address and gives no usable session', async () => {
+    const email = emailFor('Pass', 'auth');
+    const password = randomUUID();
+    const dad = await resident.api.createProfile({ name: 'Walter Marsh' });
+    const offer = await resident.api.offerProfile(dad, email, 'claim', true);
+
+    const stranger = newSession();
+    const { data } = await stranger.client.auth.signUp({ email, password });
+    expect(data.session).toBeNull();
+    await stranger.client.auth.signInWithPassword({ email, password });
+    expect(await stranger.auth.currentUserId()).toBeNull();
+    expect(await kind(stranger.api.waiting())).not.toBe('ok');
+    expect(await kind(stranger.api.completeOnboarding('Stranger', undefined, offer.id))).not.toBe('ok');
+    expect(await kind(stranger.api.respondOffer(offer.id, false))).not.toBe('ok');
+    expect(await resident.api.getProfile(dad)).toMatchObject({ role: 'owner', pendingOffer: { id: offer.id } });
+  });
+
+  it('US-AUTH-01: a password set before the address was confirmed opens nothing once its owner signs in with a code', async () => {
+    const email = emailFor('Early', 'auth');
+    const password = randomUUID();
+    const stranger = newSession();
+    await stranger.client.auth.signUp({ email, password });
+
+    const owner = await signIn(email); // requestCode waits out the one-code-a-second limit
+    const mine = await owner.api.completeOnboarding('Early');
+    // A code session is still one after its token is refreshed.
+    expect((await owner.client.auth.refreshSession()).error).toBeNull();
+    expect(await owner.api.me()).toEqual(mine);
+    expect(await owner.api.listProfiles()).toHaveLength(1);
+
+    // Auth may or may not still take that password; either way it opens nothing here.
+    await stranger.client.auth.signInWithPassword({ email, password });
+    expect(await stranger.api.me().catch(() => null)).toBeNull();
+    for (const call of [
+      () => stranger.api.listProfiles(),
+      () => stranger.api.listStories(NEWEST_FIRST),
+      () => stranger.api.completeOnboarding('Early'),
+      () => stranger.api.cancelAccountClosure(),
+    ]) {
+      expect(['forbidden', 'unauthenticated']).toContain(await kind(call()));
+    }
+
+    // A password Auth certainly takes, so this session is real and only our own rule refuses it.
+    const known = randomUUID();
+    expect((await owner.client.auth.updateUser({ password: known })).error).toBeNull();
+    const byPassword = newSession();
+    const { data, error } = await byPassword.client.auth.signInWithPassword({ email, password: known });
+    expect(error).toBeNull();
+    expect(data.session).toBeTruthy();
+    expect(await byPassword.auth.currentUserId()).toBe(mine.id);
+    expect(await byPassword.api.me()).toBeNull();
+    for (const call of [
+      () => byPassword.api.listProfiles(),
+      () => byPassword.api.waiting(),
+      () => byPassword.api.completeOnboarding('Early'),
+      () => byPassword.api.cancelAccountClosure(),
+    ]) {
+      expect(await refusal(call())).toEqual({ kind: 'forbidden', message: 'Sign in with the code from your email.' });
+    }
+  });
+
   // Gaps in what is built today.
   it('US-AUTH-02: onboarding refuses names that are too long or only blank lines, as "invalid" (was AUTH-12)', async () => {
     const device = await signIn(emailFor('Longname', 'auth'));
@@ -176,8 +243,37 @@ describe('AUTH: sign-up, onboarding and sign-in', () => {
     expect(await device.api.me()).toBeNull();
   });
   it.todo('US-AUTH-01 (gap): requesting codes too fast shows the "Too many attempts" message — not exercised here because it would burn the shared sign-in budget (was AUTH-13)');
-  it.todo('US-SELF-03 (gap): there is no way to change the account display name or email after onboarding (was AUTH-14)');
+  it.todo('US-AUTH-06 (gap): there is no way to change the account email after onboarding (was AUTH-14)');
   it.todo('US-SUCCESSION-06 (gap): deleting a login cascades its access grants away and can leave profiles with no owner; no API or rule for account deletion yet (was AUTH-15)');
+});
+
+describe('SELF: changing my name', () => {
+  it('US-SELF-03: my new name shows to me and to others; my page follows only while the two are the same', async () => {
+    const ida = await signUp('Ida', 'naming'); // her page is "Ida Tester", so it keeps its name
+    const bo = await signUp('Bo', 'naming');
+    const gran = await ida.api.createProfile({ name: 'June Marsh', label: 'Gran' });
+    const owned = await bo.api.createProfile({ name: 'Walter Marsh', label: 'Dad' });
+    await addHelper(bo, owned, ida);
+    const story = await ida.api.createStory(draft(ida.selfId, `${tok('Gran', gran)} made plum jam.`, { title: 'Jam' }));
+    await ida.api.shareStory(story, bo.email);
+
+    expect(await ida.api.setMyName('  Ida Stone ')).toMatchObject({ id: ida.accountId, displayName: 'Ida Stone', selfProfileId: ida.selfId });
+    expect((await ida.api.me())?.displayName).toBe('Ida Stone');
+    expect((await bo.api.getStory(story)).createdByName).toBe('Ida Stone');
+    expect((await bo.api.getProfile(owned)).managers).toEqual([{ id: ida.accountId, displayName: 'Ida Stone' }]);
+    expect((await ida.api.getProfile(ida.selfId)).name).toBe('Ida Tester');
+
+    // Someone who gave one name when signing up has a page with the same one.
+    const cy = await signIn(emailFor('Cy', 'naming'));
+    const self = (await cy.api.completeOnboarding('Cy')).selfProfileId!;
+    await cy.api.setMyName('Cyrus');
+    expect((await cy.api.getProfile(self)).name).toBe('Cyrus');
+
+    expect(await refusal(ida.api.setMyName(' \n '))).toEqual({ kind: 'invalid', message: 'Add your name.' });
+    expect(await refusal(ida.api.setMyName('x'.repeat(81)))).toEqual({ kind: 'invalid', message: 'That name is too long.' });
+    expect(await kind(signedOut().api.setMyName('Nobody'))).not.toBe('ok');
+    expect((await ida.api.me())?.displayName).toBe('Ida Stone');
+  });
 });
 
 describe('SELF: closing an account', () => {

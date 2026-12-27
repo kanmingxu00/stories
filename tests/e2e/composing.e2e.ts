@@ -1,3 +1,4 @@
+import { composeBody } from '@/domain/people';
 import type { OccurredDate } from '@/domain/types';
 
 import { addHelper, draft, kind, nobody, refusal, signUp, tok, visibleTitles, type User } from './support/stack';
@@ -108,6 +109,15 @@ describe('STORY, MENTION, DATE: composing a story', () => {
       expect(people).toHaveLength(3);
       expect(people.map((p) => p.id).sort()).toEqual([ada.selfId, dad, gran].sort());
       expect(people.filter((p) => p.isTeller).map((p) => p.id)).toEqual([ada.selfId]);
+    });
+
+    // What Write sends when someone is chosen and the words never name them (W 1.4).
+    it("US-A11Y-05: a story with no name in it, saved with someone chosen, reads 'About Dad.' and is on Dad's page", async () => {
+      const body = composeBody('He whistled all the way home.', [], [{ profileId: dad, display: 'Dad', names: ['Dad', 'Walter Marsh'], mine: 'Dad' }]);
+      expect(body).toBe(`He whistled all the way home.\n\nAbout ${tok('Dad', dad)}.`);
+      const id = await ada.api.createStory(draft(ada.selfId, body));
+      expect((await ada.api.getStory(id)).people.map((p) => p.id).sort()).toEqual([ada.selfId, dad].sort());
+      expect((await ada.api.listStories({ profileId: dad, sort: 'created', direction: 'desc' })).items.map((s) => s.id)).toContain(id);
     });
 
     it('US-MENTION-01: text that only looks like a mention is just text (was MENTION-04)', async () => {
@@ -354,11 +364,17 @@ describe('US-MEMORY: adding your memory to a story', () => {
     expect((await dev.api.getStory(mine)).body).toBe('I painted the chains green.');
 
     await dev.api.restoreVersion(mine, v1.id);
+    // The others read it as it is now, not how it was (SEC-5).
+    expect((await dev.api.storyHistory(mine)).map((v) => v.number)).toEqual([3, 2, 1]);
+    expect((await priya.api.storyHistory(mine)).map((v) => [v.number, v.restoredFromNumber])).toEqual([[3, null]]);
     await dev.api.deleteStory(mine);
     expect(await refusal(priya.api.purgeStory(mine))).toEqual(notYours);
     expect((await priya.api.getStory(mine)).canPurge).toBe(false);
+    // What the app decides from the server's answer: Dev is offered Restore, History and Delete permanently, Priya isn't.
+    expect((await dev.api.getStory(mine)).canChange).toBe(true);
+    expect((await priya.api.getStory(mine)).canChange).toBe(false);
     // The original has three people, but the memory is only Dev's: he can erase it.
-    expect((await dev.api.getStory(mine)).canPurge).toBe(true);
+    expect(await dev.api.getStory(mine)).toMatchObject({ canPurge: true, purgeBlocked: null, purgeWaits: false });
     expect(await kind(dev.api.purgeStory(mine))).toBe('ok');
     expect(await kind(dev.api.getStory(mine))).toBe('not_found');
   });

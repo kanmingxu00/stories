@@ -109,7 +109,8 @@ function AboutYouCard({
   const shown = !!story;
   useEffect(() => onShownChange?.(shown), [shown, onShownChange]);
   if (!story) return null;
-  const teller = story.people.find((p) => p.isTeller)?.displayName ?? story.createdByName ?? 'Someone';
+  const told = story.people.find((p) => p.isTeller);
+  const teller = told?.displayName ?? story.createdByName ?? 'Someone';
   // Voice and authorship are never confused (US-HOME-07): a story someone wrote
   // down for its teller (who may have died) names who wrote it down.
   const writer = story.writerIsTeller === false && story.createdByName ? story.createdByName : null;
@@ -120,8 +121,10 @@ function AboutYouCard({
   return (
     <View testID="about-you">
       <Card>
-        <Row style={{ alignItems: 'flex-start' }}>
-          <Avatar name={writer ?? teller} />
+        {/* Beside the face at large text there is room for one word a line (G2.3). */}
+        <Row stack style={{ alignItems: 'flex-start' }}>
+          {/* Whoever the line names first; a writer's face isn't sent. */}
+          <Avatar name={writer ?? teller} photo={writer ? undefined : told?.face} />
           <Text variant="heading" style={{ flexShrink: 1 }}>
             {line}
           </Text>
@@ -132,9 +135,17 @@ function AboutYouCard({
             small
             kind="secondary"
             label="Read it"
+            accessibilityLabel={`Read it: ${storyHeading(story)}`}
             onPress={() => router.push(`/story/${story.id}`)}
           />
-          <Button testID="about-you-dismiss" small kind="ghost" label="Got it" onPress={() => dismiss(story.id)} />
+          <Button
+            testID="about-you-dismiss"
+            small
+            kind="ghost"
+            label="Got it"
+            accessibilityLabel={`Got it: ${storyHeading(story)}`}
+            onPress={() => dismiss(story.id)}
+          />
         </Row>
       </Card>
     </View>

@@ -140,6 +140,27 @@ describe('FEED: timelines, sorting and pagination', () => {
     ]);
   });
 
+  it('US-DELETE-14 (SEC-8): a deleted story is paged as undated, so the cursor never gives away when it happened', async () => {
+    const lou = await tess.api.createProfile({ name: 'Lou Marsh' });
+    const add = (title: string, year: number) =>
+      tess.api.createStory(draft(tess.selfId, `${tok('Lou', lou)} ${title}`, { title, occurred: { from: { year, month: 6, day: 2 } } }));
+    const early = await add('Early', 1951);
+    const gone = await add('Gone', 1974);
+    const late = await add('Late', 1990);
+    await tess.api.deleteStory(gone);
+
+    for (const [direction, order] of [['asc', [early, late, gone]], ['desc', [late, early, gone]]] as const) {
+      expect((await list({ profileId: lou, sort: 'occurred', direction })).map((s) => s.id)).toEqual(order);
+      const pages = await walk({ profileId: lou, sort: 'occurred', direction, limit: 1 });
+      expect(pages.flat().map((s) => s.id)).toEqual(order);
+      for (const limit of [1, 2]) {
+        const { nextCursor } = await tess.api.listStories({ profileId: lou, sort: 'occurred', direction, limit });
+        expect(nextCursor).not.toBeNull();
+        expect(JSON.stringify(nextCursor)).not.toContain('19740602');
+      }
+    }
+  });
+
   it('US-HOME-01: a page never holds more than 50 stories, and always at least one (was FEED-11)', async () => {
     const crowd = await tess.api.createProfile({ name: 'Crowd Marsh' });
     for (let n = 0; n < 51; n++) {

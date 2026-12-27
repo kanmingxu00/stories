@@ -1,14 +1,12 @@
 # Bring an element with text ${TEXT} on screen, wherever the page is scrolled to:
-# look upwards first (optional, so a miss is fine), then scroll down to it and centre it.
-# Use on tab pages only: on a modal sheet an upward scroll at the top can close the sheet.
+# tap the status bar to go to the top of the page (iOS does that for every app),
+# then scroll down to it and centre it. Swiping up instead can run out of time at
+# large text, where the list is many screens long.
 appId: host.exp.Exponent
 ---
-- scrollUntilVisible:
-    element: ${TEXT}
-    direction: UP
-    visibilityPercentage: 30
-    timeout: 15000
-    optional: true
+- tapOn:
+    point: "20%,2%"
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element: ${TEXT}
     visibilityPercentage: 30

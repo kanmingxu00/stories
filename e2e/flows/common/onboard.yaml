@@ -13,5 +13,6 @@ appId: host.exp.Exponent
 # Return submits the name, like tapping Start.
 - pressKey: Enter
 - extendedWaitUntil:
-    visible: "Memories of the people in your life."
+    visible:
+      id: "home-search"
     timeout: 15000

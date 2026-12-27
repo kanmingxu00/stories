@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Share } from 'react-native';
 
 import InviteCodeScreen from '@/app/invite/code';
-import { acceptPendingInvite, inviteMessage, normaliseInviteCode, takePendingInvite } from '@/auth/pendingInvite';
+import { acceptPendingInvite, forgetPendingInvite, inviteMessage, normaliseInviteCode, peekPendingInvite } from '@/auth/pendingInvite';
 import { InviteLinks } from '@/ui/InviteLinks';
 
 // ACT-R4-01 (owner decision 2026-12-13): an invite carries a short code to type
@@ -43,7 +43,7 @@ beforeEach(async () => {
   mockAcceptCode.mockReset();
   mockCreate.mockReset().mockResolvedValue({ token: TOKEN, code: 'K7QM-3XTP' });
   mockSession.current = { status: 'ready' };
-  await takePendingInvite();
+  await forgetPendingInvite();
 });
 
 describe('normalising a typed code', () => {
@@ -99,24 +99,33 @@ describe('US-INVITE-01 the code screen', () => {
     expect(acceptLink).not.toHaveBeenCalled();
     expect(await acceptPendingInvite(acceptLink, open, jest.fn(), acceptCode)).toBe(false);
   });
+
+  it('US-INVITE-03 signed out: keeps the code on the device and goes back to sign in, asking the server nothing', async () => {
+    mockSession.current = { status: 'signedOut' };
+    await render(<InviteCodeScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Code'), 'k7qm-3xtp');
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/sign-in'));
+    expect(mockAcceptCode).not.toHaveBeenCalled();
+    expect(await peekPendingInvite()).toBe('code:K7QM3XTP');
+  });
 });
 
 describe('US-INVITE-01 the share message', () => {
-  it('says how to get the app and gives the code, with no story text and no URL other than stories://', () => {
+  // The exact sentence is pinned beside inviteMessage, in src/auth/__tests__.
+  it('gives the link and the code, with no story text and no URL other than stories://', () => {
     const message = inviteMessage(TOKEN, 'K7QM-3XTP');
-    expect(message).toBe(
-      `Here's a story for you in Stories. If you have the app, open this link: stories://invite/${TOKEN}. ` +
-        'If not, get Stories, sign up, and type this code: K7QM-3XTP.',
-    );
+    expect(message).toContain(`open this link: stories://invite/${TOKEN}. `);
+    expect(message).toMatch(/K7QM-3XTP\.$/);
     const urls = message.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? [];
     expect(urls).toEqual([`stories://invite/${TOKEN}.`]);
     expect(message).not.toMatch(/https?:/);
   });
 
-  it('is what Invite with a link sends, never with the story title or people', async () => {
+  it('is what Send a link sends, never with the story title or people', async () => {
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await render(<InviteLinks storyId="s1" />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Invite with a link' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send a link' }));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const { message } = share.mock.calls[0][0] as { message: string };
     expect(message).toBe(inviteMessage(TOKEN, 'K7QM-3XTP'));

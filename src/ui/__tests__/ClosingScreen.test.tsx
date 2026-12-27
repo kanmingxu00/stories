@@ -1,6 +1,6 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import { ApiProvider, useApis } from '@/api/ApiProvider';
 import { ApiError, type AuthApi, type Me, type StoriesApi } from '@/api/contract';
@@ -100,6 +100,20 @@ describe('US-SELF-07 signed in while the account is set to close', () => {
     const { signOut } = await setup({ me: jest.fn(async () => closing) });
     await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
     expect(signOut).toHaveBeenCalled();
+  });
+
+  it('US-AUTH-03: signs out without asking, says so while it waits, and says when the phone could not', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const { signOut } = await setup({ me: jest.fn(async () => closing) });
+    let refuse: (e: Error) => void = () => {};
+    signOut.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(alert).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
+    await act(async () => refuse(new Error('disk full')));
+    expect(alert).toHaveBeenCalledWith("Couldn't sign out", 'Try again. Nothing was deleted.');
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    alert.mockRestore();
   });
 
   it('CL-2: a second device reaches the closing screen when the server refuses it', async () => {

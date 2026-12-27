@@ -1,0 +1,163 @@
+# A gentle reason to come back (US-PROMPT-01, -02, -04), your name
+# (US-SELF-03) and a copy to keep (US-EXPORT-01): Home asks one question, another
+# can be asked for, and once a story answers it the card is gone for the week.
+# The question is found by its place, never its words: which one comes first
+# depends on who has the fewest stories.
+# Needs the seeded fictional Rivera family (supabase/seed.sql, alex owns Dad).
+#   ./e2e/scripts/flow.sh e2e/flows/returning.yaml
+appId: host.exp.Exponent
+name: Coming back
+---
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+
+# --- This week's question ------------------------------------------------------
+- extendedWaitUntil:
+    visible:
+      id: "week-question"
+    timeout: 20000
+- assertVisible: "A question for this week"
+- copyTextFrom:
+    text: "(What|When|Who|How) .*\\?"
+- evalScript: ${output.first = maestro.copiedText}
+- tapOn:
+    id: "week-question-another"
+- waitForAnimationToEnd
+- assertNotVisible: ${output.first.replace('?', '\\?')}
+- copyTextFrom:
+    text: "(What|When|Who|How) .*\\?"
+- evalScript: ${output.second = maestro.copiedText}
+- takeScreenshot: returning-01-question
+
+# Closed and opened again, it is still the one that was turned to.
+- runFlow: common/reopen_app.yaml
+- extendedWaitUntil:
+    visible: ${output.second.replace('?', '\\?')}
+    timeout: 20000
+
+# Asking someone: who, first; Cancel brings the buttons back.
+- tapOn:
+    id: "week-question-ask"
+- assertVisible: "Who are you asking\\?"
+- tapOn:
+    id: "week-question-ask-cancel"
+- assertVisible:
+    id: "week-question-write"
+
+# Writing it down: the question is above the page, about the person it named.
+- tapOn:
+    id: "week-question-write"
+- extendedWaitUntil:
+    visible:
+      id: "composer-prompt"
+    timeout: 15000
+- assertVisible: ${output.second.replace('?', '\\?')}
+- assertVisible:
+    id: "about-selected-0"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "It is a long story, and it starts with a borrowed ladder."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- takeScreenshot: returning-02-answer
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible:
+      id: "saved-note"
+    timeout: 15000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- scrollUntilVisible:
+    element: "Story: It is a long story, and it starts with a borrowed ladder\\..*"
+    visibilityPercentage: 30
+    timeout: 30000
+- tapOn:
+    point: "20%,2%"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "week-question"
+- takeScreenshot: returning-03-home-answered
+# Not after closing the app either: the week has had its question.
+- runFlow: common/reopen_app.yaml
+- extendedWaitUntil:
+    visible: "Story: .*"
+    timeout: 20000
+- assertNotVisible:
+    id: "week-question"
+
+# --- Your name -----------------------------------------------------------------
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: You
+- scrollUntilVisible:
+    element:
+      id: "change-name"
+    centerElement: true
+    timeout: 30000
+- tapOn:
+    id: "change-name"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: my-name
+- eraseText: 20
+- inputText: "Alexandra"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "change-name"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Alexandra"
+    direction: UP
+    centerElement: true
+    timeout: 20000
+- assertNotVisible: "Alex"
+- takeScreenshot: returning-04-name
+
+# --- A copy to keep ------------------------------------------------------------
+- scrollUntilVisible:
+    element:
+      id: "save-copy"
+    centerElement: true
+    timeout: 30000
+- tapOn:
+    id: "save-copy"
+- extendedWaitUntil:
+    visible: "What isn't in it"
+    timeout: 15000
+- assertNotVisible:
+    id: "copy-made"
+- scrollUntilVisible:
+    element:
+      id: "make-copy"
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "make-copy"
+# iOS's share sheet, with the file's name on it.
+- extendedWaitUntil:
+    visible: ".*Stories.*20[0-9][0-9].*"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: returning-05-share-sheet
+# Above the sheet, on nothing: that closes it.
+- tapOn:
+    point: "50%,8%"
+- extendedWaitUntil:
+    visible:
+      id: "copy-made"
+    timeout: 20000
+- assertVisible: "Your copy was made\\. If you didn't save it, you can make it again\\."
+- assertVisible:
+    id: "copy-done"
+- assertVisible: "Make it again"
+- takeScreenshot: returning-06-copy-made

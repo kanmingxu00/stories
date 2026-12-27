@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { LiveStory } from '@/api/contract';
 import { AboutYou, aboutYouStory } from '@/ui/AboutYou';
@@ -7,6 +8,21 @@ import { AboutYou, aboutYouStory } from '@/ui/AboutYou';
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+
+jest.mock('expo-image', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { Image: (p: object) => <View {...p} /> };
+});
+/** Every photo is there, drawn from its id. */
+jest.mock('@/photos/usePhotoUrl', () => ({
+  usePhotoUrl: (id: string, size: string) => ({ source: { uri: `${id}/${size}` }, state: 'shown', attempt: 0, onLoad: jest.fn(), onError: jest.fn(), retry: jest.fn() }),
+}));
+
+const mockScale = { current: 1 };
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 390, height: 844, scale: 3, fontScale: mockScale.current }),
+}));
 
 const mockPush = jest.fn();
 const mockUseStories = jest.fn();
@@ -49,6 +65,7 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: false,
     ...over,
   };
@@ -92,6 +109,15 @@ describe('ACT-05: About you on Home', () => {
     expect(screen.queryByText(/lights went out/)).toBeNull();
     await fireEvent.press(screen.getByText('Read it'));
     expect(mockPush).toHaveBeenCalledWith('/story/new');
+  });
+
+  it.each([[1, 'row'], [3.5, 'column']])('US-A11Y-01: at text size %s the face and the words make a %s', async (scale, direction) => {
+    mockScale.current = scale;
+    given([story()]);
+    await render(<AboutYou />);
+    await act(async () => {});
+    mockScale.current = 1;
+    expect(StyleSheet.flatten(screen.getByText(/^Walter Rivera wrote about you/).parent!.props.style).flexDirection).toBe(direction);
   });
 
   it('hides stories you wrote yourself', async () => {
@@ -259,5 +285,28 @@ describe('US-CONSENT-01: About you finds a story beyond the first 20', () => {
     await render(<AboutYou />);
     await act(async () => {});
     expect(fetchNextPage).not.toHaveBeenCalled();
+  });
+});
+
+describe('US-SELF-04: the face beside About you', () => {
+  const FACED = [
+    { id: DAD, displayName: 'Walter Rivera', isTeller: true, isSelf: false, canOpen: true, face: 'dad-face' },
+    { id: ME, displayName: 'Alex Rivera', isTeller: false, isSelf: true, canOpen: true, face: 'my-face' },
+  ];
+  const face = async () => {
+    await render(<AboutYou />);
+    await act(async () => {});
+    return screen.queryByTestId('avatar-photo', { includeHiddenElements: true })?.props.source.uri;
+  };
+
+  it('US-SELF-04: is the teller’s, whom the line names first', async () => {
+    given([story({ people: FACED })]);
+    expect(await face()).toBe('dad-face/card');
+  });
+
+  it('US-SELF-04: is nobody’s when the line names the writer first', async () => {
+    given([story({ people: FACED, writerIsTeller: false, createdByName: 'Sam Rivera' })]);
+    expect(await face()).toBeUndefined();
+    expect(screen.getByText('SR', { includeHiddenElements: true })).toBeTruthy();
   });
 });

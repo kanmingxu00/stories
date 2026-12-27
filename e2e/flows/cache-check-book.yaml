@@ -1,0 +1,32 @@
+# Makes Dad's book, his stories and their photos as a PDF, and leaves it open in
+# the share sheet. For e2e/scripts/cache-check.sh, which closes the app there,
+# and for cache-check.yaml. Needs APP_ID.
+appId: ${APP_ID}
+name: Cache check, a book in the share sheet
+---
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- scrollUntilVisible:
+    element: "Dad(, .*)?"
+    centerElement: true
+    timeout: 20000
+- tapOn: "Dad(, .*)?"
+- extendedWaitUntil:
+    visible:
+      id: "make-book"
+    timeout: 15000
+- tapOn:
+    id: "make-book"
+- extendedWaitUntil:
+    visible:
+      id: "save-book"
+    timeout: 15000
+- tapOn:
+    id: "save-book"
+- extendedWaitUntil:
+    notVisible: "Gathering photos…|Making the book…"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: share-sheet

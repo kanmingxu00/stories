@@ -1,0 +1,104 @@
+# What leaves words, sign-ins and photos behind on a phone, if anything does
+# (US-PRIVACY-11): sign in with a code, read someone else's story with a photo,
+# open the photo full screen, write a story with a photo, make a book with the
+# photos in it.
+# Run by e2e/scripts/cache-check.sh, which looks at the phone's files after it.
+# No deep links, so it also runs in an installed app. Needs APP_ID.
+appId: ${APP_ID}
+name: Cache check, in use
+---
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: sam@example.com
+
+# Alex's photo, on the page and full screen.
+- scrollUntilVisible:
+    element: "Story: Saturday mornings in the kitchen\\..*"
+    visibilityPercentage: 30
+    timeout: 60000
+    centerElement: true
+- tapOn: "Story: Saturday mornings in the kitchen\\..*"
+- scrollUntilVisible:
+    element:
+      id: "story-photo-1"
+    centerElement: true
+    timeout: 20000
+- assertNotVisible: "Photo didn't load."
+- tapOn:
+    id: "story-photo-1"
+- extendedWaitUntil:
+    visible:
+      id: "modal-cancel"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    id: "modal-cancel"
+- waitForAnimationToEnd
+
+# A story of one's own. cache-check.sh looks for these words.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- tapOn: "Dad"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He kept a brass compass in his coat."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- runFlow: cache-check-pick.yaml
+- scrollUntilVisible:
+    element:
+      id: "submit-story"
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Told by you.*"
+    timeout: 60000
+
+# Dad's book, in the share sheet.
+- runFlow: cache-check-book.yaml
+# Above the sheet, on nothing: that closes it, and the PDF is no longer needed.
+- tapOn:
+    point: "50%,15%"
+- extendedWaitUntil:
+    visible: "Save or share as PDF"
+    timeout: 20000
+
+# Away from the app and back to it, then more requests.
+- pressKey: Home
+- extendedWaitUntil:
+    visible: "never there: this only waits"
+    timeout: 20000
+    optional: true
+- launchApp:
+    appId: ${APP_ID}
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Save or share as PDF"
+    timeout: 20000
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- scrollUntilVisible:
+    element:
+      id: "search-field"
+    direction: UP
+    timeout: 20000
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: search-field
+- inputText: "biscuits"
+- extendedWaitUntil:
+    visible: "Story: Saturday mornings in the kitchen\\..*"
+    timeout: 20000
+# As it was, for the next flow.
+- eraseText: 10
+- pressKey: Enter
+- waitForAnimationToEnd

@@ -55,7 +55,7 @@ describe('ux/F3 when joining two pages is not possible', () => {
     mockWaiting = { offers: [claim()], requests: [], myRequests: [] };
     await render(<WaitingList />);
     expect(screen.queryByText('No thanks')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not now/ }));
     expect(mockRespondOffer).not.toHaveBeenCalled();
     expect(screen.queryByText(TITLE)).toBeNull();
   });
@@ -63,7 +63,7 @@ describe('ux/F3 when joining two pages is not possible', () => {
   it('stays hidden on Home too', async () => {
     mockWaiting = { offers: [claim()], requests: [], myRequests: [] };
     const list = await render(<WaitingList />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not now/ }));
     await list.unmount();
     await render(<WaitingBanner />);
     expect(screen.queryByText(TITLE)).toBeNull();
@@ -73,7 +73,7 @@ describe('ux/F3 when joining two pages is not possible', () => {
     const offer = claim();
     mockWaiting = { offers: [offer], requests: [], myRequests: [] };
     await render(<WaitingList />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Not me' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not me/ }));
     expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: offer.id, accept: false });
   });
 
@@ -81,7 +81,7 @@ describe('ux/F3 when joining two pages is not possible', () => {
   it('US-CLAIM-06 says Not me, not No thanks, when joining is possible', async () => {
     mockWaiting = { offers: [claim({ selfHasStories: false })], requests: [], myRequests: [] };
     await render(<WaitingList />);
-    expect(screen.getByRole('button', { name: 'Not me' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Not me/ })).toBeOnTheScreen();
     expect(screen.queryByText('No thanks')).toBeNull();
     expect(screen.queryByText('Not now')).toBeNull();
   });
@@ -122,7 +122,7 @@ describe('US-CONSENT-05 Not now on this device', () => {
     mockWaiting = { offers: [offer], requests: [], myRequests: [] };
     const first = freshModule();
     const view = await render(<first.WaitingList />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not now/ }));
     await view.unmount();
 
     const second = freshModule();

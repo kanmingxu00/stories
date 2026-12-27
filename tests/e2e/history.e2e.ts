@@ -89,7 +89,7 @@ describe('VER: editing, version history and restore', () => {
     expect((await vera.api.getStory(id)).versionCount).toBe(1);
   });
 
-  it('US-VERSION-05: a co-owner keeps what was already there, but can only add people they own or manage (was VER-05)', async () => {
+  it('US-VERSION-05: a co-owner keeps what was already there; only the teller’s side can add people (was VER-05)', async () => {
     const id = await newStory('Garden');
     const base = bodyOf('Garden');
     // Hugo did not choose Vera as teller and could not have; he may keep her.
@@ -98,13 +98,27 @@ describe('VER: editing, version history and restore', () => {
     expect(await kind(hugo.api.editStory(id, draft(gran, `${base} ${tok('Vera', vera.selfId)} helped.`, { title: 'Garden' })))).toBe('forbidden');
     expect(await kind(hugo.api.editStory(id, draft(vera.selfId, `${base} ${tok('Gran', gran)} watched.`, { title: 'Garden' })))).toBe('forbidden');
     expect((await vera.api.getStory(id)).versionCount).toBe(2);
-    // He can add himself, but not retell it in Dad's voice: changing who tells it
-    // belongs to the teller's side (MC-1, 2026-12-13), since the teller's side may share it.
-    await hugo.api.editStory(id, draft(vera.selfId, `${base} ${tok('Hugo', hugo.selfId)} dug.`, { title: 'Garden' }));
+    // Nor himself, though it is his own page: adding a person belongs to the teller's side
+    // and the story's writer (owner answer 1, 2026-12-25). Nor retell it in Dad's voice (MC-1, 2026-12-13).
+    expect(await kind(hugo.api.editStory(id, draft(vera.selfId, `${base} ${tok('Hugo', hugo.selfId)} dug.`, { title: 'Garden' })))).toBe('forbidden');
     expect(await kind(hugo.api.editStory(id, draft(dad, `${tok('Vera', vera.selfId)} and ${tok('Hugo', hugo.selfId)} dug my garden.`, { title: 'Garden' })))).toBe('forbidden');
+    expect(await vera.api.getStory(id)).toMatchObject({ versionCount: 2, tellerProfileId: vera.selfId });
+    // Vera tells it, so she can.
+    await vera.api.editStory(id, draft(vera.selfId, `${base} ${tok('Gran', gran)} watched.`, { title: 'Garden' }));
     const story = await vera.api.getStory(id);
-    expect(story).toMatchObject({ versionCount: 3, tellerProfileId: vera.selfId });
-    expect(story.people.map((p) => p.id).sort()).toEqual([dad, vera.selfId, hugo.selfId].sort());
+    expect(story.people.map((p) => p.id).sort()).toEqual([dad, vera.selfId, gran].sort());
+  });
+
+  it('US-VERSION-03: versions from before someone was in the story are not shown to them, nor restorable (SEC-5)', async () => {
+    const id = await vera.api.createStory(draft(vera.selfId, `${tok('Gran', gran)} says Dad never could cook.`, { title: 'Stew' }));
+    await vera.api.editStory(id, draft(vera.selfId, `${tok('Gran', gran)} made stew for ${tok('Dad', dad)}.`, { title: 'Stew' }));
+    const all = await vera.api.storyHistory(id);
+    expect(all.map((v) => v.number)).toEqual([2, 1]);
+
+    const his = await hugo.api.storyHistory(id);
+    expect(his.map((v) => v.number)).toEqual([2]);
+    expect(JSON.stringify(his)).not.toContain('never could cook');
+    expect(await refusal(hugo.api.restoreVersion(id, all[1].id))).toEqual(await refusal(hugo.api.restoreVersion(id, nobody())));
   });
 
   it('US-MENTION-06: who can see a story follows who is in its latest version (was VER-06)', async () => {

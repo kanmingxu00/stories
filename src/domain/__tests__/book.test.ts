@@ -14,8 +14,32 @@ describe('bookHtml', () => {
     expect(html).toContain('<p>1 story</p>');
     expect(html).toContain('<h2>The boat</h2>');
     expect(html).toContain('1974 · Told by Alex Rivera');
-    expect(html).toContain('<p>Dad rowed out.</p><p>He came back at dusk.</p>');
+    expect(html).toContain('<p>Dad rowed out.</p></div><p>He came back at dusk.</p>');
     expect(html).not.toContain('(p:p1)');
+  });
+
+  it('US-MOD-05: says who wrote a story down when its teller did not, with or without a date', () => {
+    const html = bookHtml({
+      title: 'T',
+      stories: [
+        { ...story, tellerName: 'Dad', writerName: 'Sam <b>' },
+        { ...story, occurred: null, tellerName: 'Dad', writerName: 'Sam' },
+        { ...story, tellerName: 'Dad', writerName: null },
+        // What the server calls an account that is closing.
+        { ...story, tellerName: 'Dad', writerName: 'Someone' },
+      ],
+    });
+    expect([...html.matchAll(/<div class="meta">(.*?)<\/div>/g)].map((m) => m[1])).toEqual([
+      '1974 · Told by Dad, written down by Sam &lt;b&gt;',
+      'Told by Dad, written down by Sam',
+      '1974 · Told by Dad',
+      '1974 · Told by Dad, written down by someone',
+    ]);
+  });
+
+  // On iPhone 90vh is taller than a page.
+  it('US-EXPORT-03: the cover has a fixed height that fits one page', () => {
+    expect([...bookHtml({ title: 'T', stories: [] }).matchAll(/\.cover \{ height: (\w+)/g)].map((m) => m[1])).toEqual(['620px']);
   });
 
   it('keeps the order it is given', () => {
@@ -107,15 +131,63 @@ describe('stories with no date yet', () => {
     expect(html).not.toContain(' · Told by');
   });
 
-  it('come after the dated ones, each group keeping its order', () => {
+  it('come after the dated ones, which go by when they happened', () => {
     const a = { ...undated, title: 'A' };
     const b = { ...story, title: 'B', occurred: { from: { year: 1990 } } };
     const c = { ...undated, title: 'C' };
     const d = { ...story, title: 'D', occurred: { from: { year: 1960 } } };
-    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['B', 'D', 'A', 'C']);
+    expect(inBookOrder([a, b, c, d]).map((s) => s.title)).toEqual(['D', 'B', 'A', 'C']);
   });
 
   it('still have a heading with no title, words or date', () => {
     expect(storyHeading({ title: '', body: '', occurred: null })).toBe('A story');
+  });
+});
+
+describe('US-MEDIA-01: photos in the book', () => {
+  const src = (n: string) => `data:image/jpeg;base64,/9j/${n}==`;
+  const withPhotos = (photos: { src: string; caption: string }[]) => bookHtml({ title: 'T', stories: [{ ...story, photos }] });
+
+  it('puts the first after the date, then the words, then the others, each with its words', () => {
+    const html = withPhotos([
+      { src: src('one'), caption: 'The lake' },
+      { src: src('two'), caption: 'The porch' },
+      { src: src('three'), caption: '' },
+    ]);
+    const at = ['Told by', src('one'), '<figcaption>The lake</figcaption>', 'rowed out', 'at dusk', src('two'), '<figcaption>The porch</figcaption>', src('three')].map((x) => html.indexOf(x));
+    expect(at).not.toContain(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(html).toContain('alt="The lake"');
+    expect(html.match(/<figcaption>/g)).toHaveLength(2);
+  });
+
+  it('US-EXPORT-01: keeps the heading with the first photo, or the first words, when a story is too tall for a page', () => {
+    const start = (html: string) => /<div class="start">(.*?<\/div>.*?)<\/div>/.exec(html)?.[1];
+    expect(withPhotos([])).toMatch(/\.start \{ page-break-inside: avoid; \}/);
+    expect(start(withPhotos([{ src: src('one'), caption: '' }]))).toMatch(/<h2>The boat<\/h2>.*Told by.*<\/figure>$/);
+    expect(start(withPhotos([]))).toMatch(/<h2>The boat<\/h2>.*Told by.*<p>Dad rowed out\.<\/p>$/);
+    // A photo that can't be printed leaves the words.
+    expect(start(withPhotos([{ src: 'file:///a.jpg', caption: '' }]))).toMatch(/<p>Dad rowed out\.<\/p>$/);
+    expect(start(bookHtml({ title: 'T', stories: [{ ...story, body: '' }] }))).toMatch(/Told by Alex Rivera<\/div>$/);
+  });
+
+  it('escapes the words on a photo', () => {
+    const html = withPhotos([{ src: src('one'), caption: '"><script>x</script>' }]);
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('alt="&quot;&gt;&lt;script&gt;');
+  });
+
+  it('US-MEDIA-02: leaves out anything that is not a picture itself, such as an address', () => {
+    const bad = ['https://example.com/a.jpg', 'file:///a.jpg', 'data:text/html;base64,AAAA', 'data:image/jpeg;base64,AA" onerror="x', ''];
+    const html = withPhotos(bad.map((b) => ({ src: b, caption: 'No' })));
+    expect(html).not.toContain('<figure>');
+    expect(html).not.toMatch(/https?:|file:|onerror/);
+  });
+
+  it('US-SELF-04: the face is on the cover, above the name', () => {
+    const html = bookHtml({ title: 'Walter Rivera', face: src('face'), stories: [story] });
+    expect(html).toContain(`<div class="cover"><img class="face" alt="" src="${src('face')}"><h1>Walter Rivera</h1>`);
+    expect(bookHtml({ title: 'W', face: 'https://example.com/f.jpg', stories: [story] })).not.toContain('<img');
+    expect(bookHtml({ title: 'W', stories: [story] })).not.toContain('<img');
   });
 });

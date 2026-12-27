@@ -4,6 +4,8 @@ import { Alert, View } from 'react-native';
 
 import type { PageNeedingHome } from '@/api/contract';
 import { useAccountClosure, useErasePage, useRequestAccountClosure } from '@/api/hooks';
+import { peopleUnsaved, photosUnsaved, wordsUnsaved } from '@/drafts/unsaved';
+import { Announced } from '@/ui/Announced';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { LoadError } from '@/ui/ErrorState';
 import { space } from '@/ui/theme';
@@ -24,11 +26,19 @@ export default function CloseAccountScreen() {
   const needsHome = closure.data?.needsHome ?? [];
   const ready = closure.data !== undefined && needsHome.every((p) => p.isSelf && eraseOwn);
 
-  const confirmClose = () =>
-    Alert.alert('Close your account?', 'It closes in 14 days. Until then, sign in and choose Keep my account to stay.', [
+  const confirmClose = () => {
+    // The closing screen replaces everything, Write too. Stories kept on the phone come back if the account is kept.
+    const body = [
+      'It closes in 14 days. Until then, sign in and choose Keep my account to stay.',
+      wordsUnsaved() && "The story this phone couldn't keep a copy of is lost right away.",
+      peopleUnsaved() && "Your choice of people for a story isn't kept.",
+      photosUnsaved() && "Photos you've added or changed but not saved are lost right away.",
+    ];
+    Alert.alert('Close your account?', body.filter(Boolean).join(' '), [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, close my account', style: 'destructive', onPress: () => request.mutate(eraseOwn) },
     ]);
+  };
 
   // Says exactly what api.erase_page does (CL-1).
   const confirmErase = (page: PageNeedingHome) =>
@@ -70,6 +80,8 @@ export default function CloseAccountScreen() {
         </Text>
       </Card>
       <Text>You have 14 days to change your mind.</Text>
+      <Text>Save a copy first if you want one. While your account is closing, you can&apos;t.</Text>
+      <Button kind="secondary" small label="Save a copy" onPress={() => router.push('/save-copy')} />
 
       {closure.error && !closure.data ? <LoadError what="your pages" onRetry={() => closure.refetch()} /> : null}
       {needsHome.length > 0 ? (
@@ -90,8 +102,8 @@ export default function CloseAccountScreen() {
         </Card>
       ) : null}
 
-      {erase.error ? <Text color="danger">{erase.error.message}</Text> : null}
-      {request.error ? <Text color="danger">{request.error.message}</Text> : null}
+      {erase.error ? <Announced color="danger">{erase.error.message}</Announced> : null}
+      {request.error ? <Announced color="danger">{request.error.message}</Announced> : null}
       <Button
         testID="close-account-confirm"
         kind="danger"
@@ -129,7 +141,8 @@ function PageRow({
             small
             label="Ask someone to help"
             accessibilityLabel="Ask someone to help with your page"
-            onPress={() => router.push(`/person/${page.profileId}`)}
+            // Where someone is asked to help: their page itself only shows it.
+            onPress={() => router.push(`/person/${page.profileId}/settings`)}
           />
         ) : (
           <Button

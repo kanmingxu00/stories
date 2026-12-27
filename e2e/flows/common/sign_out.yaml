@@ -8,6 +8,8 @@ appId: host.exp.Exponent
     element:
       id: "sign-out"
     centerElement: true
+    # Large text and a request waiting put it many screens down.
+    timeout: 60000
 - tapOn:
     id: "sign-out"
 - extendedWaitUntil:

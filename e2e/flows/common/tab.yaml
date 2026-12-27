@@ -3,6 +3,12 @@
 # tap the back arrow (top left) until the tab bar shows, like a person would.
 appId: host.exp.Exponent
 ---
+# The composer's keyboard covers the tab bar, and Write can open with it up.
+- runFlow:
+    when:
+      visible:
+        id: "composer-keyboard-done"
+    file: dismiss_composer_keyboard.yaml
 - repeat:
     while:
       notVisible: ${TAB}

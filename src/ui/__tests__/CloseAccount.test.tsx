@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 import type { AccountClosure } from '@/api/contract';
 import CloseAccountScreen from '@/app/close-account';
 import YouScreen from '@/app/(tabs)/you';
+import { useUnsavedPeople, useUnsavedPhotos, useUnsavedWords } from '@/drafts/unsaved';
 
 const mockPush = jest.fn();
 const mockRequest = jest.fn();
@@ -24,6 +25,8 @@ jest.mock('@/ui/Waiting', () => ({ WaitingList: () => null }));
 
 let mockClosure: AccountClosure;
 jest.mock('@/api/hooks', () => ({
+  useMe: () => ({ data: undefined, refetch: jest.fn() }),
+  useWaiting: () => ({ data: undefined, refetch: jest.fn() }),
   useProfiles: () => ({ data: [], isPending: false, refetch: jest.fn() }),
   useAccountClosure: () => ({ data: mockClosure, error: null, isPending: false, refetch: jest.fn() }),
   useRequestAccountClosure: () => ({ mutate: (eraseOwn: boolean) => mockRequest(eraseOwn), error: null, isPending: false }),
@@ -38,6 +41,7 @@ beforeEach(() => {
 describe('US-SELF-07 closing an account', () => {
   it('You offers a quiet way to close the account', async () => {
     await render(<YouScreen />);
+    expect(screen.queryByText("Closing your account isn't built yet.")).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Close my account' }));
     expect(mockPush).toHaveBeenCalledWith('/close-account');
   });
@@ -73,7 +77,7 @@ describe('US-SELF-07 closing an account', () => {
     await render(<CloseAccountScreen />);
     expect(screen.queryByRole('button', { name: /Hand over/ })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Ask someone to help with your page' }));
-    expect(mockPush).toHaveBeenCalledWith('/person/me');
+    expect(mockPush).toHaveBeenCalledWith('/person/me/settings');
   });
 
   it('AC-4: your own page is erased only when the account closes, never now', async () => {
@@ -126,6 +130,38 @@ describe('US-SELF-07 closing an account', () => {
     buttons!.find((b) => b.text === 'Yes, close my account')!.onPress!();
     expect(mockRequest).toHaveBeenCalledWith(false);
     alert.mockRestore();
+  });
+
+  it('US-SELF-07: says first that what is open and not on the phone is lost, since closing takes it off the screen', async () => {
+    const Open = (has: { photos?: boolean; words?: boolean; people?: boolean }) => {
+      useUnsavedPeople(!!has.people);
+      useUnsavedPhotos(!!has.photos);
+      useUnsavedWords(!!has.words);
+      return <CloseAccountScreen />;
+    };
+    await render(<Open />);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const asked = async (has: { photos?: boolean; words?: boolean; people?: boolean } = {}) => {
+      await screen.rerender(<Open {...has} />);
+      await fireEvent.press(screen.getByTestId('close-account-confirm'));
+      return alert.mock.calls.at(-1)![1];
+    };
+    const plain = await asked();
+    expect(plain).not.toMatch(/lost/);
+    const PHOTOS = "Photos you've added or changed but not saved are lost right away.";
+    expect(await asked({ photos: true })).toBe(`${plain} ${PHOTOS}`);
+    expect(await asked({ photos: true, words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away. ${PHOTOS}`);
+    expect(await asked({ words: true })).toBe(`${plain} The story this phone couldn't keep a copy of is lost right away.`);
+    expect(await asked({ people: true })).toBe(`${plain} Your choice of people for a story isn't kept.`);
+    alert.mockRestore();
+  });
+
+  it('US-EXPORT-04: offers a copy first, since a closing account can’t make one', async () => {
+    await render(<CloseAccountScreen />);
+    expect(screen.getByText("Save a copy first if you want one. While your account is closing, you can't.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save a copy' }));
+    expect(mockPush).toHaveBeenCalledWith('/save-copy');
+    expect(mockRequest).not.toHaveBeenCalled();
   });
 
   it('never promises anything about backups or "forever"', async () => {

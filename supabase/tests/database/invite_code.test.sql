@@ -14,11 +14,11 @@ select plan(23);
 -- Fixtures: Alex writes about Dad and makes invites; Priya and Ray join with
 -- codes; Dev has an account only and makes wrong guesses.
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email, aud, role) values
-  ('c0de0000-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated'),
-  ('c0de0000-0000-4000-8000-000000000002', 'priya@test.local', 'authenticated', 'authenticated'),
-  ('c0de0000-0000-4000-8000-000000000003', 'dev@test.local', 'authenticated', 'authenticated'),
-  ('c0de0000-0000-4000-8000-000000000004', 'ray@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('c0de0000-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated', now()),
+  ('c0de0000-0000-4000-8000-000000000002', 'priya@test.local', 'authenticated', 'authenticated', now()),
+  ('c0de0000-0000-4000-8000-000000000003', 'dev@test.local', 'authenticated', 'authenticated', now()),
+  ('c0de0000-0000-4000-8000-000000000004', 'ray@test.local', 'authenticated', 'authenticated', now());
 
 create function pg_temp.as_user(who text) returns void language plpgsql as $$
 begin

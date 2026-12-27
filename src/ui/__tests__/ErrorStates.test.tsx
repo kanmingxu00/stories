@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import type { ProfileSummary, Story, Waiting } from '@/api/contract';
 import { occurredFromTimestamp } from '@/domain/occurred';
 import PeopleScreen from '@/app/(tabs)/people';
-import CreateScreen from '@/app/(tabs)/create';
 import YouScreen from '@/app/(tabs)/you';
 import HistoryScreen from '@/app/story/[id]/history';
 import { StoryList } from '@/ui/story';
@@ -64,7 +63,8 @@ jest.mock('@/api/hooks', () => {
     }),
     useStoryHistory: () => ({ ...mockState.history, isPending: false }),
     useStory: () => ({ data: undefined, error: null, isPending: false, refetch: jest.fn() }),
-    useSearchStories: () => ({ data: [], isPending: false, error: null, refetch: jest.fn() }),
+    useSearchStoriesPage: () => ({ data: { pages: [{ items: [] }] }, hasNextPage: false, error: null, refetch: jest.fn() }),
+    useMe: () => ({ data: undefined, refetch: jest.fn() }),
     useRestoreVersion: idle,
     useCreateStory: idle,
     useCreateProfile: idle,
@@ -72,6 +72,7 @@ jest.mock('@/api/hooks', () => {
     useRespondOffer: idle,
     useRespondRequest: idle,
     useWithdrawRequest: idle,
+    useDismissStoryNotice: idle,
   };
 });
 
@@ -162,14 +163,6 @@ describe('Lists that fail to load (US-OFFLINE-01)', () => {
   it('US-OFFLINE-01 People says it could not load, with Try again', async () => {
     mockState.profiles = { data: undefined, error: offline };
     await render(<PeopleScreen />);
-    expect(screen.getByText(/Couldn't load people/)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('Try again'));
-    expect(mockRefetchProfiles).toHaveBeenCalled();
-  });
-
-  it('US-OFFLINE-01 Create says it could not load instead of spinning', async () => {
-    mockState.profiles = { data: undefined, error: offline };
-    await render(<CreateScreen />);
     expect(screen.getByText(/Couldn't load people/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByText('Try again'));
     expect(mockRefetchProfiles).toHaveBeenCalled();

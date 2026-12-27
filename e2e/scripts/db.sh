@@ -13,6 +13,8 @@ cp -R supabase/templates/. e2e/supabase/templates/
 # and would not pick up new migrations.
 npx supabase status --workdir e2e >/dev/null 2>&1 || npx supabase start --workdir e2e >/dev/null
 npx supabase db reset --workdir e2e --no-seed >/dev/null
+# So erased photos' files go too (app.sweep_photos).
+./supabase/scripts/photo-keys.sh --workdir e2e >/dev/null
 # A reset restarts the API, which then reloads its schema. Wait until it knows
 # every function in the database's api schema: called signed-out with its real
 # parameter names, a known function is refused (401); a stale cache says 404.
@@ -29,6 +31,11 @@ for _ in $(seq 1 60); do
     if [ "$code" = 404 ] || [ "${code:0:1}" = 5 ] || [ "$code" = 000 ]; then stale=1; break; fi
   done <<< "$FNS"
   [ "$stale" = 0 ] && break
+  sleep 1
+done
+# Storage restarts with a reset too, and answers a little later.
+for _ in $(seq 1 60); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:55321/storage/v1/status || true)" = 200 ] && break
   sleep 1
 done
 echo "e2e database ready: http://127.0.0.1:55321 (mail: http://127.0.0.1:55324)"

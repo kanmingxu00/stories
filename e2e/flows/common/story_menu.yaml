@@ -1,0 +1,13 @@
+# Open a story's More menu (the iOS action sheet) and choose ITEM:
+# "Edit story", "History" or "Delete story".
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible:
+      id: "story-more"
+    timeout: 15000
+- tapOn:
+    id: "story-more"
+- waitForAnimationToEnd
+- tapOn: ${ITEM}
+- waitForAnimationToEnd

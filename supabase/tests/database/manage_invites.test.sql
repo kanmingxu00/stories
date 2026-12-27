@@ -12,11 +12,11 @@ select plan(27);
 -- a link and is a reader; Walter is in the story (Dad) but not on the teller's
 -- side; Dev has an account only.
 -- ---------------------------------------------------------------------------
-insert into auth.users (id, email, aud, role) values
-  ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated'),
-  ('dddddddd-0000-4000-8000-000000000002', 'priya@test.local', 'authenticated', 'authenticated'),
-  ('dddddddd-0000-4000-8000-000000000003', 'dev@test.local', 'authenticated', 'authenticated'),
-  ('dddddddd-0000-4000-8000-000000000004', 'walter@test.local', 'authenticated', 'authenticated');
+insert into auth.users (id, email, aud, role, email_confirmed_at) values
+  ('dddddddd-0000-4000-8000-000000000001', 'alex@test.local', 'authenticated', 'authenticated', now()),
+  ('dddddddd-0000-4000-8000-000000000002', 'priya@test.local', 'authenticated', 'authenticated', now()),
+  ('dddddddd-0000-4000-8000-000000000003', 'dev@test.local', 'authenticated', 'authenticated', now()),
+  ('dddddddd-0000-4000-8000-000000000004', 'walter@test.local', 'authenticated', 'authenticated', now());
 
 create function pg_temp.as_user(who text) returns void language plpgsql as $$
 begin

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
 
-import type { ProfileDetail, ProfileSummary } from '@/api/contract';
+import type { ProfileDetail } from '@/api/contract';
 import { useSetRemembered } from '@/api/hooks';
+import { Announced } from '@/ui/Announced';
 import { Button, Card, Field, Row, Text } from '@/ui/components';
+
+export { rememberedLine } from '@/domain/remembered';
 
 /**
  * Remembering someone who has died (decision 10, US-MEMORIAL-01/-03). A remembered
@@ -12,14 +15,9 @@ import { Button, Card, Field, Row, Text } from '@/ui/components';
  * sets or clears it; the server enforces that (api.set_remembered).
  */
 
-/** The identity line for a remembered person, or null for everyone else. */
-export function rememberedLine(profile: Pick<ProfileSummary, 'isRemembered' | 'passedYear'>): string | null {
-  if (!profile.isRemembered) return null;
-  return profile.passedYear ? `Remembered · passed away in ${profile.passedYear}` : 'Remembered';
-}
-
-/** Owner only, for a profile nobody has as their own. */
-export function RememberControl({ profile, heading }: { profile: ProfileDetail; heading: string }) {
+/** Owner only, for a page nobody has as their own; nothing on any other page. */
+export function RememberControl({ profile }: { profile: ProfileDetail }) {
+  const heading = profile.label ?? profile.name;
   const set = useSetRemembered();
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState('');
@@ -36,6 +34,8 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
     }
   };
 
+  if (profile.role !== 'owner' || !profile.isGhost || profile.isSelf) return null;
+
   if (profile.isRemembered) {
     return (
       <>
@@ -51,7 +51,9 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
             ])
           }
         />
-        {error ? <Text color="danger">{error}</Text> : null}
+        {error ? (
+          <Announced color="danger">{error}</Announced>
+        ) : null}
       </>
     );
   }
@@ -71,7 +73,9 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
 
   return (
     <Card>
-      <Text variant="heading">Remember {heading}</Text>
+      <Text variant="heading" accessibilityRole="header">
+        Remember {heading}
+      </Text>
       <Text>
         {`${heading}'s page will show them as remembered, and nobody will be offered it as their own. Their stories stay, and you can keep adding to them. You can undo this.`}
       </Text>
@@ -84,7 +88,9 @@ export function RememberControl({ profile, heading }: { profile: ProfileDetail; 
         maxLength={4}
         placeholder="1999"
       />
-      {error ? <Text color="danger">{error}</Text> : null}
+      {error ? (
+        <Announced color="danger">{error}</Announced>
+      ) : null}
       <Row style={{ flexWrap: 'wrap' }}>
         <Button
           testID="confirm-remembered"

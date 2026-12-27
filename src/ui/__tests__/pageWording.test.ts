@@ -59,7 +59,7 @@ describe('a person\'s page is called "page" on screen (VC-R4-12)', () => {
 
   it('the scan sees JSX text and template strings', () => {
     // Guard against the scan silently finding nothing.
-    const person = onScreenText(join(root, 'src/app/person/[id]/index.tsx')).map((s) => s.text);
+    const person = onScreenText(join(root, 'src/ui/PageSettings.tsx')).map((s) => s.text);
     expect(person.some((t) => /looks after this page/.test(t))).toBe(true);
     expect(person.some((t) => /Hand over \$\{/.test(t))).toBe(true);
   });

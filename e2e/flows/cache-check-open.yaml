@@ -1,0 +1,32 @@
+# Opens the app, for e2e/scripts/cache-check.sh. Needs APP_ID, EXPECT (what is
+# on screen then: signed out, or Home), and CLEAR: true for a fresh app, false
+# to keep what is on the phone. LINK is set in Expo Go only, where the app comes
+# from Metro.
+appId: ${APP_ID}
+name: Cache check, open
+---
+- runFlow:
+    when:
+      true: ${CLEAR === 'true'}
+    commands:
+      - clearState: ${APP_ID}
+- launchApp: ${APP_ID}
+- runFlow:
+    when:
+      true: ${LINK !== ''}
+    commands:
+      - openLink: ${LINK}
+      - tapOn:
+          text: "Open"
+          optional: true
+- extendedWaitUntil:
+    visible: ${EXPECT}
+    timeout: 120000
+# Expo Go opens its developer menu over a project it has opened before.
+- runFlow:
+    when:
+      visible: "Fast refresh"
+    commands:
+      - tapOn:
+          point: "90%,49%"
+      - waitForAnimationToEnd
