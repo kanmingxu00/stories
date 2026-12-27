@@ -84,6 +84,7 @@ function mockStory(): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: true,
     lookedAfterBy: [],
   };

@@ -111,6 +111,7 @@ const story: LiveStory = {
   people: [{ id: 'me', displayName: 'Alex Rivera', isTeller: true, isSelf: true, canOpen: true }],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: true,
   lookedAfterBy: [],
 };

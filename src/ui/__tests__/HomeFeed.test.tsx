@@ -54,6 +54,7 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: true,
     ...over,
   };
@@ -155,7 +156,7 @@ describe('RD-02: a feed card reads like a post', () => {
   });
 
   it('keeps its VoiceOver name, and the avatar is hidden from VoiceOver', async () => {
-    const s = story({ access: 'reader', canShare: false });
+    const s = story({ access: 'reader', canShare: false, canChange: false });
     await render(<StoryCard story={s} />);
     const card = screen.getByRole('button', { name: /^Story: Saturday biscuits\./ });
     expect(card.props.accessibilityLabel).toBe(storyCardLabel(s));

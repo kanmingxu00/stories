@@ -40,6 +40,7 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   people: [{ id: 'dad', displayName: 'Dad', isTeller: true, isSelf: false, canOpen: true }],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: false,
   seenBy: {
     people: [{ name: 'Sam', pages: ['Dad'], helpsYou: false, readOnly: false }],
@@ -145,7 +146,7 @@ describe('sharing with someone', () => {
 
   it('US-AUD-04: a reader who opens the link sees only who shared it', async () => {
     mockAudience.current = { data: [{ profileId: 'rhea', displayName: 'Rhea', addedAt: '' }], isError: false };
-    await show(story({ access: 'reader', canShare: false, sharedByName: 'Sam Rivera', seenBy: null }));
+    await show(story({ access: 'reader', canShare: false, canChange: false, sharedByName: 'Sam Rivera', seenBy: null }));
     expect(screen.getByText(/^Sam Rivera shared this with you to read\./)).toBeTruthy();
     expect(screen.queryByText('You')).toBeNull();
     expect(screen.queryByText('Rhea')).toBeNull();

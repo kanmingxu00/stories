@@ -72,6 +72,7 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   ],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: true,
   lookedAfterBy: [],
   ...over,
@@ -146,6 +147,7 @@ describe('US-MEMORY-01 "Add your memory" is for the story\'s readers, not its te
       createdByMe: false,
       access: 'reader',
       canShare: false,
+      canChange: true,
       sharedByName: 'Alex Rivera',
       people: [
         { id: 'alex', displayName: 'Alex Rivera', isTeller: true, isSelf: false, canOpen: false },

@@ -6,7 +6,7 @@ import { ApiError, type LiveStory, type ProfileSummary, type StoryDraft } from '
 import { useConnections, useEditStory, useProfiles, useStory } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceSentence } from '@/domain/audience';
-import { canChangeStory, notTheWriter } from '@/domain/authorship';
+import { notTheWriter } from '@/domain/authorship';
 import { sameOccurred } from '@/domain/draft';
 import { deserialize, serialize } from '@/domain/mentions';
 import { composeBody, openBody } from '@/domain/people';
@@ -42,7 +42,7 @@ export default function EditStoryScreen() {
   if (story.isPending || profiles.isPending) return <Loading />;
   if (!story.data || story.data.isDeleted) return <CantEdit id={id} body="This story can't be edited right now." />;
   // Only whoever told a memory changes it (FN-R4-03; server: app.lock_story).
-  if (!canChangeStory(story.data)) return <CantEdit id={id} body={notTheWriter} />;
+  if (!story.data.canChange) return <CantEdit id={id} body={notTheWriter} />;
   if (!profiles.data) {
     return (
       <Screen>

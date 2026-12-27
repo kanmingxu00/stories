@@ -82,6 +82,7 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   ],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: true,
   lookedAfterBy: [],
   sharedByName: null,

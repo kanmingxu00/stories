@@ -122,6 +122,7 @@ const original: LiveStory = {
   people: [ALEX, WALTER],
   access: 'reader',
   canShare: false,
+  canChange: true,
   canPurge: false,
   lookedAfterBy: [],
   sharedByName: 'Alex Rivera',
@@ -146,6 +147,7 @@ const priyasMemory: LiveStory = {
   access: 'coowner',
   // Even if the server said so, a memory is never offered for sharing.
   canShare: true,
+  canChange: true,
   sharedByName: null,
   isMemory: true,
   seenBy: { people: [{ name: 'Kim', pages: [], helpsYou: true, readOnly: false }], others: [{ name: 'Walter Rivera', kind: 'page' }] },
@@ -321,6 +323,7 @@ describe('editing a memory', () => {
 const alexSeesPriyasMemory: LiveStory = {
   ...priyasMemory,
   createdByMe: false,
+  canChange: false,
   people: [
     { ...priyasMemory.people[0], isSelf: false, canOpen: false },
     { ...ALEX, isTeller: false, isSelf: true, canOpen: true },
@@ -346,6 +349,14 @@ describe("US-MEMORY-01 only a memory's writer changes it (FN-R4-03)", () => {
     mockStories.current['m-priya'] = alexSeesPriyasMemory;
     expect(await menu()).toEqual(['History', 'Cancel']);
     expect(screen.getByTestId('keep-off-page')).toBeTruthy();
+  });
+
+  it('hides them from someone who helps with the teller\'s page when the memory belongs to one person', async () => {
+    mockStories.current['m-priya'] = {
+      ...alexSeesPriyasMemory,
+      people: alexSeesPriyasMemory.people.map((p) => ({ ...p, canOpen: true })),
+    };
+    expect(await menu()).toEqual(['History', 'Cancel']);
   });
 
   it('shows Edit and Delete to its writer', async () => {

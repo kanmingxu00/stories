@@ -307,7 +307,8 @@ end $$;
 revoke execute on function api.update_profile(uuid, text, text, text) from public, anon;
 grant execute on function api.update_profile(uuid, text, text, text) to authenticated;
 
--- Changed: writerIsTeller, by app.told_as_self; and sharedWithName.
+-- Changed: writerIsTeller, by app.told_as_self; sharedWithName; and canChange,
+-- the answer app.lock_story gives, so no one is shown an Edit that is refused.
 create or replace function app.story_json(p_viewer uuid, p_story uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with s as (select * from app.stories where id = p_story),
@@ -358,6 +359,7 @@ language sql stable security definer set search_path = '' as $$
     'sharedWithName', case when a.access = 'reader' then app.story_shared_with(p_viewer, s.id) end,
     -- The teller's side may widen the audience (B6); a memory is never shared further.
     'canShare', not s.is_deleted and not s.is_memory and app.role_for(p_viewer, c.teller_profile_id) is not null,
+    'canChange', coalesce(a.access = 'coowner' and app.may_change_story(p_viewer, s.id), false),
     'canPurge', a.may_erase and e.block is null and s.purge_after is null,
     'purgeBlocked', e.block,
     'purgeWaits', a.may_erase and e.block is null

@@ -126,6 +126,7 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   ],
   access: 'reader',
   canShare: false,
+  canChange: true,
   canPurge: false,
   lookedAfterBy: [],
   sharedByName: 'Alex Rivera',
@@ -158,7 +159,7 @@ beforeEach(async () => {
 
 describe('US-MEMORY-01: the story screen offers "Add your memory"', () => {
   it.each(['reader', 'coowner'] as const)('to a %s, opening the memory sheet for this story', async (access) => {
-    mockStory.current = story({ access, canShare: access === 'coowner' });
+    mockStory.current = story({ access, canShare: access === 'coowner', canChange: access === 'coowner' });
     mockParams.current = { id: 's1' };
     await render(<StoryScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Add your memory' }));

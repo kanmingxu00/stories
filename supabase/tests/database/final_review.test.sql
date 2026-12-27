@@ -99,14 +99,19 @@ select id, pg_temp.id('pic'), 1, '' from app.story_versions where story_id = pg_
 select pg_temp.as_user('walter');
 select api.edit_story(pg_temp.id('own'), pg_temp.id('dad'), '', 'Softer words', null, '[]'::jsonb);
 select is(pg_temp.says('own'), array['Softer words', 'PRIVATE first words'], 'US-VERSION-03: whoever told it sees every version');
+select is(api.get_story(pg_temp.id('own')) -> 'canChange', 'true'::jsonb, 'US-MEMORY-01: and is offered Edit');
 select ok(api.can_read_photo(pg_temp.id('pic') || '/card.jpg'), 'US-MEDIA-02: and the photo he took off');
 reset role;
 select is((select account_id from app.story_people where story_id = pg_temp.id('own') and is_teller), pg_temp.uid('walter'), 'fixture: it belongs to him alone');
 select pg_temp.as_user('kit');
 select is(pg_temp.says('own'), array['Softer words'], 'US-VERSION-03: someone in the story sees what it says now');
+select is(api.get_story(pg_temp.id('own')) -> 'canChange', 'false'::jsonb, 'US-MEMORY-01: without being offered Edit');
 reset role;
 select pg_temp.as_user('hana');
 select is(pg_temp.says('own'), array['Softer words'], 'US-VERSION-03: and so does someone who also helps with his page');
+select is(api.get_story(pg_temp.id('own')) -> 'canChange', 'false'::jsonb, 'US-MEMORY-01: who isn''t offered an Edit that would be refused');
+select throws_ok(format('select api.edit_story(%L, %L, %L, %L, null)', pg_temp.id('own'), pg_temp.id('dad'), '', 'Hana''s words'), '42501', null, 'US-MEMORY-01: and is refused if she tries');
+select is(api.get_story(pg_temp.id('boat')) -> 'canChange', 'true'::jsonb, 'US-MEMORY-01: the story itself is hers to change, being in it');
 select ok(not api.can_read_photo(pg_temp.id('pic') || '/card.jpg'), 'US-MEDIA-02: who can''t open the photo he took off');
 reset role;
 -- Told by Bea now, whom he helps too; the version told from Dad's page is still his alone.

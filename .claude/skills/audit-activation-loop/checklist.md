@@ -1,6 +1,6 @@
 # audit-activation-loop: probes and baselines
 
-Run every command from `/Users/kanmingxu/projects/stories`.
+Run every command from the repository root.
 
 The "Baseline" lines were true when this skill was written, at `278e818` plus working tree on 2026-12-11. They are hypotheses to re-check, not findings. Re-run each probe. If the code moved, cite the new lines. If a baseline no longer holds, the edge may have improved: say so in the report.
 

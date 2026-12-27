@@ -81,13 +81,14 @@ const story = (over: Partial<LiveStory> = {}): LiveStory => ({
   people: [ME, DAD],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: false,
   seenBy: { people: [{ name: 'Sam', pages: ['Dad'], helpsYou: false, readOnly: false }], others: [] },
   ...over,
 });
 const shared = (over: Partial<LiveStory> = {}) =>
   story({
-    access: 'reader', canShare: false, createdByMe: false, seenBy: null, sharedByName: 'Sam Rivera', createdByName: 'Sam Rivera',
+    access: 'reader', canShare: false, canChange: false, createdByMe: false, seenBy: null, sharedByName: 'Sam Rivera', createdByName: 'Sam Rivera',
     tellerProfileId: 'sam', people: [SAM, WALTER], ...over,
   });
 const deleted = (over: Partial<DeletedStory> = {}): DeletedStory => ({
@@ -100,6 +101,7 @@ const deleted = (over: Partial<DeletedStory> = {}): DeletedStory => ({
   writerIsTeller: null,
   people: [{ ...ME, isTeller: false }, DAD],
   canShare: false,
+  canChange: true,
   canPurge: true,
   seenBy: null,
   purgeBlocked: null,
@@ -406,7 +408,7 @@ describe('erasing a deleted story', () => {
   });
 
   it("US-MEMORY-05: someone who isn't its writer isn't promised a memory's words", async () => {
-    await show(deleted({ isMemory: true, canPurge: false, erasesAt: ERASES, erasesByName: 'Sam' }));
+    await show(deleted({ isMemory: true, canChange: false, canPurge: false, erasesAt: ERASES, erasesByName: 'Sam' }));
     expect(screen.getByText('Sam is erasing this memory on January 24, 2027.')).toBeTruthy();
   });
 

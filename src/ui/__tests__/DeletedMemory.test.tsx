@@ -58,6 +58,7 @@ const deleted = (over: Partial<DeletedStory>): DeletedStory => ({
   people: [dev, anna, bea],
   access: 'coowner',
   canShare: false,
+  canChange: true,
   canPurge: true,
   isMemory: true,
   replyTo: 's-root',
@@ -92,6 +93,7 @@ describe('US-MEMORY-01 a deleted memory', () => {
     mockStory.current = deleted({
       createdByMe: false,
       lastEditedByMe: false,
+      canChange: false,
       canPurge: false,
       people: [{ ...anna, isSelf: true, canOpen: true }, bea, { ...dev, isTeller: false, isSelf: false, canOpen: false }],
     });

@@ -174,6 +174,8 @@ type StoryBase = {
   sharedWithName?: string | null;
   /** The teller's side may share it with more people. */
   canShare: boolean;
+  /** May edit, delete and restore it. For a memory, only its writer's side. */
+  canChange: boolean;
   canPurge: boolean;
   /**
    * Only from getStory. Names of others who own or manage someone in the story,

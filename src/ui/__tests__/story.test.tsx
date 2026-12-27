@@ -54,6 +54,7 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
     people: [{ id: DAD, displayName: 'Dad', isTeller: true, isSelf: false, canOpen: true }],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: true,
     ...over,
   };
@@ -79,7 +80,7 @@ describe('US-A11Y-02: a story card is read from its parts', () => {
   });
 
   it('a reader card is read as shared with you, and nothing about who else', () => {
-    const label = storyCardLabel(story({ access: 'reader', canShare: false }));
+    const label = storyCardLabel(story({ access: 'reader', canShare: false, canChange: false }));
     expect(label).toBe('Story: Fishing at the lake. Around 1962, told by Dad, written down by you. Shared with you.');
   });
 
@@ -110,7 +111,7 @@ describe('US-HOME-04: every card says who can see it', () => {
   });
 
   it('US-AUD-04: a shared-with-you card says only that', async () => {
-    await render(<StoryCard story={story({ access: 'reader', canShare: false, versionCount: 2, seenBy: SEEN_BY })} />);
+    await render(<StoryCard story={story({ access: 'reader', canShare: false, canChange: false, versionCount: 2, seenBy: SEEN_BY })} />);
     expect(flat(screen.getByText('Shared with you')).fontSize).toBeGreaterThanOrEqual(15);
     expect(screen.getByText('Edited')).toBeTruthy();
     expect(screen.queryByText(/can see/)).toBeNull();

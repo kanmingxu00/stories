@@ -65,6 +65,7 @@ function story(over: Partial<LiveStory> = {}): LiveStory {
     ],
     access: 'coowner',
     canShare: true,
+    canChange: true,
     canPurge: false,
     ...over,
   };

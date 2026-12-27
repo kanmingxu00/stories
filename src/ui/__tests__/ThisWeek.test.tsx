@@ -55,6 +55,7 @@ const older = (over: Partial<LiveStory> = {}): LiveStory => ({
   people: [inPerson(self, true), inPerson(dad)],
   access: 'coowner',
   canShare: true,
+  canChange: true,
   canPurge: false,
   ...over,
 });

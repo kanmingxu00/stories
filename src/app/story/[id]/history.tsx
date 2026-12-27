@@ -2,7 +2,6 @@ import { useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Alert, View } from 'react-native';
 
 import { useRestoreVersion, useStory, useStoryHistory } from '@/api/hooks';
-import { canChangeStory } from '@/domain/authorship';
 import { formatOccurred, formatTimestamp } from '@/domain/occurred';
 import { Button, Card, Row, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
@@ -18,7 +17,7 @@ export default function HistoryScreen() {
   const story = useStory(id);
   // While someone else's permanent delete waits, only they may restore (SEC-6; server: api.restore_version).
   const going = !!story.data?.erasesAt && !story.data.erasesByMe;
-  const canRestore = !!story.data && canChangeStory(story.data) && !going;
+  const canRestore = !!story.data && story.data.canChange && !going;
 
   if (history.isPending) {
     return (

@@ -15,7 +15,6 @@ import {
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { audienceLine, deleteMemoryWarning, deleteWarning, erasesOn, purgeBlockedText, purgeWaitWarning, purgeWarning, sharedLine } from '@/domain/audience';
-import { canChangeStory } from '@/domain/authorship';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Row, Screen, Text } from '@/ui/components';
 import { canRetry, CantOpen } from '@/ui/ErrorState';
@@ -83,9 +82,9 @@ function StoryHeader({ story }: { story: Story | undefined }) {
     showMenu(
       [
         // Only a memory's writer edits or deletes it (FN-R4-03); others can still read its history.
-        ...(canChangeStory(story) ? [{ label: `Edit ${what}`, onPress: () => router.push(`/story/${id}/edit`) }] : []),
+        ...(story.canChange ? [{ label: `Edit ${what}`, onPress: () => router.push(`/story/${id}/edit`) }] : []),
         { label: 'History', onPress: () => router.push(`/story/${id}/history`) },
-        ...(canChangeStory(story)
+        ...(story.canChange
           ? [
               {
                 label: `Delete ${what}`,
@@ -152,7 +151,7 @@ function DeletedStoryView({
   // Someone else is erasing it (SEC-6): say who and when, with nothing that would seem to stop it.
   if (story.erasesAt && !story.erasesByMe) {
     // The original's people aren't sent a memory's words unless they are in it, so nothing is promised there.
-    const until = canChangeStory(story) ? ' Until then you can read it in History.' : '';
+    const until = story.canChange ? ' Until then you can read it in History.' : '';
     return (
       <Screen onRefresh={onRefresh}>
         <DeletedNote
@@ -164,7 +163,7 @@ function DeletedStoryView({
     );
   }
   // Only whoever told a memory brings it back or erases it (FN-R4-03; server: app.lock_story).
-  if (!canChangeStory(story)) {
+  if (!story.canChange) {
     return (
       <Screen onRefresh={onRefresh}>
         <EmptyState title="This memory has been deleted." body={deletedBy} />
