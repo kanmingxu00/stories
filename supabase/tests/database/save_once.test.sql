@@ -60,9 +60,10 @@ select set_config('t.one', pg_temp.save('alex', 'taught me to row.', '00000000-0
 select is(pg_temp.save('alex', 'taught me to row.', '00000000-0000-4000-8000-0000000000a1'), pg_temp.id('one'),
   'US-OFFLINE-06: the same draft saved again is the same story');
 reset role;
-select is((select count(*)::int from app.stories), 1, 'there is one story');
+-- Only Alex's: the local database may hold other stories.
+select is((select count(*)::int from app.stories where created_by = '5a5a0000-0000-4000-8000-000000000001'), 1, 'there is one story');
 select is(pg_temp.versions('one'), 1, 'with one version');
-select is((select count(*)::int from app.audit_events where action = 'story.created'), 1, 'made once in the audit trail');
+select is((select count(*)::int from app.audit_events where action = 'story.created' and actor_id = '5a5a0000-0000-4000-8000-000000000001'), 1, 'made once in the audit trail');
 
 -- ---------------------------------------------------------------------------
 -- 2. Words changed between tries
