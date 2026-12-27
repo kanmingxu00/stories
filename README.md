@@ -12,7 +12,7 @@ What works: signing in with an emailed code; pages for people without an account
 Read `CLAUDE.md` and `docs/`: `architecture.md`, `decisions.md` (also what is waiting on the owner), `permissions.md`, `user-stories.md`, `by-hand-iphone-checks.md`, and the latest round in `audits/`.
 
 ## Run locally
-Requirements: macOS, Node 20+, Xcode with an iOS Simulator runtime, and Docker (we use [OrbStack](https://orbstack.dev)).
+Requirements: macOS, Node 22.13+, 24.3+ or 26+, Xcode with an iOS Simulator runtime, and Docker (we use [OrbStack](https://orbstack.dev)).
 
 ```bash
 npm install
@@ -25,7 +25,19 @@ Sign in with any email. Codes don't leave your Mac: open **Mailpit** at http://1
 Demo accounts in the seed: `alex@example.com` (owns Dad, Grandma, Uncle Ray) and `sam@example.com` (manages Dad).
 Database admin UI (Studio): http://127.0.0.1:54323. Reset everything: `npm run db:reset`.
 
-Use `npm run db:start` and `db:reset`, not the plain `supabase` commands: they also store the local Storage key (`supabase/scripts/photo-keys.sh`). Without it photos work, but the files of erased ones stay. If the stack was running before photos were added, stop it once with `npx supabase stop` and start it again, so that Storage starts too.
+Use `npm run db:start` and `db:reset`, not the plain `supabase` commands: they also store the local Storage key (`supabase/scripts/photo-keys.sh`). Without it photos work, but the files of erased ones stay.
+
+### After pulling a newer version
+Your stories stay. `db:reset` isn't for this: it erases every story and photo and puts the demo family back.
+
+```bash
+npm install
+npx supabase db dump --local --data-only -f ~/stories-backup.sql  # a copy of the words, just in case; keep it out of the repo. Photo files aren't in it
+npx supabase stop                                                 # keeps the data; without it a newly added service (Storage, for photos) doesn't start
+npm run db:start                                                  # starts it again and applies the new migrations
+```
+
+If `db:start` stops with `relation "storage.objects" does not exist`, the stack hadn't been stopped first: run the last two lines again. Nothing is lost.
 
 ### On your iPhone
 1. Install **Expo Go**; put the phone on the same Wi-Fi as the Mac.
