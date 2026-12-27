@@ -715,10 +715,12 @@ name: Stories screens
     centerElement: true
 - tapOn:
     id: "cancel-name"
-- extendedWaitUntil:
-    visible:
+# At large text the card was taller than the screen, so what takes its place is higher up.
+- scrollUntilVisible:
+    element:
       id: "change-name"
-    timeout: 10000
+    direction: UP
+    timeout: 20000
 - scrollUntilVisible:
     element:
       id: "save-copy"
