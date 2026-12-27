@@ -49,8 +49,8 @@ describe('US-GHOST-03: the full name of someone added while writing', () => {
     mockUpdate.mockResolvedValue(undefined);
     await fireEvent.changeText(screen.getByTestId('full-name'), ' Walter Rivera ');
     await fireEvent.press(screen.getByTestId('full-name-save'));
-    // Their note is sent along: it would be emptied otherwise.
-    expect(mockUpdate).toHaveBeenCalledWith({ id: 'dad', name: 'Walter Rivera', bio: 'Born in Ohio.' });
+    // Only the name: a note somebody wrote since would be lost with it.
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 'dad', name: 'Walter Rivera' });
   });
 
   it('US-GHOST-03: "Not now" is remembered for that person', async () => {

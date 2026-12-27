@@ -66,7 +66,7 @@ describe('FN-12 an offer to help look after someone', () => {
     await fireEvent.press(screen.getByTestId('accept-offer-Walter Rivera'));
     await waitFor(() => expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: true }));
     await waitFor(() =>
-      expect(arrive).toHaveBeenCalledWith({ profileId: DAD, firstName: 'Walter', fromName: 'Alex', keepSender: true, role: 'manager' }),
+      expect(arrive).toHaveBeenCalledWith({ profileId: DAD, name: 'Walter Rivera', fromName: 'Alex', keepSender: true, role: 'manager' }),
     );
     await fireEvent.press(screen.getByTestId('decline-offer-Walter Rivera'));
     expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: false });

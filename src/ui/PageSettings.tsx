@@ -100,16 +100,18 @@ function useHeld(key: string, held: Held) {
 
 /** Text being edited over a saved value. A refreshed page updates it, unless something is typed. */
 function useEdited(server: string) {
-  const [state, setState] = useState({ server, saved: server, text: server });
+  const [state, setState] = useState({ server, saved: server, text: server, from: server });
   const changed = state.text.trim() !== state.saved;
-  if (state.server !== server) setState({ server, saved: server, text: changed ? state.text : server });
+  if (state.server !== server) setState({ server, saved: server, text: changed ? state.text : server, from: changed ? state.from : server });
   return {
     text: state.text,
     changed,
+    /** What the text was made from: not always what the page says by now. */
+    from: state.from,
     setText: (text: string) => setState((s) => ({ ...s, text })),
     /** What was sent is now the saved value, even before the page has reloaded. */
-    markSaved: (saved: string) => setState((s) => ({ ...s, saved: saved.trim() })),
-    reset: () => setState((s) => ({ ...s, text: s.saved })),
+    markSaved: (saved: string) => setState((s) => ({ ...s, saved: saved.trim(), from: saved.trim() })),
+    reset: () => setState((s) => ({ ...s, text: s.saved, from: s.saved })),
   };
 }
 
@@ -206,7 +208,7 @@ function FaceControls({ profile, face }: { profile: ProfileDetail; face: string 
   );
 }
 
-export function NameAndNote({ profile }: { profile: ProfileDetail }) {
+export function NameAndNote({ profile, refetch }: { profile: ProfileDetail; refetch: () => Promise<unknown> }) {
   const update = useUpdateProfile();
   const [editing, setEditing] = useState(false);
   const name = useEdited(profile.name);
@@ -217,13 +219,20 @@ export function NameAndNote({ profile }: { profile: ProfileDetail }) {
 
   const save = async () => {
     const sent = { name: name.text, bio: bio.text };
-    await update.mutateAsync({ id: profile.id, ...sent }).then(
+    // Only what was changed here: somebody else may have changed the other since.
+    const changed = {
+      ...(name.changed ? { name: sent.name } : {}),
+      ...(bio.changed ? { bio: sent.bio, bioWas: bio.from } : {}),
+    };
+    if (!name.changed && !bio.changed) return setEditing(false);
+    await update.mutateAsync({ id: profile.id, ...changed }).then(
       () => {
-        name.markSaved(sent.name);
-        bio.markSaved(sent.bio);
+        if (name.changed) name.markSaved(sent.name);
+        if (bio.changed) bio.markSaved(sent.bio);
         setEditing(false);
       },
-      () => {},
+      // Their note, for Cancel to show, when that is why.
+      () => void refetch(),
     );
   };
   return (

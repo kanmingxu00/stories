@@ -282,7 +282,9 @@ export function StoryCard({ story }: { story: Story }) {
           This story has been deleted.
         </Text>
         <Text variant="caption" muted>
-          Added {formatTimestamp(story.createdAt)} · Tap to see history
+          Added {formatTimestamp(story.createdAt)}
+          {/* A reader isn't shown the history. */}
+          {story.access === 'coowner' ? ' · Tap to see history' : ''}
         </Text>
       </Card>
     );
@@ -298,7 +300,7 @@ export function StoryCard({ story }: { story: Story }) {
       {story.access === 'reader' ? (
         <>
           <Text variant="ui" color="accent" style={{ fontWeight: '600' }}>
-            Shared with you
+            {storyAudienceLine(story).replace(/\.$/, '')}
           </Text>
           {story.versionCount > 1 ? (
             <Text variant="caption" muted>

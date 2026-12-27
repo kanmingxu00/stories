@@ -262,6 +262,56 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     setItem.mockImplementation(works);
   });
 
+  describe('US-OFFLINE-02: another story never takes the place of one the phone could not keep, unasked', () => {
+    const setItem = jest.mocked(AsyncStorage.setItem);
+    const works = setItem.getMockImplementation()!;
+    afterEach(() => void setItem.mockImplementation(works));
+    const link = async (params: Record<string, string>) => {
+      mockParams.current = params;
+      await screen.rerender(<CreateScreen />);
+      mockParams.current = {};
+      await screen.rerender(<CreateScreen />);
+      await act(async () => {});
+    };
+    const LOST = "This phone couldn't keep your story. If you start another, it is lost.";
+
+    it.each([
+      ['a link', () => link({ about: 'dad' })],
+      ['a new one', () => fireEvent.press(screen.getByTestId('draft-start-new'))],
+    ])('US-OFFLINE-02: %s', async (_what, leave) => {
+      await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.' }));
+      await open();
+      setItem.mockRejectedValue(new Error('full'));
+      // Straight away, before the phone has been asked to keep them.
+      await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it over the lake.');
+      await leave();
+      await waitFor(() => expect(alert).toHaveBeenCalledWith('Start a new story?', LOST, expect.anything()));
+      expect(body()).toBe('He flew it over the lake.');
+      const buttons = alert.mock.calls[0][2] as AlertButton[];
+      expect(buttons.map((b) => b.text)).toEqual(['Keep writing', 'Start a new one']);
+      await act(async () => buttons[1].onPress?.());
+      expect(body()).toBe('');
+    });
+
+    it('US-OFFLINE-02: says so when its photos go too', async () => {
+      await open();
+      setItem.mockRejectedValue(new Error('full'));
+      await tap('add-photos');
+      await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+      await link({ about: 'dad' });
+      expect(alert).toHaveBeenCalledWith('Start a new story?', `${LOST.slice(0, -1)}, with its photos.`, expect.anything());
+    });
+
+    it('US-OFFLINE-02: asks nothing when the phone has kept it', async () => {
+      await open();
+      await fireEvent.changeText(screen.getByTestId('story-body'), 'He flew it.');
+      await link({ about: 'dad' });
+      expect(alert).not.toHaveBeenCalled();
+      expect(body()).toBe('');
+      expect((await list('acc-alex')).map((d) => d.plain)).toEqual(['He flew it.']);
+    });
+  });
+
   it('US-AUTH-03: photos in Write are known to be unsaved, with no words, until it closes', async () => {
     await open();
     expect(photosUnsaved()).toBe(false);
@@ -425,10 +475,12 @@ describe('US-MEDIA-01: photos and what is kept on the phone', () => {
     expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('photos');
   });
 
-  it('US-OFFLINE-06: refused because the story changed since: the words stay, and "Start a new one" saves them under another key', async () => {
+  it.each([
+    ['changed', 'This story was changed somewhere else since. Open it to change it, or start a new one.'],
+    ['was deleted', 'This was saved before and has been deleted since. Restore it, or start a new one.'],
+  ])('US-OFFLINE-06: refused because the story %s since: the words stay, and "Start a new one" saves them under another key', async (_what, line) => {
     await put('acc-alex', draft('new:k1', 1, { plain: 'He flew it.', about: [DAD] }));
     await open();
-    const line = 'This story was changed somewhere else since. Open it to change it, or start a new one.';
     mockCreate.mockRejectedValueOnce(new ApiError('invalid', line)).mockResolvedValue('s2');
     await tap('submit-story');
     expect(screen.getByTestId('composer-problem')).toHaveTextContent(`${line} What you wrote is kept on this phone.`);

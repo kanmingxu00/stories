@@ -36,20 +36,13 @@ describe('pending invite', () => {
     await invite.rememberInvite(TOKEN);
     const after = relaunch();
     expect(await after.peekPendingInvite()).toBe(TOKEN);
-    expect(await after.takePendingInvite()).toBe(TOKEN);
   });
 
-  it('US-INVITE-03 is taken once, then gone from the device too', async () => {
+  it('US-INVITE-03 once forgotten it is gone from the device too', async () => {
     await invite.rememberInvite(TOKEN);
-    expect(await invite.takePendingInvite()).toBe(TOKEN);
-    expect(await invite.takePendingInvite()).toBeNull();
+    await invite.forgetPendingInvite();
+    expect(await invite.peekPendingInvite()).toBeNull();
     expect(await relaunch().peekPendingInvite()).toBeNull();
-  });
-
-  it('US-INVITE-03 two takes at once give the token to only one', async () => {
-    await invite.rememberInvite(TOKEN);
-    const both = await Promise.all([invite.takePendingInvite(), invite.takePendingInvite()]);
-    expect(both.filter(Boolean)).toEqual([TOKEN]);
   });
 
   it('US-INVITE-03 is forgotten after 30 days', async () => {
@@ -60,7 +53,6 @@ describe('pending invite', () => {
     jest.spyOn(Date, 'now').mockReturnValue(now + 31 * DAY);
     const later = relaunch();
     expect(await later.peekPendingInvite()).toBeNull();
-    expect(await later.takePendingInvite()).toBeNull();
   });
 
   it('accepts the waiting invite exactly once', async () => {

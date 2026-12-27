@@ -42,7 +42,7 @@ export default function PersonSettingsScreen() {
         <WhatYouCallThem profile={page} />
         <HomeQuiet profile={page} />
         <ChangeFace profile={page} />
-        <NameAndNote profile={page} />
+        <NameAndNote profile={page} refetch={() => profile.refetch()} />
         <WhoLooksAfter profile={page} refetch={() => profile.refetch()} />
         <HandOver profile={page} />
         <RememberControl profile={page} />

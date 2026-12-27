@@ -4,7 +4,7 @@ import { Share } from 'react-native';
 import { ApiError, type LiveStory } from '@/api/contract';
 import InviteScreen from '@/app/invite/[token]';
 import ShareScreen from '@/app/story/[id]/share';
-import { acceptPendingInvite, peekPendingInvite, rememberInvite, takePendingInvite } from '@/auth/pendingInvite';
+import { acceptPendingInvite, forgetPendingInvite, peekPendingInvite, rememberInvite } from '@/auth/pendingInvite';
 
 // ACT-01, ACT-02: a story reaches someone without an account through a single-story invite link.
 
@@ -95,7 +95,7 @@ beforeEach(async () => {
   mockReplace.mockReset();
   mockCreate.mockReset().mockResolvedValue({ token: TOKEN, code: 'K7QM-3XTP' });
   mockAccept.mockReset();
-  await takePendingInvite();
+  await forgetPendingInvite();
 });
 
 describe('Send a link', () => {

@@ -723,6 +723,7 @@ export function StoryComposer({
           // at large text they fill the screen.
           scrollEnabled={false}
           rejectResponderTermination={false}
+          selectionColor={t.accent}
           editable={!busy}
           // Never at the largest sizes: it would scroll what this is about out of view (G2.3).
           autoFocus={focusStory}

@@ -135,9 +135,17 @@ function AboutYouCard({
             small
             kind="secondary"
             label="Read it"
+            accessibilityLabel={`Read it: ${storyHeading(story)}`}
             onPress={() => router.push(`/story/${story.id}`)}
           />
-          <Button testID="about-you-dismiss" small kind="ghost" label="Got it" onPress={() => dismiss(story.id)} />
+          <Button
+            testID="about-you-dismiss"
+            small
+            kind="ghost"
+            label="Got it"
+            accessibilityLabel={`Got it: ${storyHeading(story)}`}
+            onPress={() => dismiss(story.id)}
+          />
         </Row>
       </Card>
     </View>

@@ -254,7 +254,7 @@ describe('RD-06: filtering lives on the person page', () => {
 describe('JOY-R2-04: arriving on your page after a claim', () => {
   it('arrive() opens the page with only its id in the link, no alert', () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    arrive({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+    arrive({ profileId: DAD_ID, name: 'Walter', fromName: 'Alex', keepSender: true });
     expect(alert).not.toHaveBeenCalled();
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/person/[id]', params: { id: DAD_ID } });
     alert.mockRestore();
@@ -270,7 +270,7 @@ describe('JOY-R2-04: arriving on your page after a claim', () => {
 
   it('says it inline at the top of the page until Got it', async () => {
     mockParams.current = { id: DAD_ID };
-    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+    noteArrival({ profileId: DAD_ID, name: 'Walter', fromName: 'Alex', keepSender: true });
     mockMe.current = { id: 'acc-walter', selfProfileId: DAD_ID };
     mockProfile.current = dad({
       label: null,
@@ -288,7 +288,7 @@ describe('JOY-R2-04: arriving on your page after a claim', () => {
 
   it('says nothing about Alex staying when they did not', async () => {
     mockParams.current = { id: DAD_ID };
-    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: false });
+    noteArrival({ profileId: DAD_ID, name: 'Walter', fromName: 'Alex', keepSender: false });
     mockProfile.current = dad({ isSelf: true, label: null, managers: [] });
     await render(<PersonScreen />);
     expect(screen.getByText('This is your page now, Walter')).toBeTruthy();

@@ -149,12 +149,13 @@ function OlderStory({
             kind="secondary"
             small
             label="Read it"
+            accessibilityLabel={`Read it: ${storyHeading(story)}`}
             onPress={() => {
               void onDone();
               router.push(`/story/${story.id}`);
             }}
           />
-          <Button testID="older-story-away" kind="ghost" small label="Not this one" disabled={busy} onPress={ask} />
+          <Button testID="older-story-away" kind="ghost" small label="Not this one" accessibilityLabel={`Not this one: ${storyHeading(story)}`} disabled={busy} onPress={ask} />
         </Row>
         {failed ? <Announced color="danger">{"Couldn't save that. Try again."}</Announced> : null}
       </Card>

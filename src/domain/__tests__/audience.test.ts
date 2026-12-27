@@ -8,6 +8,7 @@ import {
   purgeWaitWarning,
   purgeWarning,
   readerNote,
+  sharedLine,
   storyAudienceLine,
 } from '@/domain/audience';
 
@@ -26,12 +27,22 @@ describe('who can see a story', () => {
   });
 
   it('US-AUD-04: the reader note names the actual sharer, or nobody', () => {
-    expect(readerNote('Sam Rivera')).toBe(
+    expect(readerNote({ sharedByName: 'Sam Rivera' })).toBe(
       'Sam Rivera shared this with you to read. The people in it, and whoever looks after them, can change it.',
     );
-    expect(readerNote(null)).toBe(
+    expect(readerNote({ sharedByName: null })).toBe(
       'This was shared with you to read. The people in it, and whoever looks after them, can change it.',
     );
+  });
+
+  it('US-AUD-04: who only looks after the page it was shared with is told that, never that it was shared with them', () => {
+    const story = { access: 'reader' as const, sharedByName: 'Anna Rivera', sharedWithName: 'Walter Rivera' };
+    expect(sharedLine(story)).toBe('Anna Rivera shared this with Walter Rivera. You can read it because you look after their page.');
+    expect(sharedLine({ ...story, sharedByName: null })).toBe('This was shared with Walter Rivera. You can read it because you look after their page.');
+    expect(sharedLine({ sharedByName: 'Anna Rivera', sharedWithName: null })).toBe('Anna Rivera shared this with you.');
+    expect(readerNote(story)).toMatch(/^Anna Rivera shared this with Walter Rivera to read\. You can read it because you look after their page\. /);
+    expect(storyAudienceLine(story)).toBe('Shared with Walter Rivera.');
+    expect(storyAudienceLine({ access: 'reader' })).toBe('Shared with you.');
   });
 
   it('US-DELETE-01: the delete warning names the full reach and that it can come back', () => {

@@ -8,6 +8,7 @@ const mockBack = jest.fn();
 const mockFrom: { current: { kind?: string } } = { current: {} };
 const mockPrevent: { current: { prevent: boolean; callback?: (o: { repeat: () => void }) => void } } = { current: { prevent: false } };
 jest.mock('expo-router', () => ({
+  Stack: { Screen: (p: { options: { headerLeft?: () => unknown } }) => p.options.headerLeft?.() ?? null },
   router: { back: () => mockBack(), canGoBack: () => true },
   useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000004', name: 'June Rivera', ...mockFrom.current }),
   usePreventRemove: (prevent: boolean, callback: (o: { repeat: () => void }) => void) => {
@@ -19,10 +20,11 @@ jest.mock('expo-router', () => ({
 let mockAsk: Record<string, unknown>;
 let mockRemembered: { data?: boolean; isPending?: boolean };
 let mockFace: string | undefined;
+let mockBio: string | undefined;
 jest.mock('@/api/hooks', () => ({
   useRequestProfile: () => mockAsk,
   useIsRemembered: () => mockRemembered,
-  useProfiles: () => ({ data: [{ id: 'me', isSelf: true, face: mockFace }] }),
+  useProfiles: () => ({ data: [{ id: 'me', isSelf: true, face: mockFace, bio: mockBio }] }),
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -35,6 +37,7 @@ beforeEach(() => {
   mockFrom.current = {};
   mockRemembered = { data: false };
   mockFace = undefined;
+  mockBio = undefined;
   mockAsk = { isSuccess: false, isPending: false, error: null, mutateAsync: jest.fn(async () => 'r1') };
 });
 
@@ -58,7 +61,9 @@ describe('Ask about someone', () => {
     });
     expect(mockBack).not.toHaveBeenCalled();
     expect(screen.getByText(/^Sent\./)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    // The top button too: there is nothing left to cancel.
+    expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(2);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Done' })[1]);
     expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
@@ -78,7 +83,7 @@ describe('Ask about someone', () => {
     await render(<AskScreen />);
     expect(screen.getByTestId('ask-note').props.editable).toBe(false);
     for (const option of screen.getAllByRole('tab')) expect(option).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+    for (const done of screen.getAllByRole('button', { name: 'Done' })) expect(done).toBeEnabled();
   });
 
   it('US-CLAIM-06: nothing is chosen for you, and nothing is sent until you choose', async () => {
@@ -174,9 +179,19 @@ describe('US-SELF-04: saying "this is me" when my own page has a photo', () => {
     expect(screen.queryByText(LOST)).toBeNull();
   });
 
+  it('US-CLAIM-11: says before it is sent what happens to a note on my own page', async () => {
+    mockBio = 'I fix bikes.';
+    await render(<AskScreen />);
+    expect(screen.queryByText(/note on your page/)).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'This is me' }));
+    expect(
+      screen.getByText("If they say yes, the note on your page now moves to this one. If this page has a note already, yours won't and may be erased, so copy it first."),
+    ).toBeTruthy();
+  });
+
   it('US-SELF-04: says nothing when there is none', async () => {
     mockFrom.current = { kind: 'claim' };
     await render(<AskScreen />);
-    expect(screen.queryByText(/photo/)).toBeNull();
+    expect(screen.queryByText(/photo|note on your page/)).toBeNull();
   });
 });

@@ -77,7 +77,7 @@ describe('US-SELF-07 closing an account', () => {
     await render(<CloseAccountScreen />);
     expect(screen.queryByRole('button', { name: /Hand over/ })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Ask someone to help with your page' }));
-    expect(mockPush).toHaveBeenCalledWith('/person/me');
+    expect(mockPush).toHaveBeenCalledWith('/person/me/settings');
   });
 
   it('AC-4: your own page is erased only when the account closes, never now', async () => {

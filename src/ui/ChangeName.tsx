@@ -6,12 +6,17 @@ import { useMeOrThrow } from '@/auth/SessionProvider';
 import { LIMITS } from '@/domain/draft';
 
 import { Announced } from './Announced';
-import { Button, Card, Field, Row, Text } from './components';
+import { AboveKeyboard, Button, Card, Field, Row, Text } from './components';
 
 /** Change your name (US-SELF-03), under Account on You. */
 export function ChangeName() {
   const [open, setOpen] = useState(false);
-  if (open) return <NameEditor onClose={() => setOpen(false)} />;
+  if (open)
+    return (
+      <AboveKeyboard>
+        <NameEditor onClose={() => setOpen(false)} />
+      </AboveKeyboard>
+    );
   return <Button testID="change-name" kind="ghost" small label="Change your name" onPress={() => setOpen(true)} />;
 }
 

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Share } from 'react-native';
 
 import InviteCodeScreen from '@/app/invite/code';
-import { acceptPendingInvite, inviteMessage, normaliseInviteCode, takePendingInvite } from '@/auth/pendingInvite';
+import { acceptPendingInvite, forgetPendingInvite, inviteMessage, normaliseInviteCode, peekPendingInvite } from '@/auth/pendingInvite';
 import { InviteLinks } from '@/ui/InviteLinks';
 
 // ACT-R4-01 (owner decision 2026-12-13): an invite carries a short code to type
@@ -43,7 +43,7 @@ beforeEach(async () => {
   mockAcceptCode.mockReset();
   mockCreate.mockReset().mockResolvedValue({ token: TOKEN, code: 'K7QM-3XTP' });
   mockSession.current = { status: 'ready' };
-  await takePendingInvite();
+  await forgetPendingInvite();
 });
 
 describe('normalising a typed code', () => {
@@ -107,7 +107,7 @@ describe('US-INVITE-01 the code screen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(mockDismissTo).toHaveBeenCalledWith('/sign-in'));
     expect(mockAcceptCode).not.toHaveBeenCalled();
-    expect(await takePendingInvite()).toBe('code:K7QM3XTP');
+    expect(await peekPendingInvite()).toBe('code:K7QM3XTP');
   });
 });
 

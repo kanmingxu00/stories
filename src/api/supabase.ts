@@ -96,7 +96,13 @@ export function createSupabaseApi(client: SupabaseClient): StoriesApi {
     getProfile: (id) => call('get_profile', { p_profile: id }),
     createProfile: ({ name, label, bio }) =>
       callInTime('create_profile', { p_name: name, p_label: label ?? null, p_bio: bio ?? null }),
-    updateProfile: (id, { name, bio }) => call('update_profile', { p_profile: id, p_name: name, p_bio: bio }),
+    updateProfile: (id, { name, bio, bioWas }) =>
+      call('update_profile', {
+        p_profile: id,
+        p_name: name ?? null,
+        p_bio: bio ?? null,
+        ...(bioWas === undefined ? {} : { p_bio_was: bioWas }),
+      }),
     setLabel: (id, label) => call('set_label', { p_profile: id, p_label: label }),
     setRemembered: (profileId, remembered, year) =>
       call('set_remembered', { p_profile: profileId, p_remembered: remembered, p_year: year ?? null }),

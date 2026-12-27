@@ -6,6 +6,7 @@ import { ApiError } from '@/api/contract';
 import { useConnections, useCreateStory, useProfiles } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
 import { mentionedIds } from '@/domain/mentions';
+import type { AboutPerson } from '@/domain/people';
 import { newKey } from '@/drafts/newKey';
 import { isSending, list, remove, setSending, type Draft } from '@/drafts/store';
 import { useUnsavedPeople } from '@/drafts/unsaved';
@@ -32,6 +33,8 @@ type Seed = Link & {
   draft?: Draft;
   /** Someone added on another screen while this one is being written. */
   joined?: AddedPerson;
+  /** Chosen before a link asked for a story that isn't about anyone in particular. */
+  carried?: AboutPerson[];
   /** Something unfinished is in the list below: the keyboard mustn't hide it. */
   quiet?: boolean;
 };
@@ -42,12 +45,30 @@ const draftIdOf = (seed: Seed) => seed.draft?.id ?? `new:${seed.saveKey}`;
 const TITLE = 'Write a story';
 const RESTORED = "Here's the story you started.";
 
-/** Another story takes this one off the screen: its words are kept, its photos are not. */
-const askAboutPhotos = (goOn: () => void) =>
-  Alert.alert('Start a new story?', "The photos you chose and their words aren't kept.", [
-    { text: 'Keep writing', style: 'cancel' },
-    { text: 'Start a new one', onPress: goOn },
-  ]);
+/** What the composer on screen holds. */
+type Holding = {
+  words: boolean;
+  /** There are some, or changes to some, which only a save keeps. */
+  photos: boolean;
+  /** Chosen here by the writer; not who a link opened it about. */
+  people: AboutPerson[];
+  /** Puts the words on the phone now; false if it can't. */
+  keep: () => Promise<boolean>;
+};
+const NOTHING: Holding = { words: false, photos: false, people: [], keep: async () => true };
+
+/** Another story takes this one off the screen, and some of it would be lost. */
+const askToLose = (kept: boolean, photos: boolean, goOn: () => void) =>
+  Alert.alert(
+    'Start a new story?',
+    kept
+      ? "The photos you chose and their words aren't kept."
+      : `This phone couldn't keep your story. If you start another, it is lost${photos ? ', with its photos' : ''}.`,
+    [
+      { text: 'Keep writing', style: 'cancel' },
+      { text: 'Start a new one', onPress: goOn },
+    ],
+  );
 
 /**
  * Write. Everything typed is kept on the phone (US-OFFLINE-02), so a link, a
@@ -67,28 +88,37 @@ export default function CreateScreen() {
   );
 
   /** What the composer on screen holds, for a link that arrives. */
-  const words = useRef(false);
-  const photos = useRef(false);
+  const holding = useRef<Holding>(NOTHING);
   /** Which stories are being saved, by `n`: one can still be on its way while the next is written. */
   const saving = useRef(new Set<number>());
   const current = useRef(0);
   /** Someone added while a save was running: if it goes through, the next story is about them. */
   const heldAdded = useRef<AddedPerson | null>(null);
 
+  /** Before another story takes its place: the words reach the phone first, and what can't be kept is asked about. */
+  const replace = useCallback(async (goOn: () => void) => {
+    const { words, photos, keep } = holding.current;
+    // Being saved, they are on their way already.
+    if (saving.current.has(current.current)) return goOn();
+    const kept = !words || (await keep());
+    if (kept && !photos) goOn();
+    else askToLose(kept, photos, goOn);
+  }, []);
+
   const follow = useCallback(
     (link: Link, added: AddedPerson | null) => {
       // Added on the way: they join the story being written (US-GHOST-05).
-      if (added && (words.current || photos.current)) {
+      const { words, photos, people } = holding.current;
+      if (added && (words || photos || people.length > 0)) {
         if (saving.current.has(current.current)) heldAdded.current = added;
         setSeed((s) => s && { ...s, joined: added });
         return;
       }
-      const goOn = () => start({ ...link, added, quiet: words.current });
-      // Being saved, they are on their way already.
-      if (photos.current && !saving.current.has(current.current)) askAboutPhotos(goOn);
-      else goOn();
+      // A link about someone says who it is about: nobody else is added to that, as whoever is in it can read it.
+      const carried = link.about || words || photos ? [] : people;
+      void replace(() => start({ ...link, added, carried, quiet: words }));
     },
-    [start],
+    [start, replace],
   );
 
   const { about: aboutId, teller: tellerId, prompt: promptKey } = params;
@@ -134,9 +164,8 @@ export default function CreateScreen() {
       key={seed.n}
       seed={seed}
       others={others}
-      onWords={(has, some) => {
-        words.current = has;
-        photos.current = some;
+      onHolding={(now) => {
+        holding.current = now;
       }}
       onSaving={(is) => {
         if (!is) return void saving.current.delete(mine);
@@ -153,7 +182,7 @@ export default function CreateScreen() {
             : undefined,
         );
       }}
-      onStartNew={() => (photos.current ? askAboutPhotos(() => start({ quiet: true })) : start({ quiet: true }))}
+      onStartNew={() => void replace(() => start({ quiet: true }))}
       onOpen={(d) => {
         if (d.id.startsWith('new:')) start({ saveKey: d.saveKey, draft: d });
         else if (d.id.startsWith('memory:')) router.push({ pathname: '/story/[id]/memory', params: { id: d.id.slice('memory:'.length) } });
@@ -175,7 +204,7 @@ export default function CreateScreen() {
 function Writing({
   seed,
   others,
-  onWords,
+  onHolding,
   onSaving,
   onFailed,
   onStartNew,
@@ -184,8 +213,7 @@ function Writing({
 }: {
   seed: Seed;
   others: Draft[];
-  /** `photos`: there are some, which only a save keeps. */
-  onWords: (has: boolean, photos: boolean) => void;
+  onHolding: (now: Holding) => void;
   onSaving: (is: boolean) => void;
   onFailed: (e: unknown, kept: boolean, photos: boolean) => void;
   onStartNew: () => void;
@@ -219,7 +247,7 @@ function Writing({
       title: '',
       plain: '',
       mentions: [],
-      about: about ? [chosen(about)] : [],
+      about: about ? [chosen(about)] : (seed.carried ?? []),
       // No date until the writer sets one (TAP-02): most stories are memories from long ago.
       occurred: null,
     };
@@ -233,7 +261,7 @@ function Writing({
   const prompt = promptText(promptKey, subject ? (subject.label ?? subject.name) : (asked?.display ?? null));
 
   // Chosen here by the writer: who a link opened this about can be opened again.
-  const given = seed.draft ? [] : (initial.about ?? []).map((p) => p.profileId);
+  const given = seed.draft || seed.carried?.length ? [] : (initial.about ?? []).map((p) => p.profileId);
   const [onlyPeople, setOnlyPeople] = useState(false);
   useUnsavedPeople(onlyPeople);
 
@@ -241,8 +269,9 @@ function Writing({
   const onContentChange = (now: ComposerContent, photos: boolean) => {
     latest.current = { now, photos };
     const has = !!(now.title.trim() || now.plain.trim());
-    onWords(has, photos);
-    setOnlyPeople(!has && now.about.some((p) => !given.includes(p.profileId)));
+    const people = now.about.filter((p) => !given.includes(p.profileId));
+    onHolding({ words: has, photos, people, keep: flush });
+    setOnlyPeople(!has && people.length > 0);
     saveKey.current = keyFor(now);
     change(has ? { ...now, saveKey: saveKey.current, prompt: promptKey } : null);
   };

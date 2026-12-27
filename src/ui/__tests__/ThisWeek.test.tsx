@@ -269,7 +269,7 @@ describe('US-RESURF-01: a story from this month', () => {
   beforeEach(() => api.storyFromThisMonth.mockResolvedValue(older()));
   const alertButtons = () => alert.mock.calls[alert.mock.calls.length - 1][2] as AlertButton[];
   const choose = async (text: string) => {
-    await fireEvent.press(screen.getByRole('button', { name: 'Not this one' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not this one: / }));
     await act(async () => alertButtons().find((b) => b.text === text)!.onPress!());
     await settle();
   };
@@ -295,13 +295,13 @@ describe('US-RESURF-01: a story from this month', () => {
     );
     await show();
     expect(screen.getByRole('header')).toHaveTextContent('Dad ran behind my bike.');
-    expect(words().match(/ran behind/g)).toHaveLength(1);
+    expect(screen.getAllByText(/ran behind/)).toHaveLength(1);
     expect(screen.getByText('Told by Dad, written down by Sam · about Grandma')).toBeOnTheScreen();
   });
 
   it('US-RESURF-03: "Read it" opens it, and the question takes its place until next month', async () => {
     await show();
-    await fireEvent.press(screen.getByRole('button', { name: 'Read it' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Read it: No more training wheels' }));
     await settle();
     expect(mockPush).toHaveBeenCalledWith('/story/s-bike');
     expect(screen.queryByTestId('older-story')).toBeNull();
@@ -316,7 +316,7 @@ describe('US-RESURF-01: a story from this month', () => {
 
   it('US-RESURF-04: "Not this one" offers the story or the person, and says who sees it', async () => {
     await show();
-    await fireEvent.press(screen.getByRole('button', { name: 'Not this one' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not this one: / }));
     expect(alert.mock.calls[0].slice(0, 2)).toEqual([
       'Put this story away?',
       "Home won't bring it up again. It stays everywhere else, and only you see this change.",
@@ -334,7 +334,7 @@ describe('US-RESURF-01: a story from this month', () => {
     people = [self, dad, { ...june, isRemembered: true }, person({ id: 'lou', name: 'Lou Rivera', label: 'Lou' })];
     api.storyFromThisMonth.mockResolvedValue(older({ people: inIt }));
     await show();
-    await fireEvent.press(screen.getByRole('button', { name: 'Not this one' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Not this one: / }));
     expect(alertButtons().map((b) => b.text)).toEqual(['Not this story', ...(name ? [`Nothing about ${name}`] : []), 'Cancel']);
   });
 

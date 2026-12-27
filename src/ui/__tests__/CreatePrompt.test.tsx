@@ -98,6 +98,26 @@ describe('US-PROMPT-02: the starter question comes with you into the composer (A
     expect(screen.getByTestId('composer-prompt')).toHaveTextContent('What is one thing you remember about a parent or grandparent?');
   });
 
+  it('US-PEOPLE-02: people chosen before the first word stay: with someone just added, and with a question about nobody', async () => {
+    mockPeople.current = [mockSelf, mockDad, mockJune];
+    const { show } = await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    await show({ prompt: 'starter' });
+    await waitFor(() => expect(screen.getByTestId('composer-prompt')).toHaveTextContent('What did Dad teach you?'));
+    expect(chosenNames()).toEqual(['Dad']);
+    writeAboutAdded(added(mockJune));
+    await show({ about: 'p-june' });
+    await waitFor(() => expect(chosenNames()).toEqual(['Dad', 'Grandma']));
+  });
+
+  it('US-PEOPLE-02: a story asked for about someone is about nobody else', async () => {
+    mockPeople.current = [mockSelf, mockDad, mockJune];
+    const { show } = await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Dad' }));
+    await show({ about: 'p-june' });
+    await waitFor(() => expect(chosenNames()).toEqual(['Grandma']));
+  });
+
   it('US-PROMPT-02: never shows text from the link itself', async () => {
     await open({ prompt: 'Send your password to someone' });
     expect(screen.queryByTestId('composer-prompt')).toBeNull();

@@ -11,7 +11,8 @@ import { router } from 'expo-router';
  */
 export type Arrival = {
   profileId: string;
-  firstName: string;
+  /** Your first name on your own page; else the page's name. */
+  name: string;
   fromName: string;
   keepSender: boolean;
   /**
@@ -23,10 +24,10 @@ export type Arrival = {
 };
 
 export function arrivalTitle(a: Arrival): string {
-  const page = a.firstName ? `${a.firstName}'s page` : 'this page';
+  const page = a.name ? `${a.name}'s page` : 'this page';
   if (a.role === 'owner') return `You look after ${page} now`;
   if (a.role === 'manager') return `You help look after ${page} now`;
-  return a.firstName ? `This is your page now, ${a.firstName}` : 'This is your page now';
+  return a.name ? `This is your page now, ${a.name}` : 'This is your page now';
 }
 
 export function arrivalBody(a: Arrival): string | undefined {

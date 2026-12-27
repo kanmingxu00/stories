@@ -348,8 +348,35 @@ describe('US-SELF-02 name and note', () => {
     expect(screen.getByText("Can't reach the server. Check your connection.")).toHaveProp('accessibilityLiveRegion', 'polite');
     expect(screen.getByLabelText('Name')).toHaveProp('value', 'Walter J. Rivera');
     await press('Save name and note');
-    expect(api.updateProfile).toHaveBeenLastCalledWith('dad', { name: 'Walter J. Rivera', bio: 'Fixed every bike on Elm Street.' });
+    expect(api.updateProfile).toHaveBeenLastCalledWith('dad', { name: 'Walter J. Rivera' });
     expect(screen.getByRole('button', { name: 'Edit name and note' })).toBeOnTheScreen();
+  });
+
+  it('US-SELF-02: a note is sent with the one it was made from, so nobody else’s words are written over', async () => {
+    const Providers = providers();
+    const refetch = jest.fn(async () => undefined);
+    const editor = (bio?: string) => (
+      <Providers>
+        <NameAndNote profile={page(bio === undefined ? {} : { bio })} refetch={refetch} />
+      </Providers>
+    );
+    const view = await render(editor());
+    await press('Edit name and note');
+    await type('Note', 'Fixed bikes and taught swimming.');
+    // Sam's note arrives while it is being typed.
+    await view.rerender(editor('Taught Sam to whistle, 1971.'));
+    api.updateProfile.mockRejectedValueOnce(new ApiError('invalid', 'Someone else changed this note.'));
+    await press('Save name and note');
+    expect(api.updateProfile).toHaveBeenLastCalledWith('dad', { bio: 'Fixed bikes and taught swimming.', bioWas: 'Fixed every bike on Elm Street.' });
+    expect(refetch).toHaveBeenCalled();
+    expect(screen.getByLabelText('Note')).toHaveProp('value', 'Fixed bikes and taught swimming.');
+    await press('Cancel');
+    await press('Edit name and note');
+    expect(screen.getByLabelText('Note')).toHaveProp('value', 'Taught Sam to whistle, 1971.');
+    // Now made from theirs.
+    await type('Note', 'Taught Sam to whistle, 1971. Fixed bikes.');
+    await press('Save name and note');
+    expect(api.updateProfile).toHaveBeenLastCalledWith('dad', { bio: 'Taught Sam to whistle, 1971. Fixed bikes.', bioWas: 'Taught Sam to whistle, 1971.' });
   });
 
   it('US-SELF-02: a page refreshed meanwhile updates what is shown, but never what is being typed', async () => {
@@ -357,7 +384,7 @@ describe('US-SELF-02 name and note', () => {
     const view = await render(
       <Providers>
         <WhatYouCallThem profile={page()} />
-        <NameAndNote profile={page()} />
+        <NameAndNote profile={page()} refetch={jest.fn()} />
       </Providers>,
     );
     await type('What you call them', 'Pop');
@@ -365,7 +392,7 @@ describe('US-SELF-02 name and note', () => {
     await view.rerender(
       <Providers>
         <WhatYouCallThem profile={page({ label: 'Papa' })} />
-        <NameAndNote profile={page({ name: 'Walt Rivera' })} />
+        <NameAndNote profile={page({ name: 'Walt Rivera' })} refetch={jest.fn()} />
       </Providers>,
     );
     expect(screen.getByLabelText('What you call them')).toHaveProp('value', 'Pop');
@@ -557,6 +584,7 @@ describe('US-A11Y-02 what went wrong is heard on iPhone, where live regions are 
     api.setLabel.mockRejectedValueOnce(new ApiError('invalid', 'That is too long.'));
     await press('Save what you call them');
     await press('Edit name and note');
+    await type('Name', 'W');
     api.updateProfile.mockRejectedValueOnce(new ApiError('invalid', 'That name is too long.'));
     await press('Save name and note');
     api.revokeManager.mockRejectedValueOnce(new ApiError('invalid', 'They already left.'));

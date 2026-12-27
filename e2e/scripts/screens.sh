@@ -178,7 +178,7 @@ done
 | 33-people-empty | Priya | /people | empty |
 | 34-create-empty | Priya | /create | no people yet |
 | 35-you-new | Priya | /you | new account |
-| 46-invite-code | Priya | /invite/code | "Have a code?" with a code typed |
+| 46-invite-code | Priya | /invite/code | "Someone sent me a code" with a code typed |
 | 47-invite-code-landed | Priya | /story/[id] | Fishing at the lake, shared with her by the code |
 | 48-about-you | Priya | / | "About you": Alex wrote The swim about her |
 | 49-keep-off | Priya | /story/[id] | The swim, "On your page" card |

@@ -116,7 +116,7 @@ describe('You (US-MANAGE-06, US-EXPORT-03)', () => {
     await render(<YouScreen />);
     expect(screen.getByRole('header', { name: 'Account' })).toBeOnTheScreen();
     const names = screen.getAllByRole('button').map((b) => within(b).getByText(/./).props.children);
-    expect(names).toEqual(['Your page', 'Change your name', 'Save a copy of your stories', 'Have a code?', 'Sign out', 'Close my account']);
+    expect(names).toEqual(['Your page', 'Change your name', 'Save a copy of your stories', 'Someone sent me a code', 'Sign out', 'Close my account']);
   });
 
   it('US-EXPORT-01 has a way to save a copy', async () => {

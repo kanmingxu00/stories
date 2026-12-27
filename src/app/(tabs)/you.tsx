@@ -42,7 +42,7 @@ export default function YouScreen() {
         <ChangeName />
         <Button testID="save-copy" kind="secondary" label="Save a copy of your stories" onPress={() => router.push('/save-copy')} />
         {/* Always here: a second story can come with a code when Home is no longer empty (NEW-7). */}
-        <Button testID="you-have-a-code" kind="ghost" small label="Have a code?" onPress={() => router.push('/invite/code')} />
+        <Button testID="you-have-a-code" kind="ghost" small label="Someone sent me a code" onPress={() => router.push('/invite/code')} />
         <Button
           testID="sign-out"
           kind="secondary"

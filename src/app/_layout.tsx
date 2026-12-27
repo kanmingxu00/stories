@@ -12,6 +12,7 @@ import { keys, letGoOf, useCancelAccountClosure } from '@/api/hooks';
 import { SessionProvider, useSession } from '@/auth/SessionProvider';
 import { useSignOut } from '@/auth/useSignOut';
 import { useWaitingInvite } from '@/auth/useWaitingInvite';
+import { Announced } from '@/ui/Announced';
 import { arrive, takePendingArrival } from '@/ui/arrival';
 import { Button, EmptyState, Screen, Text } from '@/ui/components';
 import { modalOptions } from '@/ui/modal';
@@ -170,7 +171,7 @@ export function ClosingScreen({ closesAfter }: { closesAfter: string }) {
           "Your account hasn't been erased yet. Anything that was waiting for an answer ended when you chose to close. If you've changed your mind, keep your account."
         }
       </Text>
-      {keep.error ? <Text color="danger">{keep.error.message}</Text> : null}
+      {keep.error ? <Announced color="danger">{keep.error.message}</Announced> : null}
       <Button testID="keep-account" label="Keep my account" disabled={keep.isPending} onPress={onKeep} />
       <Button testID="closing-sign-out" kind="secondary" label={signingOut ? 'Signing out…' : 'Sign out'} disabled={signingOut} onPress={() => void signOut()} />
     </Screen>

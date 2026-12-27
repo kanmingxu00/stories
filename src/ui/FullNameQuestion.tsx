@@ -86,7 +86,8 @@ function Ask({ person, onLater }: { person: ProfileSummary; onLater: () => void 
     setBusy(true);
     setError(null);
     try {
-      await update.mutateAsync({ id: person.id, name: name.trim(), bio: person.bio });
+      // The note isn't shown here, so it isn't sent: somebody may have written another since.
+      await update.mutateAsync({ id: person.id, name: name.trim() });
     } catch (e) {
       setError((e as Error).message);
     } finally {

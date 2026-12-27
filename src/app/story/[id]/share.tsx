@@ -47,7 +47,7 @@ export default function ShareStoryScreen() {
   if (s.access === 'reader') {
     return (
       <Screen title={TITLE} subtitle={s.title || undefined}>
-        <Text>{readerNote(s.sharedByName ?? null)}</Text>
+        <Text>{readerNote(s)}</Text>
       </Screen>
     );
   }

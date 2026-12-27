@@ -1,6 +1,18 @@
-import { useEffect, useState, type ComponentProps, type ComponentRef, type ReactNode, type Ref } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   AccessibilityInfo,
+  Keyboard,
   Platform,
   Pressable,
   RefreshControl,
@@ -71,6 +83,33 @@ export function Announced({ children, ...rest }: Omit<ComponentProps<typeof Text
   );
 }
 
+const PageScroll = createContext<RefObject<ComponentRef<typeof ScrollView> | null> | null>(null);
+
+/**
+ * A field with its buttons under it, all of it above the keyboard: iOS itself
+ * only makes sure of the field.
+ */
+export function AboveKeyboard({ children }: { children: ReactNode }) {
+  const page = useContext(PageScroll);
+  const all = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      all.current?.measureInWindow((_x, top, _w, height) => {
+        const under = top + height + space.md - e.endCoordinates.screenY;
+        const inner = page?.current?.getInnerViewRef();
+        // The page starts at the top of the window, so its content's place says how far it is scrolled.
+        if (under > 0) inner?.measureInWindow((_ix, at) => page?.current?.scrollTo({ y: under - at, animated: true }));
+      });
+    });
+    return () => shown.remove();
+  }, [page]);
+  return (
+    <View ref={all} collapsable={false}>
+      {children}
+    </View>
+  );
+}
+
 /**
  * Scrollable page. `tab` screens draw their own large title under the status
  * bar; stack screens rely on the native header.
@@ -111,11 +150,13 @@ export function Screen({
         }
       }
     : undefined;
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const barred = !!keyboardBar && Platform.OS === 'ios';
   const { covered, onFocus } = useKeyboardCover(barred);
   return (
     <View style={{ flex: 1, backgroundColor: t.background }} onFocus={barred ? onFocus : undefined}>
       <ScrollView
+        ref={scroll}
         testID="screen-scroll"
         refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent} /> : undefined}
         contentInsetAdjustmentBehavior={tab ? 'never' : 'automatic'}
@@ -141,7 +182,7 @@ export function Screen({
             {subtitle ? <Text muted>{subtitle}</Text> : null}
           </View>
         ) : null}
-        {children}
+        <PageScroll.Provider value={scroll}>{children}</PageScroll.Provider>
       </ScrollView>
       <View style={covered > 0 ? styles.hidden : undefined}>{footer}</View>
       {barred ? <View style={covered > 0 ? { paddingBottom: covered } : styles.hidden}>{keyboardBar}</View> : null}
@@ -314,9 +355,6 @@ export function Chip({
   );
 }
 
-/** Above this Dynamic Type scale a Segmented control lays its options out in a column. */
-export const SEGMENTED_STACK_FONT_SCALE = STACK_FONT_SCALE;
-
 /** True at the largest text sizes, where side-by-side controls should stack (G2.3). */
 export function useStacked(): boolean {
   return useWindowDimensions().fontScale > STACK_FONT_SCALE;
@@ -370,10 +408,11 @@ export function Segmented<T extends string>({
  * off at the bottom edge; that one stays for VoiceOver, unseen.
  */
 export function LineInput({ style, placeholder, ...rest }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>> }) {
+  const t = useTheme();
   const { paddingHorizontal } = StyleSheet.flatten(style) ?? {};
   return (
     <View>
-      <TextInput rejectResponderTermination={false} {...rest} placeholder={placeholder} placeholderTextColor="transparent" style={[{ fontSize: type.ui.fontSize }, style]} />
+      <TextInput rejectResponderTermination={false} selectionColor={t.accent} {...rest} placeholder={placeholder} placeholderTextColor="transparent" style={[{ fontSize: type.ui.fontSize }, style]} />
       {placeholder && !rest.value ? (
         <View
           pointerEvents="none"
@@ -411,7 +450,7 @@ export function Field({
       </Text>
       {multiline ? (
         // The page scrolls, not the words inside the field, and a swipe on them is not a tap.
-        <TextInput scrollEnabled={false} rejectResponderTermination={false} {...rest} multiline accessibilityLabel={label} placeholderTextColor={t.textMuted} style={[type.body, box]} />
+        <TextInput scrollEnabled={false} rejectResponderTermination={false} selectionColor={t.accent} {...rest} multiline accessibilityLabel={label} placeholderTextColor={t.textMuted} style={[type.body, box]} />
       ) : (
         // One line: a line height would push the words to the bottom of the box on iOS (VIS-6).
         <LineInput {...rest} accessibilityLabel={label} style={[{ minHeight: 48 }, box]} />

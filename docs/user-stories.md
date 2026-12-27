@@ -792,7 +792,7 @@ As a reader I want each story card to name its audience so that I know how priva
 *Side: Both · Priority: MVP · Status: Partly built — a starting question, then the week's question and one next step (`src/app/(tabs)/index.tsx`, `src/ui/NextStory.tsx`); naming someone to invite, and putting that away, are planned*
 
 As Alex on day two I want Home to feel like my own notebook, not an empty social feed.
-- Given I have no stories, then Home asks one question to start from, and offers "Have a code?".
+- Given I have no stories, then Home asks one question to start from, and offers "Someone sent me a code".
 - Given I have a story, then Home shows my stories and one next step about a person I look after.
 - Given I only read stories others shared, then Home offers to add my memory to one, or to start with someone of my own.
 - Planned: "Invite one person who was there", naming a person from my latest story, which stays away once dismissed.

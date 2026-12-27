@@ -229,7 +229,7 @@ describe('Who looks after Dad (FN-R4-06, VC-R4-14)', () => {
 describe('Arrival note (VC-R4-15)', () => {
   it('US-CLAIM-11 Got it is a quiet ghost link, not a primary button', async () => {
     mockProfile.current = dad();
-    noteArrival({ profileId: DAD_ID, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+    noteArrival({ profileId: DAD_ID, name: 'Walter', fromName: 'Alex', keepSender: true });
     await render(<PersonScreen />);
     expect(screen.getByText('This is your page now, Walter')).toBeOnTheScreen();
     expect(screen.getByTestId('arrival-ok')).toHaveStyle({ backgroundColor: 'transparent' });

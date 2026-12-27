@@ -6,9 +6,10 @@ import { ApiError, type RequestKind } from '@/api/contract';
 import { useIsRemembered, useProfiles, useRequestProfile } from '@/api/hooks';
 import { Announced } from '@/ui/Announced';
 import { Button, Field, Screen, Segmented, Text } from '@/ui/components';
-import { photoLeftBehind } from '@/ui/photoLeftBehind';
+import { noteLeftBehind, photoLeftBehind } from '@/ui/leftBehind';
+import { CloseWithDone } from '@/ui/modal';
 import { useLeaveGuard } from '@/ui/useLeaveGuard';
-import { space } from '@/ui/theme';
+import { space, type } from '@/ui/theme';
 
 /**
  * Ask the owner of someone you can see in a story: "this is me" or "let me
@@ -23,7 +24,8 @@ export default function AskScreen() {
   const who = name ?? 'them';
   // Someone remembered can't be claimed (US-MEMORIAL-01), so only "let me help" is offered.
   const marker = useIsRemembered(id);
-  const losesPhoto = photoLeftBehind(useProfiles().data);
+  const mine = useProfiles().data;
+  const left = [photoLeftBehind(mine), noteLeftBehind(mine)];
   const remembered = marker.data === true;
   const asking = remembered ? 'manage' : kind;
   useLeaveGuard({
@@ -57,7 +59,7 @@ export default function AskScreen() {
               { value: 'manage', label: 'Let me help look after them' },
             ]}
           />
-          {kind === 'claim' && losesPhoto ? <Text muted>{`If they say yes, ${losesPhoto}`}</Text> : null}
+          {kind === 'claim' ? left.map((line) => line && <Text key={line} muted>{`If they say yes, ${line}`}</Text>) : null}
         </View>
       )}
       <Field
@@ -66,6 +68,10 @@ export default function AskScreen() {
         value={note}
         onChangeText={setNote}
         editable={!ask.isSuccess}
+        // On one line, large text cut off what they had written. Return still closes the keyboard.
+        multiline
+        submitBehavior="blurAndSubmit"
+        style={[type.ui, { minHeight: 52 }]}
         placeholder={asking === 'claim' ? "It's me, I go by Walt now" : "I'm family"}
       />
       {ask.error ? (
@@ -75,6 +81,7 @@ export default function AskScreen() {
       ) : null}
       {ask.isSuccess ? (
         <>
+          <CloseWithDone />
           <Text>Sent. You&apos;ll see their answer under You.</Text>
           <Button testID="ask-done" label="Done" onPress={() => router.back()} />
         </>
