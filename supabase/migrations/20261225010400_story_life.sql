@@ -8,6 +8,8 @@
 --   api.story_history                                   20261126010000_teller_names_and_readers.sql
 --   api.restore_version                                 20261212050900_reconcile_decisions.sql
 --   api.waiting                                         20261212050700_closed_requests.sql
+--   api.is_remembered                                   20261212020100_memorial_marker.sql
+--   api.request_profile                                 20261126020000_offers_and_requests.sql
 
 -- Null: the page and whoever looks after it. Set: only that account, through
 -- that page (SEC-3). The same line is in 20261225010300, so each stands alone.
@@ -20,7 +22,9 @@ alter table app.story_audience add column if not exists account_id uuid referenc
 -- May p_actor read this content version? Yes with a role on the version's
 -- teller, on anyone mentioned in it (for a memory: in the memory itself), or on
 -- the story's current teller; or when it is what a live story they can read
--- says now.
+-- says now. A memory that belongs to one account (app.story_people.account_id,
+-- 20261225010300) has only that account on its teller's side: helping with the
+-- page it is told from opens nothing. So for a version told from such a page.
 create function app.can_see_version(p_actor uuid, p_version uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
@@ -31,8 +35,16 @@ language sql stable security definer set search_path = '' as $$
       exists (
         select 1 from app.profile_access pa
         where pa.account_id = p_actor
-          and pa.profile_id = any (app.mentioned_ids(v.body)
-            || v.teller_profile_id || (app.latest_content(v.story_id)).teller_profile_id))
+          and pa.profile_id = any (app.mentioned_ids(v.body)))
+      or (
+        not exists (
+          select 1 from app.story_people sp
+          where sp.story_id = s.id and sp.is_teller and sp.account_id <> p_actor)
+        and exists (
+          select 1
+          from unnest(array[v.teller_profile_id, (app.latest_content(v.story_id)).teller_profile_id]) t(id)
+          join app.profile_access pa on pa.profile_id = t.id and pa.account_id = p_actor
+          where coalesce(app.memory_teller_account(s.id, t.id), p_actor) = p_actor))
       or (not s.is_deleted
         and v.id = (app.latest_content(v.story_id)).id
         and app.story_access(p_actor, v.story_id) is not null)
@@ -145,9 +157,11 @@ language sql stable security definer set search_path = '' as $$
   select distinct pa.account_id
   from app.removal_pages(p_story) r(id) join app.profile_access pa on pa.profile_id = r.id
   where pa.account_id is distinct from p_actor
-    -- A page can be in a memory for one account only (20261225010300).
-    and exists (select 1 from app.story_people sp where sp.story_id = p_story and sp.profile_id = r.id
-      and (sp.account_id is null or sp.account_id = pa.account_id))
+    -- A page can be in a memory for one account only (20261225010300). A page
+    -- that counts may have no row here: a memory's rows are the original's
+    -- people, and the one it mentions may never have been, or no longer be, there.
+    and not exists (select 1 from app.story_people sp where sp.story_id = p_story and sp.profile_id = r.id
+      and sp.account_id is not null and sp.account_id <> pa.account_id)
 $$;
 
 -- "Sam is erasing this story on January 24, 2027. Only they can stop it."
@@ -536,6 +550,57 @@ language sql stable security definer set search_path = '' as $$
   )
   from s, c, last, a, e
 $$;
+
+-- ---------------------------------------------------------------------------
+-- SEC-8: asking about someone in a story
+-- ---------------------------------------------------------------------------
+
+-- Is this person in a story the viewer is told the people of? A deleted one
+-- tells its readers nobody, so it must not confirm a guess either.
+create function app.sees_in_a_story(p_viewer uuid, p_profile uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from app.story_people sp
+    join app.stories s on s.id = sp.story_id
+    cross join lateral app.story_access(p_viewer, sp.story_id) as access
+    where sp.profile_id = p_profile and (access = 'coowner' or (access = 'reader' and not s.is_deleted)))
+$$;
+
+-- Changed: app.sees_in_a_story.
+create or replace function api.is_remembered(p_profile uuid) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := app.current_account();
+begin
+  if app.role_for(me, p_profile) is null and not app.sees_in_a_story(me, p_profile) then
+    perform app.not_found('This person isn''t available.');
+  end if;
+  return app.is_remembered(p_profile);
+end $$;
+
+-- Changed: app.sees_in_a_story.
+create or replace function api.request_profile(p_profile uuid, p_kind text, p_note text default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := app.current_account();
+  rid uuid;
+begin
+  if not app.sees_in_a_story(me, p_profile) then
+    perform app.not_found('This person isn''t available.');
+  end if;
+  if app.role_for(me, p_profile) is not null then perform app.invalid('You already look after them.'); end if;
+  if p_kind not in ('claim', 'manage') then perform app.invalid('Choose what you''re asking for.'); end if;
+  if p_kind = 'claim' and exists (select 1 from app.accounts where self_profile_id = p_profile) then
+    perform app.invalid('That profile already belongs to someone.');
+  end if;
+  if char_length(app.clean(p_note)) > 200 then perform app.invalid('That note is too long.'); end if;
+  if exists (select 1 from app.profile_requests where profile_id = p_profile and from_account = me and status = 'pending') then
+    perform app.invalid('You''ve already asked. They haven''t answered yet.');
+  end if;
+  insert into app.profile_requests (profile_id, from_account, kind, note)
+  values (p_profile, me, p_kind, app.clean(p_note)) returning id into rid;
+  perform app.audit(me, 'profile.requested', p_profile);
+  return rid;
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- Grants and the daily job

@@ -17,7 +17,14 @@
 --    line in the trail.
 -- 5. A memory someone told as themselves before they said "that's me" about
 --    another page was shown as written down by somebody. Their earlier page now
---    remembers whose it was, and until when.
+--    remembers whose it was, and until when. Pages claimed before this are
+--    filled in from the trail (app.remember_earlier_pages).
+-- 6. Saying "that's me" erased the note a person had written on their own page.
+--    It now moves to the new page, unless that has one.
+-- 7. Changing only a page's name also sent its note back as the phone had last
+--    seen it, over one somebody else had written since. Each can now be sent alone.
+-- 8. Someone who reads a story because they look after a reader's page was told
+--    that it was shared with them. story_json now says with whom.
 --
 -- Copied from their last definitions, and changed only as said above each:
 --   api.set_remembered          20261212050700
@@ -27,6 +34,7 @@
 --   api.purge_story             20261225010400
 --   app.finish_adoption         20261225010300
 --   app.story_json              20261225020000
+--   api.update_profile          20261126000000
 
 -- Stop every waiting permanent delete that counts this person and that whoever
 -- started it could not start now. Nobody chose to stop it, so nobody is named.
@@ -188,13 +196,21 @@ alter table app.profiles
   add column was_self_until timestamptz;
 create index profiles_by_was_self_of on app.profiles (was_self_of) where was_self_of is not null;
 
--- Changed: a page that is kept remembers whose own it was.
+-- Changed: a page that is kept remembers whose own it was, and the note on it
+-- moves to a page that has none.
 create or replace function app.finish_adoption(p_account uuid, p_old uuid, p_profile uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   moved uuid[] := array(select story_id from app.story_audience where profile_id = p_old);
 begin
   if p_old is null or p_old = p_profile then return; end if;
+  update app.profiles p set bio = mine.bio
+  from app.profiles mine
+  where p.id = p_profile and p.bio = '' and mine.id = p_old and mine.bio <> '';
+  if found then
+    update app.profiles set bio = '' where id = p_old;
+    perform app.audit(p_account, 'profile.updated', p_profile);
+  end if;
   insert into app.story_audience (story_id, profile_id, added_by, added_at, account_id)
   select story_id, p_profile, added_by, added_at, p_account
   from app.story_audience
@@ -225,7 +241,73 @@ language sql stable security definer set search_path = '' as $$
         and not exists (select 1 from app.accounts a where a.self_profile_id = p_teller))
 $$;
 
--- Changed: writerIsTeller, by app.told_as_self.
+-- For everyone who said "that's me" before this: their earlier page is the one
+-- they signed up with, if they still look after it, nobody has it as their own
+-- and it was never handed over. What they told from it until the claim is theirs
+-- alone, as app.finish_adoption would have made it: not where the page's helpers
+-- can open the story it answers. A function so that it can be tested.
+create function app.remember_earlier_pages() returns void
+language sql security definer set search_path = '' as $$
+  update app.profiles p set was_self_of = a.id, was_self_until = claim.at
+  from app.accounts a
+  join app.audit_events made on made.actor_id = a.id and made.action = 'account.created'
+  cross join lateral (
+    select max(e.at) as at from app.audit_events e
+    where e.action = 'ownership.transferred' and e.profile_id = a.self_profile_id and e.target_account_id = a.id) claim
+  where p.id = made.profile_id and p.was_self_of is null and claim.at is not null
+    and a.self_profile_id <> p.id
+    and exists (select 1 from app.profile_access pa where pa.profile_id = p.id and pa.account_id = a.id and pa.role = 'owner')
+    and not exists (select 1 from app.accounts x where x.self_profile_id = p.id)
+    and not exists (select 1 from app.audit_events e where e.action = 'ownership.transferred' and e.profile_id = p.id);
+  update app.story_people sp set account_id = p.was_self_of
+  from app.profiles p, app.stories s
+  where p.id = sp.profile_id and s.id = sp.story_id and sp.is_teller and sp.account_id is null
+    and s.is_memory and s.created_by = p.was_self_of and s.created_at <= p.was_self_until
+    and not exists (select 1 from app.story_people o where o.story_id = s.reply_to and o.profile_id = p.id)
+    and not exists (select 1 from app.story_audience au where au.story_id = s.reply_to and au.profile_id = p.id and au.account_id is null)
+$$;
+select app.remember_earlier_pages();
+
+-- The page a reader's share came through, when it isn't their own: they read it
+-- because they look after that page. Picks the share app.story_shared_by names.
+create function app.story_shared_with(p_viewer uuid, p_story uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when a.profile_id is distinct from me.self_profile_id then app.display_name(p_viewer, a.profile_id) end
+  from app.story_audience a
+  join app.profile_access pa on pa.profile_id = a.profile_id and pa.account_id = p_viewer
+  left join app.accounts me on me.id = p_viewer
+  where a.story_id = p_story and (a.account_id is null or a.account_id = pa.account_id)
+  order by (a.profile_id = me.self_profile_id) desc nulls last, a.added_at
+  limit 1
+$$;
+
+-- Changed: null leaves the name or the note as it is; and with p_bio_was, the
+-- note the writer started from, a note changed since is not written over.
+drop function api.update_profile(uuid, text, text);
+create function api.update_profile(p_profile uuid, p_name text, p_bio text, p_bio_was text default null) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := app.current_account();
+  p app.profiles;
+begin
+  if app.role_for(me, p_profile) is null then perform app.deny('Only owners and managers can edit.'); end if;
+  if p_name is not null and char_length(app.clean(p_name)) = 0 then perform app.invalid('Add a name.'); end if;
+  if char_length(app.clean(p_name)) > 80 then perform app.invalid('That name is too long.'); end if;
+  if char_length(app.clean(p_bio)) > 500 then perform app.invalid('That note is too long.'); end if;
+  select * into p from app.profiles where id = p_profile for update;
+  if p_bio is not null and p.bio <> app.clean(p_bio_was) and p_bio_was is not null then
+    perform app.invalid('Someone else changed this note while you were writing. Copy your words, then tap Cancel to see theirs.');
+  end if;
+  update app.profiles
+  set name = case when p_name is null then p.name else app.clean(p_name) end,
+      bio = case when p_bio is null then p.bio else app.clean(p_bio) end
+  where id = p_profile;
+  perform app.audit(me, 'profile.updated', p_profile);
+end $$;
+revoke execute on function api.update_profile(uuid, text, text, text) from public, anon;
+grant execute on function api.update_profile(uuid, text, text, text) to authenticated;
+
+-- Changed: writerIsTeller, by app.told_as_self; and sharedWithName.
 create or replace function app.story_json(p_viewer uuid, p_story uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with s as (select * from app.stories where id = p_story),
@@ -273,6 +355,7 @@ language sql stable security definer set search_path = '' as $$
       where sp.story_id = s.id
     ), '[]'::jsonb) end,
     'access', a.access,
+    'sharedWithName', case when a.access = 'reader' then app.story_shared_with(p_viewer, s.id) end,
     -- The teller's side may widen the audience (B6); a memory is never shared further.
     'canShare', not s.is_deleted and not s.is_memory and app.role_for(p_viewer, c.teller_profile_id) is not null,
     'canPurge', a.may_erase and e.block is null and s.purge_after is null,
@@ -291,4 +374,5 @@ language sql stable security definer set search_path = '' as $$
   from s, c, last, a, e
 $$;
 
-revoke execute on function app.stop_blocked_purges(uuid), app.told_as_self(uuid, uuid, timestamptz) from public, anon, authenticated;
+revoke execute on function app.stop_blocked_purges(uuid), app.told_as_self(uuid, uuid, timestamptz),
+  app.remember_earlier_pages(), app.story_shared_with(uuid, uuid) from public, anon, authenticated;
