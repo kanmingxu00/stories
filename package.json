@@ -2,6 +2,9 @@
   "name": "stories",
   "version": "1.0.0",
   "main": "expo-router/entry",
+  "engines": {
+    "node": "^22.13.0 || ^24.3.0 || >=26.0.0"
+  },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "@supabase/supabase-js": "^2.118.0",
@@ -52,7 +55,7 @@
     "test": "jest",
     "check": "npm run typecheck && npm run lint && ./e2e/scripts/trace.sh && npm test",
     "test:db": "supabase test db",
-    "db:start": "supabase start && ./supabase/scripts/photo-keys.sh",
+    "db:start": "supabase start && supabase migration up && ./supabase/scripts/photo-keys.sh",
     "db:reset": "supabase db reset && ./supabase/scripts/photo-keys.sh",
     "e2e:db": "./e2e/scripts/db.sh",
     "e2e:api": "jest -c jest.integration.config.js",

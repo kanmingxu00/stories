@@ -192,7 +192,8 @@ As a signed-in person I want the You tab to show my account and my own profile s
 *Side: Both · Priority: MVP · Status: Built — `updateProfile`*
 
 As a person I want to correct my full name and write a short note about myself so that my profile reads the way I want.
-- Given my self profile, when I call `updateProfile(id, { name, bio })`, then `getProfile` returns the new values.
+- Given my self profile, when I call `updateProfile(id, { name, bio })`, then `getProfile` returns the new values. What is left out stays as it is.
+- Not: a note somebody else changed while I was writing mine is not written over; mine is refused and stays in the field (2026-12-27).
 - Not: a blank name, a name over 80 characters or a note over 500 characters fails with kind `invalid` and changes nothing.
 
 #### US-SELF-03 Change what the app calls me
@@ -784,7 +785,7 @@ As a weekly visitor I want "New since Tuesday" to be a finite list so that I can
 As a reader I want each story card to name its audience so that I know how private a reply would be.
 - Given a story only I can see, then its card says "Only you can see this."
 - Given others can see it, then the card names them, or says who looks after which page where a name can't be given, in one line that VoiceOver reads too.
-- Given a story shared with me to read, then its card says only "Shared with you.", and the story's page says who shared it.
+- Given a story shared with me to read, then its card says only "Shared with you.", and the story's page says who shared it. When it was shared with someone whose page I look after, both name that person instead of me.
 - Not: the line never says less than the rule, and never says whether the page of someone I can't open has an account behind it.
 - Circles are not built (US-AUD-05). When they are, a circle's name must not reach readers who are not its author.
 
@@ -792,7 +793,7 @@ As a reader I want each story card to name its audience so that I know how priva
 *Side: Both · Priority: MVP · Status: Partly built — a starting question, then the week's question and one next step (`src/app/(tabs)/index.tsx`, `src/ui/NextStory.tsx`); naming someone to invite, and putting that away, are planned*
 
 As Alex on day two I want Home to feel like my own notebook, not an empty social feed.
-- Given I have no stories, then Home asks one question to start from, and offers "Have a code?".
+- Given I have no stories, then Home asks one question to start from, and offers "Someone sent me a code".
 - Given I have a story, then Home shows my stories and one next step about a person I look after.
 - Given I only read stories others shared, then Home offers to add my memory to one, or to start with someone of my own.
 - Planned: "Invite one person who was there", naming a person from my latest story, which stays away once dismissed.
@@ -997,7 +998,7 @@ As an author I want to share a story with cousin Lea without giving her the powe
 - Given Lea is a reader and manages no involved profile, then Lea can `getStory`, see it in her Home and add a memory to it.
 - Not: Lea's `editStory`, `deleteStory`, `restoreVersion`, `purgeStory` and `storyHistory` all fail, and she sees only the latest version (decisions, 2026-10-30).
 - Not: when the story is deleted, Lea receives no title or body, only "This story has been deleted." (US-DELETE-14).
-- Then Lea can leave the story herself. A story shared with her stays with her when someone hands her a page made for her, and is not opened to that page's helpers (2026-12-25).
+- Then Lea can leave the story herself. Somebody who only looks after Lea's page isn't offered that: it would end it for her. A story shared with her stays with her when someone hands her a page made for her, and is not opened to that page's helpers (2026-12-25).
 
 #### US-AUD-05 Keep circles, privately
 *Side: Social · Priority: Next · Status: Planned*
@@ -1413,6 +1414,7 @@ As Alex I want stories I wrote about Dad to remain mine in the record after he c
 *Side: Both · Priority: Next · Status: Partly built — taking over a page opens it, with one line that says it is yours; a walk through every story is planned*
 
 As Walter on my first day I want to be walked through the stories about me.
+- As built: the note on my own page moves to the page I take over, if that has none; before I say yes, I'm told what happens to my photo and my note (2026-12-27).
 - Given I have just claimed my profile, then I see every story involving me, oldest first, with who wrote each and who can see it, and for each I can leave it, add my memory, or object.
 - Not: nothing is hidden from me on the grounds that it was written before I joined.
 

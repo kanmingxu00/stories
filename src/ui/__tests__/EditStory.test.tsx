@@ -15,7 +15,9 @@ type Leave = { prevent: boolean; ask?: (o: { repeat: () => void }) => void };
 const mockLeave: { current: Leave } = { current: { prevent: false } };
 const mockStories: { current: Record<string, LiveStory | undefined> } = { current: {} };
 
+const mockTitle = jest.fn((_title?: string) => null);
 jest.mock('expo-router', () => ({
+  Stack: { Screen: ({ options }: { options: { title?: string } }) => mockTitle(options.title) },
   router: { back: () => mockBack(), push: jest.fn() },
   useLocalSearchParams: () => ({ id: 's1' }),
   usePreventRemove: (prevent: boolean, ask: Leave['ask']) => {
@@ -308,6 +310,7 @@ describe('US-MEMORY-01: editing a memory', () => {
     await save();
     await waitFor(() => expect(mockEdit).toHaveBeenCalled());
     expect(mockEdit.mock.calls[0][0].draft.body).toBe('I was there, with @[Walter](p:dad).');
+    expect(mockTitle).toHaveBeenCalledWith('Edit memory');
   });
 });
 

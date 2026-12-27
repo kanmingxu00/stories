@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import SignInScreen from '@/app/(auth)/sign-in';
-import { rememberInvite, rememberInviteCode, takePendingInvite } from '@/auth/pendingInvite';
+import { forgetPendingInvite, rememberInvite, rememberInviteCode } from '@/auth/pendingInvite';
 
 const mockAuth = {
   sendCode: jest.fn(async (_email: string) => {}),
@@ -28,7 +28,7 @@ async function toCodeStep() {
 }
 
 beforeEach(async () => {
-  await takePendingInvite();
+  await forgetPendingInvite();
   mockPush.mockReset();
   mockAuth.sendCode.mockReset().mockResolvedValue(undefined);
   mockAuth.verifyCode.mockReset().mockResolvedValue(undefined);

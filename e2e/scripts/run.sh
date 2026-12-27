@@ -6,6 +6,11 @@
 # Screenshots, video and a JUnit report land in e2e/artifacts/.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# A Mac that falls asleep mid-run fails the flow for no reason of its own.
+caffeinate -i -w $$ &
+if curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1; then
+  echo "Something is already running on port 8082, and it may not be this code. Stop it first."; exit 1
+fi
 
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk}"
 MAESTRO="${MAESTRO:-$HOME/.maestro/bin/maestro}"
@@ -29,7 +34,9 @@ EXPO_PUBLIC_E2E_SUPABASE_URL=http://127.0.0.1:55321 \
 EXPO_PUBLIC_E2E_SUPABASE_PUBLISHABLE_KEY="$KEY" \
 CI=1 npx expo start --port 8082 --clear >"$METRO_LOG" 2>&1 &
 METRO_PID=$!
-trap 'kill $METRO_PID 2>/dev/null || true; pkill -f "expo start --port 8082" 2>/dev/null || true' EXIT
+# npx starts Metro as its child; stop both, and nothing else.
+stop_metro() { pkill -P "$METRO_PID" 2>/dev/null || true; kill "$METRO_PID" 2>/dev/null || true; }
+trap stop_metro EXIT
 
 for _ in $(seq 1 60); do
   curl -sf http://127.0.0.1:8082/status >/dev/null 2>&1 && break
@@ -54,7 +61,7 @@ collect() {
   find e2e/artifacts/maestro -path '*startRecording*' -name '*.mp4' -exec cp {} e2e/artifacts/ \; 2>/dev/null || true
   echo "Artifacts: e2e/artifacts/ (checkpoint .png, recorded .mp4, report.xml)"
 }
-trap 'collect; kill $METRO_PID 2>/dev/null || true; pkill -f "expo start --port 8082" 2>/dev/null || true' EXIT
+trap 'collect; stop_metro' EXIT
 
 RUN=$(date +%s)
 FLOW="${FLOW:-e2e/flows/main.yaml}"

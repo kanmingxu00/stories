@@ -168,6 +168,8 @@ language sql stable security definer set search_path = '' as $$
     'profileId', o.profile_id,
     'profileName', (select name from app.profiles where id = o.profile_id),
     'nameIsNickname', app.page_name_is_label_of(o.profile_id, o.from_account),
+    -- Then the note on the page they have now can't come with them (app.finish_adoption).
+    'pageHasNote', exists (select 1 from app.profiles where id = o.profile_id and bio <> ''),
     'fromName', app.account_name(o.from_account),
     'keepSender', o.keep_sender,
     'storyCount', (select count(*) from app.story_people where profile_id = o.profile_id),

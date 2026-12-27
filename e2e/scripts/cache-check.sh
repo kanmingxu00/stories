@@ -21,6 +21,8 @@
 # Resets the e2e database. What it finds is printed with sign-ins cut short.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# A Mac that falls asleep mid-run fails the flow for no reason of its own.
+caffeinate -i -w $$ &
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk}"
 MAESTRO="${MAESTRO:-$HOME/.maestro/bin/maestro}"
 [ -x "$MAESTRO" ] || { echo "Maestro not found. Install: curl -Ls https://get.maestro.mobile.dev | bash"; exit 1; }

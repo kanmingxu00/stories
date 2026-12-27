@@ -1,4 +1,4 @@
-import { router, type NativeStackNavigationOptions } from 'expo-router';
+import { router, Stack, type NativeStackNavigationOptions } from 'expo-router';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { Text } from '@/ui/components';
@@ -21,6 +21,11 @@ export function CancelButton({ word = 'Cancel' }: { word?: string }) {
       </Text>
     </Pressable>
   );
+}
+
+/** Put on a sheet once its work is done: there is nothing left to cancel. */
+export function CloseWithDone() {
+  return <Stack.Screen options={{ headerLeft: () => <CancelButton word="Done" /> }} />;
 }
 
 /**

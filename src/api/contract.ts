@@ -96,6 +96,8 @@ export type IncomingOffer = {
   selfHasStories?: boolean;
   /** The page's name is only what the sender calls them ("Dad"), not a name anyone gave the page. */
   nameIsNickname?: boolean;
+  /** The page has a note already, so the one on my page now can't come with me. */
+  pageHasNote?: boolean;
 };
 
 /** claim: "this is me"; manage: "let me help look after them". */
@@ -168,6 +170,8 @@ type StoryBase = {
   photos?: Photo[];
   /** coowner: owns or manages someone in it (can change it). reader: it was shared with them. */
   access: 'coowner' | 'reader';
+  /** A reader who only looks after the page it was shared with: whose page that is. Null when it was shared with them. */
+  sharedWithName?: string | null;
   /** The teller's side may share it with more people. */
   canShare: boolean;
   canPurge: boolean;
@@ -351,7 +355,11 @@ export interface StoriesApi {
   listProfiles(): Promise<ProfileSummary[]>;
   getProfile(id: string): Promise<ProfileDetail>;
   createProfile(input: { name: string; label?: string; bio?: string }): Promise<string>;
-  updateProfile(id: string, input: { name: string; bio: string }): Promise<void>;
+  /**
+   * What is left out stays as it is on the server. `bioWas`: the note the writer
+   * started from; refused if somebody else has changed it since.
+   */
+  updateProfile(id: string, input: { name?: string; bio?: string; bioWas?: string }): Promise<void>;
   setLabel(id: string, label: string): Promise<void>;
   /** Owner only: mark someone as passed away (year optional), or take the marker off. */
   setRemembered(profileId: string, remembered: boolean, year?: number | null): Promise<void>;

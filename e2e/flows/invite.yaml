@@ -7,7 +7,7 @@
 #   mention her; she sees "About you" on Home, reads it, keeps it off her page
 #   and puts it back.
 # US-INVITE-01 (ACT-R4-01): another new account types the short code under
-#   "Have a code?" before the name step and lands on the story too.
+#   "Someone sent me a code" before the name step and lands on the story too.
 # Needs the seeded fictional Rivera stack (supabase/seed.sql) plus two invites
 # made by e2e/scripts/make-invite.sh on Alex's "Fishing at the lake"; run with
 #   ./e2e/scripts/flow.sh e2e/flows/invite.yaml

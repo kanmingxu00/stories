@@ -38,8 +38,16 @@ export function audienceLine(seenBy: SeenBy | null | undefined): string {
 }
 
 /** The line for one story: a reader isn't told the audience (decision 2026-11-26). */
-export function storyAudienceLine(story: { access: 'coowner' | 'reader'; seenBy?: SeenBy | null }): string {
-  return story.access === 'reader' ? 'Shared with you.' : audienceLine(story.seenBy);
+export function storyAudienceLine(story: { access: 'coowner' | 'reader'; seenBy?: SeenBy | null; sharedWithName?: string | null }): string {
+  return story.access === 'reader' ? `Shared with ${story.sharedWithName ?? 'you'}.` : audienceLine(story.seenBy);
+}
+
+type Shared = { sharedByName?: string | null; sharedWithName?: string | null };
+
+/** For a reader: who shared it, and with whom when they only look after that person's page. */
+export function sharedLine({ sharedByName, sharedWithName }: Shared, toRead = ''): string {
+  const line = `${sharedByName ? `${sharedByName} shared this` : 'This was shared'} with ${sharedWithName ?? 'you'}${toRead}.`;
+  return sharedWithName ? `${line} You can read it because you look after their page.` : line;
 }
 
 type AudienceRow = { name: string; reason?: string };
@@ -85,9 +93,8 @@ export function audienceSentence(names: string[]): string {
 }
 
 /** `sharedByName`: who actually shared it (story_audience.added_by), not who wrote it. */
-export function readerNote(sharedByName: string | null): string {
-  const lead = sharedByName ? `${sharedByName} shared this with you to read.` : 'This was shared with you to read.';
-  return `${lead} The people in it, and whoever looks after them, can change it.`;
+export function readerNote(story: Shared): string {
+  return `${sharedLine(story, ' to read')} The people in it, and whoever looks after them, can change it.`;
 }
 
 /**
@@ -98,6 +105,10 @@ export function readerNote(sharedByName: string | null): string {
  */
 export const deleteWarning =
   "Its words and photos will be hidden. The people in it, whoever looks after them, and anyone it's shared with will see that it was deleted. You, or anyone who looks after the people in it, can bring it back from History.";
+
+/** Only a memory's own side brings it back (server: app.lock_story). */
+export const deleteMemoryWarning =
+  "Its words and photos will be hidden. Whoever could see it will see that it was deleted. Only you, and anyone who looks after the page of whoever told it, can bring it back from History.";
 
 /** When nobody else looks after anyone in it: purge erases every version at once; backup retention is still an owner decision, so not stated. */
 export const purgeWarning = "This erases the story, its photos and every version of it now, for everyone in Stories. It can't be undone.";

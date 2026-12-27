@@ -1,9 +1,11 @@
 # Evidence pack for audits: one screenshot of every screen, populated and
 # empty. Changes only what it shows: one ask and one memory (Sam), one new
 # account that types an invite code, and one story Alex writes about it.
-# Run with: npm run screens  (e2e/scripts/screens.sh sets NEW_EMAIL and
-# INVITE_CODE, seeds the fictional Rivera family from supabase/seed.sql and
-# adds two invite links on "Fishing at the lake" with e2e/scripts/make-invite.sh).
+# Run with: npm run screens  (e2e/scripts/screens.sh sets VARIANT, NEW_EMAIL and
+# INVITE_CODE, seeds the fictional Rivera family from supabase/seed.sql, and adds
+# photos (add-photos.sh), a story for Home to bring back (make-older.sh) and two
+# invite links on "Fishing at the lake" (make-invite.sh)).
+# The iOS photo picker is never opened here: e2e/flows/photos.yaml does that.
 # Screenshot names: <NN>-<screen>. e2e/artifacts/screens/index.md maps them.
 appId: host.exp.Exponent
 name: Stories screens
@@ -128,6 +130,50 @@ name: Stories screens
 - takeScreenshot: 10-home
 - scroll
 - takeScreenshot: 11-home-scrolled
+# A card with a photo: "and 1 more photo" under it, the words only spoken.
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Story: Fishing at the lake\\. .*With 2 photos\\..*"
+- waitForAnimationToEnd
+- assertNotVisible: "Photo didn't load."
+- takeScreenshot: 60-home-photo
+# The one card above the feed: an older story first, and once it is put away
+# this week's question (US-RESURF-01, US-PROMPT-01).
+- tapOn:
+    point: "20%,2%"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "This month in 1998"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 69-older-story
+- scrollUntilVisible:
+    element:
+      id: "older-story-away"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "older-story-away"
+- extendedWaitUntil:
+    visible: "Put this story away\\?"
+    timeout: 10000
+- tapOn: "Not this story"
+- extendedWaitUntil:
+    notVisible:
+      id: "older-story-away"
+    timeout: 15000
+- tapOn:
+    point: "20%,2%"
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: "(What|When|Who|How) .*\\?"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- takeScreenshot: 66-week-question
 - scrollUntilVisible:
     element: ".* waiting for you"
     visibilityPercentage: 30
@@ -261,6 +307,73 @@ name: Stories screens
 - tapOn:
     point: "9%,9%"
 - waitForAnimationToEnd
+# A page with a face, and what Home brings up, in its Settings (US-RESURF-04).
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Grandma(, .*)?"
+- tapOn: "Grandma(, .*)?"
+- extendedWaitUntil:
+    visible:
+      id: "profile-avatar"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "add-face"
+- takeScreenshot: 64-person-face
+- tapOn:
+    id: "person-settings"
+- extendedWaitUntil:
+    visible: "Settings for .*"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "home-quiet-on"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "home-quiet-on"
+- extendedWaitUntil:
+    visible: "Don't bring up Grandma on Home\\?"
+    timeout: 10000
+- tapOn: "Don't bring up"
+- scrollUntilVisible:
+    element:
+      id: "home-quiet-off"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- assertVisible: "Home doesn't bring up Grandma\\."
+- takeScreenshot: 70-home-quiet
+# As it was, so the rest of the pack shows the same people.
+- tapOn:
+    id: "home-quiet-off"
+- extendedWaitUntil:
+    visible:
+      id: "home-quiet-on"
+    timeout: 15000
+# A page without one, where the first is added.
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Uncle Ray(, .*)?"
+- tapOn: "Uncle Ray(, .*)?"
+- scrollUntilVisible:
+    element:
+      id: "add-face"
+    visibilityPercentage: 100
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 65-person-add-face
 - runFlow:
     file: common/tab.yaml
     env:
@@ -277,13 +390,41 @@ name: Stories screens
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 21-story
-# Only where the page is longer than the screen (large text): otherwise it is 21 again.
+# Its photos: the first above the words, the others below them, each with its own.
+- scrollUntilVisible:
+    element:
+      id: "story-photo-2"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- assertNotVisible: "Photo didn't load."
+- waitForAnimationToEnd
+- takeScreenshot: 61-story-photo
+- tapOn:
+    id: "story-photo-2"
+- extendedWaitUntil:
+    visible:
+      id: "photo-screen"
+    timeout: 15000
+- waitForAnimationToEnd
+- assertNotVisible: "Photo didn't load."
+- takeScreenshot: 62-photo-full
+- tapOn:
+    id: "modal-cancel"
+- extendedWaitUntil:
+    notVisible:
+      id: "photo-screen"
+    timeout: 10000
+# The end of the page: at the default text size it is in 61 already.
 - runFlow:
     when:
-      notVisible:
-        id: "story-provenance"
+      true: ${VARIANT === 'large-text'}
     commands:
-      - scroll
+      - scrollUntilVisible:
+          element:
+            id: "story-provenance"
+          visibilityPercentage: 100
+          timeout: 30000
       - takeScreenshot: 22-story-scrolled
 # Share: who can see it, then the links that still work.
 - tapOn:
@@ -331,6 +472,16 @@ name: Stories screens
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: 24-edit
+# The photos while writing: each with its words and Remove. (A new story shows
+# them the same way; choosing one there takes the iOS picker.)
+- scrollUntilVisible:
+    element:
+      id: "composer-photo-1"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- assertNotVisible: "Photo didn't load."
+- takeScreenshot: 63-create-photos
 - tapOn:
     id: "modal-cancel"
 - waitForAnimationToEnd
@@ -539,6 +690,53 @@ name: Stories screens
     file: common/tab.yaml
     env:
       TAB: You
+- scrollUntilVisible:
+    element:
+      id: "change-name"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "change-name"
+- extendedWaitUntil:
+    visible:
+      id: "my-name"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 68-change-name
+# Return with the same name changes nothing; it puts the keyboard away.
+- pressKey: Enter
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: "cancel-name"
+    visibilityPercentage: 100
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    id: "cancel-name"
+# At large text the card was taller than the screen, so what takes its place is higher up.
+- scrollUntilVisible:
+    element:
+      id: "change-name"
+    direction: UP
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "save-copy"
+    visibilityPercentage: 100
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    id: "save-copy"
+- extendedWaitUntil:
+    visible: "Every story you can read, .*"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 67-save-copy
+- tapOn:
+    id: "modal-cancel"
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: "close-account"

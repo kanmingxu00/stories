@@ -8,6 +8,7 @@ import type { IncomingOffer } from '@/api/contract';
 import { keys, useRespondOffer, useWaiting } from '@/api/hooks';
 import { useInviteWaiting } from '@/auth/pendingInvite';
 import { useSignOut } from '@/auth/useSignOut';
+import { Announced } from '@/ui/Announced';
 import { arriveWhenReady } from '@/ui/arrival';
 import { Button, Card, Field, Screen, Text } from '@/ui/components';
 import { space } from '@/ui/theme';
@@ -47,7 +48,7 @@ export default function WelcomeScreen() {
       if (claim) {
         arriveWhenReady({
           profileId: claim.profileId,
-          firstName: name.trim().split(/\s+/)[0],
+          name: name.trim().split(/\s+/)[0],
           fromName: claim.fromName,
           keepSender: claim.keepSender,
         });
@@ -119,6 +120,25 @@ export default function WelcomeScreen() {
           A typed code is only checked after this step, so it promises no story yet (CL-3). */}
       {inviteWaiting === 'link' ? <Text>Someone shared a story with you. Add your name to read it.</Text> : null}
       {inviteWaiting === 'code' ? <Text>Add your name and we&apos;ll check your code.</Text> : null}
+      {claim ? (
+        <View style={{ gap: space.xs }}>
+          <Text>{`You're taking over the page ${claim.fromName} kept for ${claim.nameIsNickname ? `someone they call ${claim.profileName}` : claim.profileName}.`}</Text>
+          {/* Nothing is sent until Start, so a slip can still be taken back. */}
+          <Button
+            testID="claim-undo"
+            kind="ghost"
+            small
+            align="start"
+            label="That's not me"
+            disabled={busy}
+            onPress={() => {
+              setClaim(null);
+              setName('');
+              setError(null);
+            }}
+          />
+        </View>
+      ) : null}
       {skipped.length > 0 && !claim ? (
         <Text muted>
           {declineFailed
@@ -135,7 +155,7 @@ export default function WelcomeScreen() {
         autoFocus
         onSubmitEditing={finish}
       />
-      {error ? <Text color="danger">{error}</Text> : null}
+      {error ? <Announced color="danger">{error}</Announced> : null}
       <Button testID="finish-onboarding" label={busy ? 'Setting up…' : 'Start'} onPress={finish} disabled={busy || !name.trim()} />
       {/* ACT-R4-01: an invite message for someone without the app carries a code to type here.
           A code already typed can be typed again, in case of a slip (CL-3). */}
@@ -143,7 +163,7 @@ export default function WelcomeScreen() {
         <Button
           testID="have-a-code"
           kind="ghost"
-          label={inviteWaiting === 'code' ? 'Change code' : 'Have a code?'}
+          label={inviteWaiting === 'code' ? 'Change code' : 'Someone sent me a code'}
           onPress={() => router.push('/invite/code')}
         />
       )}

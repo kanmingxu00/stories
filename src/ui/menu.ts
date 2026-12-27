@@ -8,7 +8,8 @@ let lastShown = -Infinity;
 
 /**
  * The standard iOS menu, with Cancel added last. `tintColor` is the theme's
- * accent, so the items aren't system blue; destructive ones stay red. No
+ * text colour: iOS draws the menu on see-through glass, and the accent sinks
+ * into a photo behind it. Destructive ones stay red. No
  * `anchor`: that would make it a popover without a Cancel row.
  */
 export function showMenu(items: MenuItem[], tintColor: string): void {

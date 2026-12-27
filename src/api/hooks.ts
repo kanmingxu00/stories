@@ -238,7 +238,7 @@ export function useCreateProfile() {
 export function useUpdateProfile() {
   const { api } = useApis();
   return useInvalidating(
-    ({ id, name, bio }: { id: string; name: string; bio: string }) => api.updateProfile(id, { name, bio }),
+    ({ id, ...changed }: { id: string; name?: string; bio?: string; bioWas?: string }) => api.updateProfile(id, changed),
     ({ id }) => profileKeys(id),
   );
 }

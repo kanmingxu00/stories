@@ -4,7 +4,7 @@ import { Alert, StyleSheet } from 'react-native';
 
 import WelcomeScreen from '@/app/(auth)/welcome';
 import type { IncomingOffer, Me, Waiting } from '@/api/contract';
-import { rememberInvite, rememberInviteCode, takePendingInvite } from '@/auth/pendingInvite';
+import { forgetPendingInvite, rememberInvite, rememberInviteCode } from '@/auth/pendingInvite';
 import { takePendingArrival } from '@/ui/arrival';
 
 const DAD = '00000000-0000-4000-8000-000000000002';
@@ -57,7 +57,7 @@ async function renderWelcome() {
 }
 
 beforeEach(async () => {
-  await takePendingInvite();
+  await forgetPendingInvite();
   mockApi.completeOnboarding.mockClear();
   mockRespond.mockReset().mockResolvedValue(undefined);
   mockWaiting = { offers: [offer()], requests: [], myRequests: [] };
@@ -107,7 +107,19 @@ describe('WelcomeScreen claim card', () => {
     await fireEvent.press(screen.getByTestId('claim-yes'));
     await fireEvent.press(screen.getByTestId('finish-onboarding'));
     await waitFor(() => expect(mockApi.completeOnboarding).toHaveBeenCalledWith('Walter', undefined, 'o1'));
-    expect(takePendingArrival()).toEqual({ profileId: DAD, firstName: 'Walter', fromName: 'Alex', keepSender: true });
+    expect(takePendingArrival()).toEqual({ profileId: DAD, name: 'Walter', fromName: 'Alex', keepSender: true });
+  });
+
+  it('US-CLAIM-11: says whose page is being taken over until Start, and a slip can be taken back', async () => {
+    await renderWelcome();
+    await fireEvent.press(screen.getByTestId('claim-yes'));
+    expect(screen.getByText("You're taking over the page Alex kept for Walter Rivera.")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('claim-undo'));
+    expect(screen.queryByText(/taking over/)).toBeNull();
+    // Asked again; nothing was sent either way.
+    expect(screen.getByTestId('claim-yes')).toBeOnTheScreen();
+    expect(mockRespond).not.toHaveBeenCalled();
+    expect(mockApi.completeOnboarding).not.toHaveBeenCalled();
   });
 
   it('no arrival is queued without a claim', async () => {
@@ -177,7 +189,7 @@ describe('WelcomeScreen with an invite waiting', () => {
     expect(screen.getByTestId('display-name')).toBeOnTheScreen();
   });
 
-  it('keeps Have a code? out of the way of a link', async () => {
+  it('keeps Someone sent me a code out of the way of a link', async () => {
     mockWaiting = { offers: [], requests: [], myRequests: [] };
     await rememberInvite('a'.repeat(64));
     await renderWelcome();

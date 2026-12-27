@@ -14,7 +14,7 @@ import {
   useUnshareStory,
 } from '@/api/hooks';
 import { useMeOrThrow } from '@/auth/SessionProvider';
-import { audienceLine, deleteWarning, erasesOn, purgeBlockedText, purgeWaitWarning, purgeWarning } from '@/domain/audience';
+import { audienceLine, deleteMemoryWarning, deleteWarning, erasesOn, purgeBlockedText, purgeWaitWarning, purgeWarning, sharedLine } from '@/domain/audience';
 import { canChangeStory } from '@/domain/authorship';
 import { formatTimestamp } from '@/domain/occurred';
 import { Button, Card, EmptyState, Row, Screen, Text } from '@/ui/components';
@@ -78,27 +78,28 @@ function StoryHeader({ story }: { story: Story | undefined }) {
   const remove = useDeleteStory();
   if (!story || story.isDeleted || story.access !== 'coowner') return <Stack.Screen options={{ headerRight: undefined }} />;
   const { id } = story;
+  const what = story.isMemory ? 'memory' : 'story';
   const more = () =>
     showMenu(
       [
         // Only a memory's writer edits or deletes it (FN-R4-03); others can still read its history.
-        ...(canChangeStory(story) ? [{ label: 'Edit story', onPress: () => router.push(`/story/${id}/edit`) }] : []),
+        ...(canChangeStory(story) ? [{ label: `Edit ${what}`, onPress: () => router.push(`/story/${id}/edit`) }] : []),
         { label: 'History', onPress: () => router.push(`/story/${id}/history`) },
         ...(canChangeStory(story)
           ? [
               {
-                label: 'Delete story',
+                label: `Delete ${what}`,
                 destructive: true,
                 onPress: () =>
-                  Alert.alert('Delete this story?', deleteWarning, [
+                  Alert.alert(`Delete this ${what}?`, story.isMemory ? deleteMemoryWarning : deleteWarning, [
                     { text: 'Cancel', style: 'cancel' },
-                    { text: 'Delete story', style: 'destructive', onPress: () => remove.mutateAsync(id).catch(fail) },
+                    { text: `Delete ${what}`, style: 'destructive', onPress: () => remove.mutateAsync(id).catch(fail) },
                   ]),
               },
             ]
           : []),
       ],
-      t.accent,
+      t.text,
     );
   const actions: HeaderAction[] = [
     // A memory is never shared further (server: memories_are_not_shared).
@@ -143,7 +144,7 @@ function DeletedStoryView({
   if (story.access === 'reader') {
     return (
       <Screen onRefresh={onRefresh}>
-        <EmptyState title="This story has been deleted." body="It was shared with you, and someone in it has deleted it." />
+        <EmptyState title="This story has been deleted." body={`It was shared with ${story.sharedWithName ?? 'you'}, and it has since been deleted.`} />
       </Screen>
     );
   }
@@ -218,7 +219,11 @@ function DeletedStoryView({
     <Screen onRefresh={onRefresh}>
       <DeletedNote
         title={`This ${what} has been deleted.`}
-        body={`${deletedBy} Because you look after someone in it, you can still see its history and bring it back.`}
+        body={
+          story.isMemory
+            ? `${deletedBy} Because you told it, or look after the page of whoever did, you can still see its history and bring it back.`
+            : `${deletedBy} Because you look after someone in it, you can still see its history and bring it back.`
+        }
       />
       {restoreButton}
       {history}
@@ -304,7 +309,8 @@ function LiveStoryView({
           ? ` · Last edited ${formatTimestamp(story.lastEditedAt)} by ${who(story.lastEditedByMe, story.lastEditorName)}`
           : ''}
       </Text>
-      {story.access === 'reader' ? <LeaveStory story={story} /> : null}
+      {/* Leaving would end it for the person it was shared with too, so a helper of theirs isn't offered it. */}
+      {story.access === 'reader' && !story.sharedWithName ? <LeaveStory story={story} /> : null}
     </Screen>
   );
 }
@@ -314,7 +320,7 @@ function AudienceLine({ story }: { story: LiveStory }) {
   if (story.access === 'reader') {
     return (
       <Text testID="story-audience" variant="ui" muted>
-        {story.sharedByName ? `${story.sharedByName} shared this with you.` : 'This was shared with you.'}
+        {sharedLine(story)}
       </Text>
     );
   }
@@ -355,7 +361,7 @@ function IsThisYou({ story }: { story: LiveStory }) {
       onPress={() =>
         maybe.length === 1
           ? claim(maybe[0])
-          : showMenu([...maybe.map((p) => ({ label: p.displayName, onPress: () => claim(p) })), { label: 'None of these', onPress: () => {} }], t.accent)
+          : showMenu([...maybe.map((p) => ({ label: p.displayName, onPress: () => claim(p) })), { label: 'None of these', onPress: () => {} }], t.text)
       }
     />
   );

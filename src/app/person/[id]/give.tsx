@@ -15,7 +15,7 @@ export default function GiveProfileScreen() {
   const profile = useProfile(id);
   const offer = useOfferProfile();
   const t = useTheme();
-  const [kind, setKind] = useState<OfferKind>('claim');
+  const [chosen, setKind] = useState<OfferKind>('claim');
   const [email, setEmail] = useState('');
   const [keepMe, setKeepMe] = useState(true);
   // At large text the keyboard would scroll "Hand over Dad's page" out of view.
@@ -36,9 +36,12 @@ export default function GiveProfileScreen() {
     };
   }, []);
 
+  // Nobody who has died can say a page is theirs (US-MEMORIAL-01; the server refuses it).
+  const remembered = profile.data?.isRemembered === true;
+  const kind = remembered ? 'owner' : chosen;
   const name = profile.data ? (profile.data.label ?? profile.data.name) : '';
   const send = async () => {
-    if (!email.trim() || offer.isPending) return;
+    if (!email.trim() || offer.isPending || !profile.data) return;
     await offer.mutateAsync({ profileId: id, email, kind, keepMe }).then(
       () => {
         if (!open.current) return;
@@ -51,15 +54,19 @@ export default function GiveProfileScreen() {
 
   return (
     <Screen title={`Hand over ${name}'s page`}>
-      <Segmented
-        label="Hand it to"
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'claim', label: name },
-          { value: 'owner', label: `Someone to look after ${name}` },
-        ]}
-      />
+      {remembered ? (
+        <Text>{`To someone who will look after ${name}'s page.`}</Text>
+      ) : (
+        <Segmented
+          label="Hand it to"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'claim', label: name },
+            { value: 'owner', label: `Someone to look after ${name}` },
+          ]}
+        />
+      )}
       <Field
         testID="give-email"
         autoFocus={!stacked}
@@ -94,7 +101,7 @@ export default function GiveProfileScreen() {
         </Announced>
       ) : null}
       <View style={{ gap: space.sm }}>
-        <Button testID="send-offer" label={offer.isPending ? 'Sending…' : 'Send'} onPress={send} disabled={!email.trim() || offer.isPending} />
+        <Button testID="send-offer" label={offer.isPending ? 'Sending…' : 'Send'} onPress={send} disabled={!email.trim() || offer.isPending || !profile.data} />
         <Text variant="caption" muted style={{ textAlign: 'center' }}>
           {"We don't send them anything, so let them know. Nothing changes until they sign in to Stories with this email and accept."}
         </Text>

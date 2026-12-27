@@ -8,6 +8,8 @@ import { palettes } from '@/ui/theme';
 
 const mockOffer = jest.fn();
 const mockError: { current: Error | null } = { current: null };
+const WALTER = { id: '00000000-0000-4000-8000-000000000002', name: 'Walter Rivera', label: 'Dad', isRemembered: false };
+const mockPage: { current: typeof WALTER | undefined } = { current: undefined };
 const mockScale = { current: 1 };
 // The navigator's side: what it was last told, and an attempt to leave.
 const mockPrevent: { on: boolean; leave?: (o: { repeat: () => void }) => void } = { on: false };
@@ -30,7 +32,7 @@ jest.mock('@/api/hooks', () => ({
   useProfile: () => ({
     isPending: false,
     error: null,
-    data: { id: '00000000-0000-4000-8000-000000000002', name: 'Walter Rivera', label: 'Dad' },
+    data: mockPage.current,
   }),
   useOfferProfile: () => ({ mutateAsync: mockOffer, error: mockError.current, isPending: false }),
 }));
@@ -43,6 +45,7 @@ beforeEach(() => {
   mockOffer.mockReset().mockResolvedValue(undefined);
   jest.mocked(router.back).mockClear();
   mockError.current = null;
+  mockPage.current = WALTER;
   mockScale.current = 1;
 });
 
@@ -58,6 +61,27 @@ describe('Give sheet (US-CLAIM-06, US-CLAIM-01)', () => {
     expect(screen.queryByText(/their profile|themselves|Someone else/)).toBeNull();
     await fireEvent.press(screen.getByRole('tab', { name: 'Someone to look after Dad' }));
     expect(screen.getByRole('tab', { name: 'Someone to look after Dad' })).toBeSelected();
+  });
+});
+
+describe('US-MEMORIAL-01: handing over the page of someone remembered', () => {
+  it('US-MEMORIAL-01: goes to someone who will look after it, and is never offered as theirs', async () => {
+    mockPage.current = { ...WALTER, isRemembered: true };
+    await render(<GiveProfileScreen />);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByText("To someone who will look after Dad's page.")).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId('give-email'), 'june@example.com');
+    await fireEvent.press(screen.getByTestId('send-offer'));
+    expect(mockOffer).toHaveBeenCalledWith(expect.objectContaining({ kind: 'owner' }));
+  });
+
+  it('US-MEMORIAL-01: nothing can be sent before that is known', async () => {
+    mockPage.current = undefined;
+    await render(<GiveProfileScreen />);
+    await fireEvent.changeText(screen.getByTestId('give-email'), 'june@example.com');
+    expect(screen.getByTestId('send-offer')).toBeDisabled();
+    await fireEvent(screen.getByTestId('give-email'), 'submitEditing');
+    expect(mockOffer).not.toHaveBeenCalled();
   });
 });
 

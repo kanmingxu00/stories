@@ -394,13 +394,16 @@ describe('US-MEMORY-01: the composer adding to a story', () => {
     expect(mockPrevent.current.prevent).toBe(false);
   });
 
-  it('US-OFFLINE-06: refused because the memory changed since: it can be saved as a new one, with its words kept', async () => {
+  it.each([
+    ['changed', 'This story was changed somewhere else since. Open it to change it, or start a new one.'],
+    ['was deleted', 'This was saved before and has been deleted since. Restore it, or start a new one.'],
+  ])('US-OFFLINE-06: refused because the memory %s since: it can be saved as a new one, with its words kept', async (_what, line) => {
     mockParams.current = { id: 's1' };
     await put('acc-sam', {
       v: 1, id: 'memory:s1', savedAt: 1, saveKey: 'k-old', tellerProfileId: 'p-sam', title: '', plain: 'I sat on it.', mentions: [], about: [], occurred: null,
     });
     mockCreate
-      .mockRejectedValueOnce(new ApiError('invalid', 'This story was changed somewhere else since. Open it to change it, or start a new one.'))
+      .mockRejectedValueOnce(new ApiError('invalid', line))
       .mockResolvedValue('m9');
     await render(<AddMemoryScreen />);
     await fireEvent.press(await screen.findByTestId('submit-story'));

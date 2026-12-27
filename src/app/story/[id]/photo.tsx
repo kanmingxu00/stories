@@ -155,7 +155,10 @@ const styles = StyleSheet.create({
     minWidth: 44,
     paddingHorizontal: space.lg,
     borderRadius: radius.pill,
-    backgroundColor: OVER,
+    // Seen on black too, or its lower edge is a dark bite out of a tall picture.
+    backgroundColor: 'rgba(48,48,48,0.9)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
   },

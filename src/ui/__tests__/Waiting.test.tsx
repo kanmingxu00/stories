@@ -187,7 +187,7 @@ describe('OfferCard', () => {
     await fireEvent.press(screen.getByTestId('accept-offer-Walter Rivera'));
     await waitFor(() => expect(mockRespondOffer).toHaveBeenCalledWith({ offerId: 'o1', accept: true }));
     await waitFor(() =>
-      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, firstName: 'Walter', fromName: 'Alex', keepSender: true }),
+      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, name: 'Walter', fromName: 'Alex', keepSender: true }),
     );
   });
 
@@ -198,7 +198,7 @@ describe('OfferCard', () => {
     await fireEvent.press(screen.getByTestId('accept-offer-June Rivera'));
     await waitFor(() => expect(mockRespondOffer).toHaveBeenCalled());
     await waitFor(() =>
-      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, firstName: 'June', fromName: 'Sam Rivera', keepSender: false, role: 'owner' }),
+      expect(arrive).toHaveBeenCalledWith({ profileId: JUNE, name: 'June Rivera', fromName: 'Sam Rivera', keepSender: false, role: 'owner' }),
     );
   });
 
@@ -317,7 +317,7 @@ describe('A name only the sender uses (NEW-3)', () => {
     await render(<WaitingList />);
     expect(screen.getByText('Alex has been keeping stories about someone they call Dad')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('accept-offer-Dad'));
-    await waitFor(() => expect(arrive).toHaveBeenCalledWith(expect.objectContaining({ firstName: 'Walter' })));
+    await waitFor(() => expect(arrive).toHaveBeenCalledWith(expect.objectContaining({ name: 'Walter' })));
   });
 });
 
@@ -406,6 +406,27 @@ describe('WaitingBanner', () => {
     expect(screen.getByText("See what's waiting")).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: /Sam Rivera asks to help look after June Rivera/ }));
     expect(router.push).toHaveBeenCalledWith('/you');
+  });
+});
+
+describe('US-CLAIM-11: a claim says what happens to the note on my own page', () => {
+  const me = (bio: string) => ({ id: 'me', name: 'Walter Rivera', isSelf: true, bio }) as unknown as ProfileSummary;
+  it.each([
+    ['it moves to a page with none', 'I fix bikes.', { pageHasNote: false }, 'The note on your page now moves to this one. Whoever helps look after it can read it.'],
+    [
+      'a page with one keeps its own',
+      'I fix bikes.',
+      { pageHasNote: true },
+      "This page has a note already, so the note on your page now won't move to it and may be erased. Copy it first if you want to keep it.",
+    ],
+    ['I have none', ' ', { pageHasNote: true }, null],
+    ['the page is someone else’s', 'I fix bikes.', { kind: 'owner' as const, pageHasNote: true }, null],
+  ])('US-CLAIM-11: %s', async (_what, bio, over, line) => {
+    mockProfiles = [me(bio)];
+    mockWaiting = { offers: [offer({ kind: 'claim', ...over })], requests: [], myRequests: [] };
+    await render(<WaitingList />);
+    if (line) expect(screen.getByText(line)).toBeOnTheScreen();
+    else expect(screen.queryByText(/note/)).toBeNull();
   });
 });
 

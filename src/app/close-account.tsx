@@ -141,7 +141,8 @@ function PageRow({
             small
             label="Ask someone to help"
             accessibilityLabel="Ask someone to help with your page"
-            onPress={() => router.push(`/person/${page.profileId}`)}
+            // Where someone is asked to help: their page itself only shows it.
+            onPress={() => router.push(`/person/${page.profileId}/settings`)}
           />
         ) : (
           <Button

@@ -11,7 +11,7 @@ import { occurredFromTimestamp, spokenOccurred } from '@/domain/occurred';
 import { arrive } from './arrival';
 import { Button, Card, Row, SectionHeader, Text } from './components';
 import { LoadError } from './ErrorState';
-import { photoLeftBehind } from './photoLeftBehind';
+import { noteLeftBehind, photoLeftBehind } from './leftBehind';
 import { space } from './theme';
 
 const fail = (e: Error) => Alert.alert("Couldn't do that", e.message);
@@ -209,9 +209,11 @@ const acceptLabel = (offer: IncomingOffer) =>
 const spoken = (visible: string, who: string, about: string) =>
   visible === REFUSE ? `${visible} to ${who}, about ${about}` : `${visible}: ${who}, about ${about}`;
 
+const firstWord = (name: string) => name.trim().split(/\s+/)[0];
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function OfferCard({ offer, losesPhoto, onNotNow }: { offer: IncomingOffer; losesPhoto: string | null; onNotNow: () => void }) {
+/** `left`: what happens to the photo and the note on my page now. */
+function OfferCard({ offer, left, onNotNow }: { offer: IncomingOffer; left: (string | null)[]; onNotNow: () => void }) {
   const respond = useRespondOffer();
   const me = useMeOrThrow();
   const title = offerTitle(offer);
@@ -224,7 +226,8 @@ function OfferCard({ offer, losesPhoto, onNotNow }: { offer: IncomingOffer; lose
     arrive({
       profileId: offer.profileId,
       // A page with only the sender's name for them takes theirs when they say yes.
-      firstName: (offer.kind === 'claim' && offer.nameIsNickname ? me.displayName : offer.profileName).trim().split(/\s+/)[0],
+      // To them by their first name; of somebody else's page, its whole name: "Aunt Lou's page".
+      name: offer.kind === 'claim' ? firstWord(offer.nameIsNickname ? me.displayName : offer.profileName) : offer.profileName.trim(),
       fromName: offer.fromName,
       keepSender: offer.keepSender,
       ...(offer.kind === 'claim' ? {} : { role: offer.kind }),
@@ -237,7 +240,7 @@ function OfferCard({ offer, losesPhoto, onNotNow }: { offer: IncomingOffer; lose
       </Text>
       {offer.kind === 'claim' ? <Text>Is that you?</Text> : null}
       {cantJoin ? <Text>{joiningNotBuilt(offer)}</Text> : <Text muted>{offerMeaning(offer)}</Text>}
-      {offer.kind === 'claim' && !cantJoin && losesPhoto ? <Text muted>{capitalise(losesPhoto)}</Text> : null}
+      {offer.kind === 'claim' && !cantJoin ? left.map((line) => line && <Text key={line} muted>{capitalise(line)}</Text>) : null}
       <Row stack testID={`offer-actions-${offer.profileName}`}>
         {cantJoin ? null : (
           <Button
@@ -378,7 +381,7 @@ export function WaitingList() {
     <View style={{ gap: space.sm }}>
       <SectionHeader title="Waiting for you" />
       {w.offers.map((o) => (
-        <OfferCard key={o.id} offer={o} losesPhoto={photoLeftBehind(profiles.data)} onNotNow={() => setAside(o.id)} />
+        <OfferCard key={o.id} offer={o} left={[photoLeftBehind(profiles.data), noteLeftBehind(profiles.data, o.pageHasNote)]} onNotNow={() => setAside(o.id)} />
       ))}
       {w.requests.map((r) => (
         <RequestCard key={r.id} request={r} />

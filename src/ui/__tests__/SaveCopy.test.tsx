@@ -8,7 +8,10 @@ const mockBack = jest.fn();
 const mockSave = jest.fn();
 const mockApi = { me: jest.fn(), listProfiles: jest.fn(), listStories: jest.fn() };
 
-jest.mock('expo-router', () => ({ router: { back: () => mockBack(), canGoBack: () => true, replace: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  router: { back: () => mockBack(), canGoBack: () => true, replace: jest.fn() },
+  Stack: { Screen: (p: { options: { headerLeft?: () => unknown } }) => p.options.headerLeft?.() ?? null },
+}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/api/ApiProvider', () => ({ useApis: () => ({ api: mockApi }) }));
 jest.mock('@/ui/saveFile', () => ({
@@ -75,8 +78,11 @@ describe('US-EXPORT-01: Save a copy', () => {
 
     await act(async () => close());
     expect(screen.getByTestId('copy-made')).toHaveTextContent("Your copy was made. If you didn't save it, you can make it again.");
-    expect(button()).toHaveTextContent('Make my copy');
-    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(button()).toHaveTextContent('Make it again');
+    // Nothing is left to cancel: the top button says Done too.
+    expect(screen.getAllByRole('button', { name: 'Done' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await fireEvent.press(screen.getByTestId('copy-done'));
     expect(mockBack).toHaveBeenCalled();
   });
 

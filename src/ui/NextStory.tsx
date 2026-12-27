@@ -7,20 +7,17 @@ import { View } from 'react-native';
 
 import type { ProfileSummary, StoryPerson } from '@/api/contract';
 import { useHomeQuiet, useProfiles } from '@/api/hooks';
-import { isQuestionId, questionAbout, type QuestionId } from '@/domain/questions';
+import { isQuestionId, questionAbout } from '@/domain/questions';
 import { Button, Card, EmptyState, Text } from '@/ui/components';
 import { FullNameQuestion } from '@/ui/FullNameQuestion';
 import { openWrite } from '@/ui/openWrite';
-
-/** Prompts the composer can show, by key, so a link can never put arbitrary text on screen. */
-export type PromptKey = 'starter' | QuestionId;
 
 /** The starter question, naming the person when there is one (US-PROMPT-02). */
 export function starterPrompt(name: string | null): string {
   return name ? `What did ${name} teach you?` : 'What is one thing you remember about a parent or grandparent?';
 }
 
-/** The composer's prompt line for a link's `prompt` param, or nothing. One of Home's questions needs a person. */
+/** The composer's prompt line for a link's `prompt` param, or nothing: by key, so a link can never put arbitrary text on screen. One of Home's questions needs a person. */
 export function promptText(key: string | undefined, name: string | null): string | undefined {
   if (isQuestionId(key)) return name ? questionAbout(key, name) : undefined;
   return key === 'starter' ? starterPrompt(name) : undefined;

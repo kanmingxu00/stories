@@ -16,6 +16,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 const mockForgetTraces = jest.fn();
 jest.mock('@/lib/diskTraces', () => ({ forgetTraces: () => mockForgetTraces() }));
 
+const mockForgetPictures = jest.fn(async () => true);
+jest.mock('expo-image', () => ({ Image: { clearMemoryCache: () => mockForgetPictures() } }));
+
 notifyManager.setScheduler(queueMicrotask);
 const OFFLINE = "Can't reach the server. Check your connection.";
 const me = { id: 'acc-walter', displayName: 'Walter', selfProfileId: 'p', email: 'walter@example.com', closesAfter: null };
@@ -196,5 +199,20 @@ describe('US-PRIVACY-11: what the phone kept of the last person', () => {
     expect(mockForgetTraces).toHaveBeenCalledTimes(1);
     await tell('acc-june');
     expect(mockForgetTraces).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('photos of the account before', () => {
+  it('US-AUTH-03: are dropped from memory on signing out and when the account changes, and not before', async () => {
+    const { tell } = await setup(jest.fn(async () => 'acc-walter'));
+    await pass(0);
+    expect(status()).toBe('ready');
+    mockForgetPictures.mockClear();
+    await tell('acc-walter');
+    expect(mockForgetPictures).not.toHaveBeenCalled();
+    await tell('acc-june');
+    expect(mockForgetPictures).toHaveBeenCalledTimes(1);
+    await tell(null);
+    expect(mockForgetPictures).toHaveBeenCalledTimes(2);
   });
 });

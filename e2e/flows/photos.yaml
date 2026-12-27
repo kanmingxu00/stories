@@ -1,0 +1,148 @@
+# Photos through the real iOS picker (US-MEDIA-01, US-SELF-04): a story is
+# written with one, its words are typed, it is saved, shows on Home and opens
+# full screen; then Dad's page gets a face through the crop screen.
+# Not part of main.yaml: when Apple changes the picker, only this one breaks.
+# Needs the seeded fictional Rivera family (supabase/seed.sql, alex owns Dad).
+#   ./e2e/scripts/flow.sh e2e/flows/photos.yaml
+# flow.sh then runs check-photos.sh: the picture saved is the one chosen here,
+# and nothing about where or when it was taken left the phone.
+appId: host.exp.Exponent
+name: Photos
+---
+- addMedia:
+    - ../fixtures/lake.jpg
+- runFlow: common/open_app.yaml
+- runFlow:
+    file: common/sign_in.yaml
+    env:
+      EMAIL: alex@example.com
+
+# --- A story with a photo ------------------------------------------------------
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Write
+- tapOn: "Dad"
+- assertVisible:
+    id: "about-selected-0"
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-body
+- inputText: "He carved it one winter and it never once sank."
+- runFlow: common/dismiss_composer_keyboard.yaml
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: story-title
+- inputText: "The boat with one sail"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- scrollUntilVisible:
+    element:
+      id: "add-photos"
+    direction: UP
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: "add-photos"
+- runFlow: common/pick_newest.yaml
+- takeScreenshot: photos-01-picker
+# Chosen: the tick at the top right adds it.
+- tapOn:
+    point: "90%,15%"
+- extendedWaitUntil:
+    visible:
+      id: "composer-photo-1"
+    timeout: 30000
+- assertVisible: "Whoever can see the story can see its photos\\. Where and when they were taken is removed first\\."
+- runFlow:
+    file: common/focus.yaml
+    env:
+      ID: photo-caption-1
+- inputText: "The boat on Long Lake"
+- runFlow: common/dismiss_composer_keyboard.yaml
+- takeScreenshot: photos-02-composer
+- tapOn:
+    id: "submit-story"
+- extendedWaitUntil:
+    visible: "Saved to Dad's stories."
+    timeout: 60000
+# On the story's page, named by its words.
+- scrollUntilVisible:
+    element:
+      id: "story-photo-1"
+    visibilityPercentage: 80
+    timeout: 20000
+- assertVisible:
+    id: "story-photo-1"
+    text: "Photo: The boat on Long Lake"
+- assertNotVisible: "Photo didn't load."
+- waitForAnimationToEnd
+- takeScreenshot: photos-03-story
+
+# Full screen, and back.
+- tapOn:
+    id: "story-photo-1"
+- extendedWaitUntil:
+    visible:
+      id: "photo-screen"
+    timeout: 15000
+- assertVisible: "Photo: The boat on Long Lake"
+- waitForAnimationToEnd
+- takeScreenshot: photos-04-full-screen
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible:
+      id: "photo-screen"
+    timeout: 10000
+
+# Its card on Home says there is a photo, and what it is of (US-MEDIA-04).
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Home
+- runFlow:
+    file: common/find.yaml
+    env:
+      TEXT: "Story: The boat with one sail\\. Told by you\\. With a photo: The boat on Long Lake\\..*"
+- assertNotVisible: "Photo didn't load."
+- takeScreenshot: photos-05-home
+
+# --- A face for Dad ------------------------------------------------------------
+- runFlow:
+    file: common/tab.yaml
+    env:
+      TAB: Search
+- tapOn: "Dad(, .*)?"
+- extendedWaitUntil:
+    visible:
+      id: "add-face"
+    timeout: 15000
+- assertVisible: "Add a photo of Dad"
+- assertVisible: "Everyone who can open this page will see it\\."
+- tapOn:
+    id: "add-face"
+- runFlow: common/pick_newest.yaml
+# One photo at a time here, so choosing it opens iOS's crop screen, with
+# "Choose" at the bottom right. Maestro can't see in there either.
+- takeScreenshot: photos-06-crop
+- tapOn:
+    point: "94%,92%"
+- extendedWaitUntil:
+    notVisible:
+      id: "add-face"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: "profile-avatar"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: photos-07-face
+# Changing it is in Settings now, and it can be taken off there.
+- tapOn:
+    id: "person-settings"
+- extendedWaitUntil:
+    visible:
+      id: "change-face"
+    timeout: 15000
+- assertVisible: "Remove photo of Dad"

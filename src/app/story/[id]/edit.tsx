@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert } from 'react-native';
 
@@ -32,7 +32,12 @@ export default function EditStoryScreen() {
 
   if (opened) {
     const rootId = opened.story.isMemory ? opened.story.replyTo : null;
-    return rootId ? <EditMemoryWithOriginal {...opened} rootId={rootId} /> : <EditForm {...opened} original={null} />;
+    return (
+      <>
+        {opened.story.isMemory ? <Stack.Screen options={{ title: 'Edit memory' }} /> : null}
+        {rootId ? <EditMemoryWithOriginal {...opened} rootId={rootId} /> : <EditForm {...opened} original={null} />}
+      </>
+    );
   }
   if (story.isPending || profiles.isPending) return <Loading />;
   if (!story.data || story.data.isDeleted) return <CantEdit id={id} body="This story can't be edited right now." />;

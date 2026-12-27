@@ -117,15 +117,6 @@ export function peekPendingInvite(): Promise<string | null> {
   return serial(async () => (await load())?.token ?? null);
 }
 
-/** The waiting token, taken once (here and on the device). The app keeps it until the server answers instead: acceptPendingInvite. */
-export function takePendingInvite(): Promise<string | null> {
-  return serial(async () => {
-    const saved = await load();
-    if (saved) await clear();
-    return saved?.token ?? null;
-  });
-}
-
 /** The try under way, if any: one accept at a time. */
 let accepting: object | null = null;
 

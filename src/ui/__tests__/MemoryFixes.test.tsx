@@ -349,7 +349,7 @@ describe("US-MEMORY-01 only a memory's writer changes it (FN-R4-03)", () => {
   });
 
   it('shows Edit and Delete to its writer', async () => {
-    expect(await menu()).toEqual(['Edit story', 'History', 'Delete story', 'Cancel']);
+    expect(await menu()).toEqual(['Edit memory', 'History', 'Delete memory', 'Cancel']);
   });
 
   it('offers no Restore on a deleted memory to someone who did not write it', async () => {

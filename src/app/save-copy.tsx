@@ -5,6 +5,7 @@ import { useApis } from '@/api/ApiProvider';
 import { copyFileName, copyHtml, gatherCopy, NOT_IN_COPY } from '@/domain/copy';
 import { Announced } from '@/ui/Announced';
 import { Button, Card, Screen, Text } from '@/ui/components';
+import { CloseWithDone } from '@/ui/modal';
 import { saveFile, SaveFileError, type SaveProblem } from '@/ui/saveFile';
 
 const PROBLEMS: Record<SaveProblem | 'gather', string> = {
@@ -56,17 +57,19 @@ export default function SaveCopyScreen() {
       <Text>It can include stories shared with you. A saved copy can&apos;t be taken back.</Text>
       {problem ? <Announced color="danger">{problem}</Announced> : null}
       {state === 'made' ? (
-        <Announced testID="copy-made">{"Your copy was made. If you didn't save it, you can make it again."}</Announced>
+        <>
+          <CloseWithDone />
+          <Announced testID="copy-made">{"Your copy was made. If you didn't save it, you can make it again."}</Announced>
+          <Button testID="copy-done" label="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        </>
       ) : null}
       <Button
         testID="make-copy"
-        label={state === 'working' ? 'Gathering your stories…' : problem ? 'Try again' : 'Make my copy'}
+        kind={state === 'made' ? 'secondary' : 'primary'}
+        label={state === 'working' ? 'Gathering your stories…' : state === 'made' ? 'Make it again' : problem ? 'Try again' : 'Make my copy'}
         disabled={state === 'working'}
         onPress={make}
       />
-      {state === 'made' ? (
-        <Button kind="secondary" label="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
-      ) : null}
     </Screen>
   );
 }

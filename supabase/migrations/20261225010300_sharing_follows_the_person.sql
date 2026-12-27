@@ -343,7 +343,10 @@ begin
           join app.profile_access pa on pa.profile_id = a.profile_id and pa.account_id = $1
           where a.story_id = s.id and (a.account_id is null or a.account_id = pa.account_id)))
         and ($2::uuid is null or exists (select 1 from app.story_people sp where sp.story_id = s.id and sp.profile_id = $2))
-        and ($3::uuid is null or exists (select 1 from app.story_people sp where sp.story_id = s.id and sp.profile_id = $3))
+        -- A reader of a deleted story isn't told who was in it.
+        and ($3::uuid is null or (
+          exists (select 1 from app.story_people sp where sp.story_id = s.id and sp.profile_id = $3)
+          and (not s.is_deleted or app.story_access($1, s.id) = 'coowner')))
         -- A person's page leaves out the stories they asked to keep off it,
         -- and the memories added to them.
         and ($2::uuid is null or not exists (

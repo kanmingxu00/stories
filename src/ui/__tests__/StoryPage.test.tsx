@@ -5,6 +5,7 @@ import { ActionSheetIOS, Alert, type AlertButton } from 'react-native';
 import type { DeletedStory, LiveStory, Story, StoryVersion } from '@/api/contract';
 import HistoryScreen from '@/app/story/[id]/history';
 import StoryScreen from '@/app/story/[id]/index';
+import { palettes } from '@/ui/theme';
 
 // The story page: the story and its people, with Share and More in the top bar
 // (spec-reading 3), and what a deleted story says about being erased (SEC-6, SEC-7).
@@ -483,5 +484,45 @@ describe('History', () => {
       expect(screen.queryByText(words)).toBeNull();
       expect(screen.getByRole('image', { name: `Photo: ${words}` })).toBeTruthy();
     }
+  });
+});
+
+describe('US-AUD-04: read only because I look after the page it was shared with', () => {
+  const helped = (over: Partial<LiveStory> = {}) => shared({ sharedWithName: 'Walter Rivera', ...over });
+
+  it('US-AUD-04: says who it was shared with and why I can read it, and never offers to end it for them', async () => {
+    await show(helped());
+    expect(screen.getByTestId('story-audience')).toHaveTextContent(
+      'Sam Rivera shared this with Walter Rivera. You can read it because you look after their page.',
+    );
+    expect(screen.queryByTestId('leave-story')).toBeNull();
+    await screen.unmount();
+    await show(shared({ sharedWithName: null }));
+    expect(screen.getByTestId('leave-story')).toBeOnTheScreen();
+  });
+
+  it('US-DELETE-01: once deleted, a reader is told only that', async () => {
+    await show(deleted({ access: 'reader', canPurge: false }));
+    expect(screen.getByText('It was shared with you, and it has since been deleted.')).toBeOnTheScreen();
+    await screen.unmount();
+    await show(deleted({ access: 'reader', canPurge: false, sharedWithName: 'Walter Rivera' }));
+    expect(screen.getByText('It was shared with Walter Rivera, and it has since been deleted.')).toBeOnTheScreen();
+  });
+});
+
+describe('US-MEMORY-01: a memory is called one, and says who can bring it back', () => {
+  it('US-MEMORY-01: in the menu, when deleting it and after', async () => {
+    await show(story({ isMemory: true, replyTo: 's0' }));
+    await fireEvent.press(screen.getByTestId('story-more'));
+    expect(menuItems()).toEqual(['Edit memory', 'History', 'Delete memory', 'Cancel']);
+    // Dark words on the menu's glass: the accent sinks into a photo behind it.
+    expect(sheet.mock.calls.at(-1)![0].tintColor).toBe(palettes.light.text);
+    await choose('Delete memory');
+    expect(alert.mock.calls.at(-1)![0]).toBe('Delete this memory?');
+    expect(alert.mock.calls.at(-1)![1]).toMatch(/Only you, and anyone who looks after the page of whoever told it, can bring it back from History\.$/);
+    expect(buttons().map((b) => b.text)).toContain('Delete memory');
+    await screen.unmount();
+    await show(deleted({ isMemory: true, replyTo: 's0', people: [ME, DAD] }));
+    expect(screen.getByText(/Because you told it, or look after the page of whoever did, you can still see its history and bring it back\./)).toBeOnTheScreen();
   });
 });

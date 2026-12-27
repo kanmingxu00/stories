@@ -42,7 +42,7 @@ export default function InviteCodeScreen() {
   };
 
   return (
-    <Screen title="Have a code?">
+    <Screen title="Someone sent me a code">
       <Text muted>If someone sent you a story with a code, type it here.</Text>
       <Field
         testID="invite-code"

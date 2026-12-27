@@ -12,7 +12,7 @@ What works: signing in with an emailed code; pages for people without an account
 Read `CLAUDE.md` and `docs/`: `architecture.md`, `decisions.md` (also what is waiting on the owner), `permissions.md`, `user-stories.md`, `by-hand-iphone-checks.md`, and the latest round in `audits/`.
 
 ## Run locally
-Requirements: macOS, Node 20+, Xcode with an iOS Simulator runtime, and Docker (we use [OrbStack](https://orbstack.dev)).
+Requirements: macOS, Node 22.13+, 24.3+ or 26+, Xcode with an iOS Simulator runtime, and Docker (we use [OrbStack](https://orbstack.dev)).
 
 ```bash
 npm install
@@ -25,7 +25,19 @@ Sign in with any email. Codes don't leave your Mac: open **Mailpit** at http://1
 Demo accounts in the seed: `alex@example.com` (owns Dad, Grandma, Uncle Ray) and `sam@example.com` (manages Dad).
 Database admin UI (Studio): http://127.0.0.1:54323. Reset everything: `npm run db:reset`.
 
-Use `npm run db:start` and `db:reset`, not the plain `supabase` commands: they also store the local Storage key (`supabase/scripts/photo-keys.sh`). Without it photos work, but the files of erased ones stay. If the stack was running before photos were added, stop it once with `npx supabase stop` and start it again, so that Storage starts too.
+Use `npm run db:start` and `db:reset`, not the plain `supabase` commands: they also store the local Storage key (`supabase/scripts/photo-keys.sh`). Without it photos work, but the files of erased ones stay.
+
+### After pulling a newer version
+Your stories stay. `db:reset` isn't for this: it erases every story and photo and puts the demo family back.
+
+```bash
+npm install
+npx supabase db dump --local --data-only -f ~/stories-backup.sql  # a copy of the words, just in case; keep it out of the repo. Photo files aren't in it
+npx supabase stop                                                 # keeps the data; without it a newly added service (Storage, for photos) doesn't start
+npm run db:start                                                  # starts it again and applies the new migrations
+```
+
+If `db:start` stops with `relation "storage.objects" does not exist`, the stack hadn't been stopped first: run the last two lines again. Nothing is lost.
 
 ### On your iPhone
 1. Install **Expo Go**; put the phone on the same Wi-Fi as the Mac.
@@ -70,7 +82,9 @@ Every test file signs people in with codes. The e2e stack allows 300 in 5 minute
 
 The scenario (`e2e/flows/main.yaml`) signs up two new accounts with real emailed codes, then covers ghost profiles, mention-required stories, a story told by Dad about a person created inline, isolation between accounts, adding a manager, co-editing, delete/restore and handing a profile over. Results land in `e2e/artifacts/`: numbered checkpoint screenshots, `run.mp4`, `report.xml`, `metro.log`.
 
-The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`.
+The other flows in `e2e/flows/` (drafts, reading, invites, the memory sheet, answering an offer, and more) run one at a time with `flow.sh`. Three have something special: `photos.yaml` chooses a drawn picture in the real iOS photo picker, and then `check-photos.sh` looks in the uploaded files for any trace of where or when it was taken; `long-story.yaml` runs at the largest text size; `returning.yaml` closes the app and opens it again to see that Home keeps this week's question.
+
+`npm run screens` takes a picture of every screen three times (default, largest text, dark) into `e2e/artifacts/screens/`, with `index.md` saying who is signed in and what each shows. It adds to the fictional family first: photos (`add-photos.sh`), a story for Home to bring back this month (`make-older.sh`) and two invites (`make-invite.sh`).
 
 `cache-check.sh` signs in, reads, writes with a photo, makes a book, closes the app while sharing it and signs out, and looks at the app's files after each step (US-PRIVACY-11). It runs in Expo Go, and clears Expo Go's data on the Simulator first. To check an installed app, which has its own native code for this, build one against the e2e stack (needs Xcode and CocoaPods; `ios/` is git-ignored, and `expo prebuild` changes a script in `package.json` that should be put back):
 

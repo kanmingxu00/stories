@@ -381,6 +381,11 @@ begin
        (select coalesce(s.reply_to, s.id) from app.stories s where s.id = p_story)) then
     perform app.invalid('This was already saved somewhere else. Start a new one to save it here.');
   end if;
+  -- Deleted since, perhaps by the writer who took it for a second copy: saying
+  -- it is saved would cost them the only draft.
+  if saved.is_deleted then
+    perform app.invalid('This was saved before and has been deleted since. Restore it, or start a new one.');
+  end if;
   -- Same words as the caller's own last save, or as now: nothing to do. (Their
   -- own last, so a repeat never undoes an edit someone else made since, and
   -- going back to earlier words is still saved.)
